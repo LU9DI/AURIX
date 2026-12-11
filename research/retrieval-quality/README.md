@@ -103,3 +103,54 @@ generalizou neste conjunto sem perder acerto e cortou falsos positivos de
 opt-in, sem virar default. Próximo passo natural: queries sem tokens
 compartilhados sobre este mesmo corpus real (o regime onde o lexical é cego
 e o hashing só resolve morfologia), antes de qualquer default mudar.
+
+## Queries sem tokens compartilhados no corpus real (2026-12-11, passo executado)
+
+O passo registrado acima foi executado (`run_real_paraphrase.py`,
+`results-real-paraphrase-2026-12-11.json`): mesmo corpus de 129 parágrafos
+e mesmas 21 âncoras do `run_real.py`, k=3, `candidate_limit=500`, mas cada
+query é uma paráfrase com **zero tokens exatos compartilhados** com o
+parágrafo relevante (assert em runtime com o tokenizador de produção).
+
+| Config | R@3 | MRR | Falsos positivos (negativas) |
+|---|---|---|---|
+| Lexical | 0 | 0 | 3/15 |
+| Híbrido hashing, `lexical_weight=0,65` (default) | 0,048 (1/21) | 0,016 | 15/15 |
+| Híbrido, `lexical_weight=0,35` | 0,048 (1/21) | 0,024 | 15/15 |
+| Híbrido, `lexical_weight=0,15` | 0,048 (1/21) | 0,024 | 15/15 |
+| Híbrido 0,65, `min_score=0,21` | 0,048 (1/21) | 0,016 | 3/15 |
+| Híbrido 0,15, `min_score=0,21` | 0,048 (1/21) | 0,024 | 15/15 |
+
+Leitura honesta: no regime cego, o lexical é 0/21 por construção e o
+hashing recupera só 1/21 — no corpus real, com parágrafos longos, os
+n-gramas de caractere não repetem o 10/10 morfológico do sintético
+(parágrafos curtos, um fato por registro). Baixar o `lexical_weight` não
+cria recall novo, só reordena o único acerto; e o corte 0,21 só corta
+falso positivo no peso default, porque com peso lexical baixo o cosseno
+mapeado (~0,5 para pares sem relação) domina o score. Conclusão medida:
+nenhum default muda — paráfrase sem tokens continua exigindo um embedder
+semântico local atrás do mesmo protocolo, avaliado contra estes números
+(1/21) e os do regime com tokens (21/21). Queries escritas pelo autor
+contra fatos conhecidos; zero tokens é mais estrito que recall típico de
+usuário, então isto é o limite do regime cego, não qualidade em produção.
+
+### Ideia registrada (pesquisa externa, 2026-12-11): embeddings estáticos
+
+Subordinada ao norte (sem tokens/GPU em runtime, benchmark honesto), a
+candidata natural para o regime cego acima é embedding **estático**:
+Model2Vec destila um sentence-transformer numa tabela de vetores por token
+(PCA + ponderação Zipf); em runtime é lookup + média em CPU, sem forward
+neural, modelo pequeno (~30 MB no potion-base-8M) e inferência ordens de
+magnitude mais rápida que o professor. Fontes: blog do Hugging Face
+<https://huggingface.co/blog/Pringled/model2vec> e o repositório citado
+nele (MinishLab/model2vec). Ressalvas antes de qualquer adoção: (1) a
+tabela é derivada de um modelo externo — proveniência, licença do
+professor e tamanho viram dependência registrada, mesmo sem custo de
+runtime; (2) sem contexto/ordem, qualidade abaixo do professor nos
+benchmarks dos próprios autores; (3) só entra atrás do protocolo
+`TextEmbedder` existente, medida contra os números desta página
+(1/21 sem tokens, 21/21 com tokens, falsos positivos das negativas),
+nunca como default presumido. Alternativa sem dado externo, LSA/PPMI
+treinado no próprio corpus, não resolve este regime: palavra de paráfrase
+fora do vocabulário do corpus continua sem vetor — registrado para não
+repetir a tentativa sem corpus maior.
