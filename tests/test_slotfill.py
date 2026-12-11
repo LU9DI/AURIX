@@ -350,3 +350,53 @@ def test_type_implausible_candidates_are_demoted_not_excluded():
     assert result["status"] == "verified_proposal"
     assert ".lower()" in result["proposal_line"]
     assert result["candidates_tried"] < 40  # 48 before demotion, 37 after
+
+
+def test_equivalent_candidates_are_deduplicated_before_oracle_budget():
+    # Measured real-corpus flood (research/slotfill): the same repair is
+    # reached through several molds/fragments -- lower().strip().replace(),
+    # strip().lower().replace() and strip().replace().lower() are one
+    # candidate, as are identity tails and a quote-style copy of the
+    # already-failing original line. Canonical duplicates must be skipped
+    # without consuming oracle budget.
+    from aurix.evaluation.slotfill import _canonical_line_key
+
+    key = _canonical_line_key("return text.lower().strip().replace(' ', '-')")
+    assert key == _canonical_line_key("return text.strip().lower().replace(' ', '-')")
+    assert key == _canonical_line_key("return text.strip().replace(' ', '-').lower()")
+    assert key != _canonical_line_key("return text.strip().replace(' ', '_').lower()")
+    # Case does not move across a replace whose literals are not
+    # case-invariant, and + 0 is not an identity (it raises for str).
+    assert _canonical_line_key("return text.replace('A', 'B').lower()") != (
+        _canonical_line_key("return text.lower().replace('A', 'B')")
+    )
+    assert _canonical_line_key("return a + 0") != _canonical_line_key("return a")
+    assert _canonical_line_key("return text.strip().replace(' ', ' ')") == (
+        _canonical_line_key("return text.strip()")
+    )
+    assert _canonical_line_key("return a * 1") == _canonical_line_key("return a")
+    assert _canonical_line_key('return text.strip().replace(" ", "_")') == (
+        _canonical_line_key("return text.strip().replace(' ', '_')")
+    )
+
+    slug = SkillInstance(
+        instance_id="slug",
+        module_name="slug",
+        source=SLUG.source,
+        test_source=(
+            "from slug import slugify\n\n"
+            "def test_slug():\n"
+            "    assert slugify('Hello World') == 'hello-world'\n"
+            "    assert slugify('  Aurix Agent  ') == 'aurix-agent'\n"
+        ),
+    )
+    corpus = [
+        "def clean(name):\n    return name.strip().replace(' ', '_')\n",
+        "def shout(name):\n    return name.lower()\n",
+        "def twice(name):\n    return name.strip().lower().replace(' ', '_')\n",
+        "separator = '-'\n",
+    ]
+    result = propose_slotfill_repair(slug, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert ".lower()" in result["proposal_line"]
+    assert result["candidates_skipped_equivalent"] > 0
