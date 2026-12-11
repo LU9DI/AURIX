@@ -638,6 +638,91 @@ def test_mcp_request_ignores_notifications_and_mismatched_response_ids():
 
 
 
+def test_mcp_request_survives_sustained_unsolicited_flood_before_reply():
+    # R-02 residual: a sustained flood of unsolicited frames (far beyond the
+    # bounded reader queue) must neither displace the matching reply nor
+    # trigger the queue-full termination path while the consumer keeps up.
+    import os
+    import subprocess
+    import sys
+    import time
+
+    flood_count = 500
+    assert flood_count > rea_mcp._MAX_QUEUED_MCP_MESSAGES
+    server_script = (
+        "import json, sys\n"
+        "request = json.loads(sys.stdin.readline())\n"
+        f"for index in range({flood_count}):\n"
+        "    if index % 2:\n"
+        "        frame = {'jsonrpc': '2.0', 'method': 'notifications/progress',"
+        " 'params': {'index': index}}\n"
+        "    else:\n"
+        "        frame = {'jsonrpc': '2.0', 'id': 9000 + index,"
+        " 'result': {'wrong': True}}\n"
+        "    sys.stdout.write(json.dumps(frame) + '\\n')\n"
+        "sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': request['id'],"
+        " 'result': {'right': True}}) + '\\n')\n"
+        "sys.stdout.flush()\n"
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-c", server_script],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=(os.name == "posix"),
+    )
+    client = rea_mcp._StdioMCP(process, timeout=5)
+    try:
+        started = time.monotonic()
+        assert client.request("initialize") == {"right": True}
+        assert time.monotonic() - started < 5
+        assert client._messages.qsize() <= rea_mcp._MAX_QUEUED_MCP_MESSAGES
+    finally:
+        client.close()
+    assert process.poll() is not None
+
+
+def test_mcp_endless_unsolicited_flood_times_out_and_is_reaped():
+    # R-01/R-02 residual: a server that only floods unsolicited frames and
+    # never replies must hit the request deadline (not spin unbounded), keep
+    # the reader queue within its bound, and be reaped on close.
+    import os
+    import subprocess
+    import sys
+    import time
+
+    server_script = (
+        "import json, sys\n"
+        "frame = json.dumps({'jsonrpc': '2.0',"
+        " 'method': 'notifications/progress', 'params': {}}) + '\\n'\n"
+        "while True:\n"
+        "    sys.stdout.write(frame)\n"
+        "    sys.stdout.flush()\n"
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-c", server_script],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=(os.name == "posix"),
+    )
+    client = rea_mcp._StdioMCP(process, timeout=1)
+    try:
+        started = time.monotonic()
+        with pytest.raises(TimeoutError, match="timed out"):
+            client.request("initialize")
+        elapsed = time.monotonic() - started
+        assert 0.9 <= elapsed < 5
+        assert client._messages.qsize() <= rea_mcp._MAX_QUEUED_MCP_MESSAGES
+    finally:
+        client.close()
+    assert process.poll() is not None
+    client._reader.join(timeout=3)
+    assert not client._reader.is_alive()
+
+
 @pytest.mark.parametrize(
     "relative_path",
     [".env", ".ssh/id_rsa", ".git/config", ".aurix/transaction.json"],
