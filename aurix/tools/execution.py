@@ -10,7 +10,9 @@ from __future__ import annotations
 import os
 import platform
 import re
+import signal
 import subprocess
+import threading
 import sys
 import time
 import uuid
@@ -52,6 +54,10 @@ def _docker_command(
         )
     if ".." in image or any(char.isspace() for char in image):
         raise ValueError("Invalid Docker image reference")
+    if "," in str(root) or "\n" in str(root) or "\r" in str(root):
+        # --mount is comma-separated; a comma in the path could inject
+        # additional mount options (e.g. a second src/dst or rw).
+        raise ValueError("Workspace path must not contain commas for Docker isolation")
     command = (
         ["python", "-m", "pytest", "-q", "--", *(test_paths or [])]
         if suite == "pytest"
@@ -89,6 +95,104 @@ def _docker_command(
         image,
         *command,
     ]
+
+
+def _signal_group(process: subprocess.Popen, *, force: bool = False) -> None:
+    if os.name == "posix" and isinstance(getattr(process, "pid", None), int):
+        try:
+            os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+            return
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    try:
+        process.kill() if force else process.terminate()
+    except (OSError, ProcessLookupError):
+        pass
+
+
+def run_bounded_tail(
+    argv: list[str],
+    *,
+    cwd: Path | None,
+    env: dict[str, str],
+    timeout: int,
+    tail_bytes: int = 64_000,
+) -> dict[str, object]:
+    """Run a child retaining only bounded output tails.
+
+    ``capture_output=True`` buffers unbounded output in memory before any
+    truncation, and ``subprocess.run(timeout=...)`` kills only the direct
+    child, leaking descendants. Here both pipes are drained incrementally
+    into tail buffers and, on POSIX, the whole process group is signaled on
+    timeout (including descendants holding the pipes after the child exits).
+    """
+    process = subprocess.Popen(
+        argv,
+        cwd=cwd,
+        env=env,
+        shell=False,
+        start_new_session=(os.name == "posix"),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=0,
+    )
+    tails: dict[str, bytearray] = {"stdout": bytearray(), "stderr": bytearray()}
+    totals = {"stdout": 0, "stderr": 0}
+
+    def drain(name: str, stream) -> None:
+        try:
+            while True:
+                chunk = stream.read(8192)
+                if not chunk:
+                    break
+                totals[name] += len(chunk)
+                tail = tails[name]
+                tail.extend(chunk)
+                if len(tail) > tail_bytes:
+                    del tail[: len(tail) - tail_bytes]
+        except (OSError, ValueError):
+            pass
+
+    threads = [
+        threading.Thread(target=drain, args=("stdout", process.stdout), daemon=True),
+        threading.Thread(target=drain, args=("stderr", process.stderr), daemon=True),
+    ]
+    for thread in threads:
+        thread.start()
+    deadline = time.monotonic() + timeout
+    timed_out = False
+    while process.poll() is None or any(thread.is_alive() for thread in threads):
+        if time.monotonic() >= deadline:
+            timed_out = True
+            break
+        time.sleep(0.02)
+    if timed_out:
+        _signal_group(process)
+        grace = time.monotonic() + 1
+        while any(thread.is_alive() for thread in threads) and time.monotonic() < grace:
+            time.sleep(0.02)
+        if process.poll() is None or any(thread.is_alive() for thread in threads):
+            _signal_group(process, force=True)
+    try:
+        process.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        _signal_group(process, force=True)
+        process.wait()
+    for thread in threads:
+        thread.join(timeout=2)
+    for stream in (process.stdout, process.stderr):
+        if stream is not None:
+            stream.close()
+    return {
+        "returncode": process.returncode,
+        "stdout": bytes(tails["stdout"]).decode("utf-8", errors="replace"),
+        "stderr": bytes(tails["stderr"]).decode("utf-8", errors="replace"),
+        "stdout_total": totals["stdout"],
+        "stderr_total": totals["stderr"],
+        "timed_out": timed_out,
+    }
+
 
 
 def run_test_suite(
@@ -137,6 +241,10 @@ def run_test_suite(
         if not sandbox_image:
             raise ValueError(
                 "Docker isolation requires an explicit --sandbox-image already available locally"
+            )
+        if not _IMAGE_RE.fullmatch(sandbox_image) or ".." in sandbox_image:
+            raise ValueError(
+                "Invalid Docker image reference; provide a simple operator-controlled image name"
             )
         container_name = f"aurix-test-{uuid.uuid4().hex[:16]}"
         # Resolve the operator-provided tag to an immutable local image ID, then run by ID.
@@ -200,88 +308,55 @@ def run_test_suite(
                 raise ValueError("Test path must be an existing regular file inside the workspace")
     started = time.perf_counter()
     try:
-        result = subprocess.run(
+        outcome = run_bounded_tail(
             command,
             cwd=root if isolation == "trusted" else None,
             env=_safe_environment(),
-            shell=False,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            capture_output=True,
             timeout=timeout,
-            check=False,
         )
-        return {
-            "suite": suite,
-            "isolation": isolation,
-            "sandbox_image": sandbox_image if isolation == "docker" else None,
-            "sandbox_image_id": image_id,
-            "runtime_fingerprint": {
-                "python_version": platform.python_version(),
-                "python_implementation": platform.python_implementation(),
-                "system": platform.system(),
-                "release": platform.release(),
-                "machine": platform.machine(),
-            },
-            "command": command,
-            "returncode": result.returncode,
-            "passed": result.returncode == 0,
-            "timed_out": False,
-            "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-            "stdout": result.stdout[-_MAX_OUTPUT_CHARS:],
-            "stderr": result.stderr[-_MAX_OUTPUT_CHARS:],
-            "output_truncated": len(result.stdout) > _MAX_OUTPUT_CHARS
-            or len(result.stderr) > _MAX_OUTPUT_CHARS,
-            "security_note": security_note,
-        }
     except FileNotFoundError as exc:
         if isolation == "docker":
             raise RuntimeError(
                 "Docker CLI is unavailable; sandbox execution refused without host fallback"
             ) from exc
         raise
-    except subprocess.TimeoutExpired as exc:
-        if isolation == "docker" and container_name:
-            # A timed-out Docker client can leave its container running; force-remove it.
-            try:
-                subprocess.run(
-                    ["docker", "rm", "-f", container_name],
-                    env=_safe_environment(),
-                    shell=False,
-                    capture_output=True,
-                    timeout=5,
-                    check=False,
-                )
-            except (OSError, subprocess.TimeoutExpired):
-                pass
-
-        def tail(value: str | bytes | None) -> str:
-            if value is None:
-                return ""
-            if isinstance(value, bytes):
-                value = value.decode("utf-8", errors="replace")
-            return value[-_MAX_OUTPUT_CHARS:]
-
-        return {
-            "suite": suite,
-            "isolation": isolation,
-            "sandbox_image": sandbox_image if isolation == "docker" else None,
-            "sandbox_image_id": image_id,
-            "runtime_fingerprint": {
-                "python_version": platform.python_version(),
-                "python_implementation": platform.python_implementation(),
-                "system": platform.system(),
-                "release": platform.release(),
-                "machine": platform.machine(),
-            },
-            "command": command,
-            "returncode": None,
-            "passed": False,
-            "timed_out": True,
-            "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-            "stdout": tail(exc.stdout),
-            "stderr": tail(exc.stderr),
-            "output_truncated": True,
-            "security_note": security_note,
-        }
+    timed_out = bool(outcome["timed_out"])
+    if timed_out and isolation == "docker" and container_name:
+        # A timed-out Docker client can leave its container running; force-remove it.
+        try:
+            subprocess.run(
+                ["docker", "rm", "-f", container_name],
+                env=_safe_environment(),
+                shell=False,
+                capture_output=True,
+                timeout=5,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    stdout = str(outcome["stdout"])
+    stderr = str(outcome["stderr"])
+    return {
+        "suite": suite,
+        "isolation": isolation,
+        "sandbox_image": sandbox_image if isolation == "docker" else None,
+        "sandbox_image_id": image_id,
+        "runtime_fingerprint": {
+            "python_version": platform.python_version(),
+            "python_implementation": platform.python_implementation(),
+            "system": platform.system(),
+            "release": platform.release(),
+            "machine": platform.machine(),
+        },
+        "command": command,
+        "returncode": None if timed_out else outcome["returncode"],
+        "passed": not timed_out and outcome["returncode"] == 0,
+        "timed_out": timed_out,
+        "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+        "stdout": stdout[-_MAX_OUTPUT_CHARS:],
+        "stderr": stderr[-_MAX_OUTPUT_CHARS:],
+        "output_truncated": timed_out
+        or int(outcome["stdout_total"]) > _MAX_OUTPUT_CHARS
+        or int(outcome["stderr_total"]) > _MAX_OUTPUT_CHARS,
+        "security_note": security_note,
+    }

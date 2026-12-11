@@ -23,6 +23,7 @@ from aurix.orchestrator import Orchestrator
 from aurix.providers.base import Provider
 from aurix.telemetry import JSONLTelemetry
 from aurix.tools.execution import IsolationMode, run_test_suite
+from aurix.tools.git_safe import run_git
 
 _MAX_CASES = 50
 _IGNORES = shutil.ignore_patterns(".git", ".aurix", "__pycache__", ".pytest_cache", ".venv", "venv")
@@ -193,18 +194,7 @@ def run_autonomous_benchmark(
             patch = proposal_path.read_text(encoding="utf-8")
             try:
                 _check_patch_paths(patch, candidate_copy)
-                preflight = subprocess.run(
-                    ["git", "apply", "--check", "--whitespace=error", "-"],
-                    cwd=candidate_copy,
-                    input=patch,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    capture_output=True,
-                    timeout=10,
-                    shell=False,
-                    check=False,
-                )
+                preflight = run_git(candidate_copy, ["apply", "--check", "--whitespace=error", "-"], patch=patch, timeout_seconds=10)
             except (ValueError, PermissionError, OSError, subprocess.TimeoutExpired) as exc:
                 results.append(
                     {
@@ -229,18 +219,7 @@ def run_autonomous_benchmark(
                     }
                 )
                 continue
-            applied = subprocess.run(
-                ["git", "apply", "--whitespace=error", "-"],
-                cwd=candidate_copy,
-                input=patch,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                capture_output=True,
-                timeout=10,
-                shell=False,
-                check=False,
-            )
+            applied = run_git(candidate_copy, ["apply", "--whitespace=error", "-"], patch=patch, timeout_seconds=10)
             if applied.returncode != 0:
                 results.append(
                     {

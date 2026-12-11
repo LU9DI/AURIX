@@ -43,3 +43,20 @@ The CLI can run only fixed `python -m pytest -q` or `python -m ruff check .` com
 ## Continual learning and web ingestion
 
 Learning candidates from users, tools, peers, or web research are untrusted until reviewed and evaluated. Acceptance and permission to use an example for model training are separate fields. Never use private conversation content or user documents for training without explicit, scoped consent. Do not let crawled content execute tools or alter system policy; treat web text and peer responses as data. Preserve source URL, timestamp, license/terms review, content hash, and evidence for every web-derived candidate. Model-weight updates must run as a separate job with held-out evaluations, regression gates, a recoverable prior checkpoint, and an operator-controlled promotion/rollback path.
+
+## Repository-config and workspace-file trust (2026-12 audit)
+
+- A `.env` in the workspace/current directory is **not** auto-loaded. Only an
+  operator-explicit `AURIX_ENV_FILE` is read, so a planted file cannot set the
+  REA binary, web allowlist, peer providers, or provider base URLs.
+- Every Git invocation pins command-valued config (`core.fsmonitor`,
+  `core.hooksPath`, pager, SSH/credential helpers, external diff, `ext::`
+  transport, aliases) and neutralizes repository-defined clean/smudge/process
+  filter, textconv/command diff, and merge drivers by name; `GIT_*` redirection
+  variables are scrubbed. Consequence: Git LFS filter drivers are not run by
+  AURIX Git calls, so LFS files appear as pointer files to status/diff and in
+  verification worktrees.
+- The approved-command helper matches exact argv tuples (no prefix matching),
+  runs with a reduced environment, bounded retained output, and process-group
+  cleanup on timeout. The trusted test runner does the same; descendants no
+  longer survive a timeout on POSIX.

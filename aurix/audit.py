@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from aurix.tools.execution import IsolationMode
+from aurix.tools.git_safe import run_git
 from aurix.tools.patches import (
     _proposal_path,
     _target_state_digest,
@@ -57,16 +58,7 @@ def audit_proposal(
         "proposal_id": proposal_id,
         "audited_at": datetime.now(UTC).isoformat(),
         "proposal_sha256": patch_digest,
-        "base_commit": __import__("subprocess")
-        .run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-        .stdout.strip(),
+        "base_commit": run_git(root, ["rev-parse", "HEAD"], timeout_seconds=10).stdout.strip(),
         "status": "reviewed_verification_not_run",
         "review": review,
         "review_tracks": {"security": review, "correctness": correctness_review},

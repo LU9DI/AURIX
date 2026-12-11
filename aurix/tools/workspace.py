@@ -88,6 +88,10 @@ def safe_path(workspace: Path, relative_path: str = ".") -> Path:
     for part in parts:
         if part in {"", "."}:
             continue
+        if ":" in part:
+            # Windows alternate data streams ("file.txt:hidden") and drive
+            # syntax must never alias another file inside the workspace.
+            raise PermissionError("Alternate data stream paths are not allowed")
         if part == "..":
             current = current.parent
         else:
@@ -117,8 +121,11 @@ def _is_ignored_target(workspace: Path, target: Path) -> bool:
 
 
 def _is_sensitive(path: Path) -> bool:
-    name = path.name.lower()
-    parent_parts = {part.lower() for part in path.parts[:-1]}
+    # Windows strips trailing dots/spaces, so ".env " and "credentials.json."
+    # open the sensitive file itself; normalize before matching. The part
+    # before an alternate-data-stream colon is the real filename too.
+    name = path.name.lower().split(":", 1)[0].rstrip(". ")
+    parent_parts = {part.lower().split(":", 1)[0].rstrip(". ") for part in path.parts[:-1]}
     return (
         name in SENSITIVE_NAMES
         or (name.startswith((".env.", "id_")) and not name.endswith(".pub"))
@@ -150,7 +157,7 @@ def list_files(workspace: Path, relative_path: str = ".", *, limit: int = 200) -
         raise NotADirectoryError(str(target))
     result: list[str] = []
     cap = max(1, min(int(limit), 1000))
-    for path in sorted(_iter_workspace_paths(root, target)):
+    for path in _iter_workspace_paths(root, target):
         relative = path.relative_to(root)
         if _is_ignored(relative) or path.is_symlink() or _is_sensitive(path):
             continue
@@ -174,6 +181,9 @@ def _read_regular_file_no_follow(target: Path, *, max_bytes: int) -> bytes:
         flags |= os.O_BINARY
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        # Never block opening a FIFO/device swapped in after the lstat check.
+        flags |= os.O_NONBLOCK
     before = target.lstat()
     if not stat.S_ISREG(before.st_mode):
         raise FileNotFoundError(str(target))
@@ -280,7 +290,7 @@ def search_text(
     needle = query.casefold()
     results: list[dict[str, object]] = []
     cap = max(1, min(int(limit), 100))
-    for path in sorted(_iter_workspace_paths(root)):
+    for path in _iter_workspace_paths(root):
         if len(results) >= cap:
             break
         if not path.is_file() or path.is_symlink():
@@ -321,6 +331,8 @@ def build_workspace_context(workspace: Path, *, max_chars: int = 24000, max_file
         if path.suffix.lower() not in TEXT_SUFFIXES and path.name not in PRIORITY_NAMES:
             continue
         candidates.append(path)
+        if len(candidates) >= 20_000:
+            break
     candidates.sort(
         key=lambda p: (
             p.name not in PRIORITY_NAMES,

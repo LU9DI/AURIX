@@ -6,6 +6,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from aurix.tools.git_safe import run_git
+
 MAX_OUTPUT_CHARS = 16_000
 
 
@@ -16,29 +18,9 @@ def _git(
     if not root.is_dir():
         raise ValueError("Workspace must be a directory")
     try:
-        result = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(root),
-                "-c",
-                "core.pager=cat",
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "core.untrackedCache=false",
-                "-c",
-                "diff.external=",
-                *args,
-            ],
-            shell=False,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=max(1, min(int(timeout_seconds), 15)),
-            check=False,
-        )
+        # Repository config must not turn read-only inspection into command
+        # execution (fsmonitor, hooks, filter/textconv drivers).
+        result = run_git(root, args, timeout_seconds=max(1, min(int(timeout_seconds), 15)))
     except subprocess.TimeoutExpired as exc:
         raise TimeoutError("Git inspection exceeded its time limit") from exc
     if result.returncode != 0:
@@ -73,11 +55,11 @@ def git_status(workspace: Path) -> dict[str, Any]:
 
 
 def git_diff(workspace: Path, *, staged: bool = False) -> dict[str, Any]:
-    """Return bounded text diff. No external diff driver or pager is invoked."""
+    """Return bounded text diff. No diff driver, filter, hook, or pager is invoked."""
     if not isinstance(staged, bool):
         raise ValueError("staged must be a boolean")
     root = _require_workspace_root(workspace)
-    args = ["--no-pager", "diff", "--no-ext-diff", "--no-color", "--unified=3"]
+    args = ["--no-pager", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=3"]
     if staged:
         args.append("--cached")
     args.extend(["--", "."])

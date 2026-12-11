@@ -5,10 +5,11 @@ from __future__ import annotations
 import importlib.util
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+from aurix.tools.git_safe import run_git
 
 
 def run_diagnostics(
@@ -45,14 +46,7 @@ def run_diagnostics(
     )
 
     if root.is_dir() and shutil.which("git"):
-        git = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
+        git = run_git(root, ["rev-parse", "--show-toplevel"], timeout_seconds=5)
         add(
             "git_repository",
             "ok" if git.returncode == 0 else "warning",

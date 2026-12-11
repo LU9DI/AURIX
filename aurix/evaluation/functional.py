@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-import subprocess
 import tempfile
 import time
 from datetime import UTC, datetime
@@ -18,6 +17,7 @@ from typing import Any
 
 from aurix import __version__
 from aurix.tools.execution import IsolationMode, run_test_suite
+from aurix.tools.git_safe import run_git
 
 _MAX_CASES = 100
 _MAX_PATCH_BYTES = 1_000_000
@@ -204,18 +204,7 @@ def run_functional_benchmark(
                 isolation=isolation,
                 sandbox_image=sandbox_image,
             )
-            preflight = subprocess.run(
-                ["git", "apply", "--check", "--whitespace=error", "-"],
-                cwd=candidate_copy,
-                input=patch,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                capture_output=True,
-                timeout=min(max(1, timeout_seconds), 30),
-                shell=False,
-                check=False,
-            )
+            preflight = run_git(candidate_copy, ["apply", "--check", "--whitespace=error", "-"], patch=patch, timeout_seconds=min(max(1, timeout_seconds), 30))
             if preflight.returncode != 0:
                 results.append(
                     {
@@ -227,18 +216,7 @@ def run_functional_benchmark(
                     }
                 )
                 continue
-            applied = subprocess.run(
-                ["git", "apply", "--whitespace=error", "-"],
-                cwd=candidate_copy,
-                input=patch,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                capture_output=True,
-                timeout=min(max(1, timeout_seconds), 30),
-                shell=False,
-                check=False,
-            )
+            applied = run_git(candidate_copy, ["apply", "--whitespace=error", "-"], patch=patch, timeout_seconds=min(max(1, timeout_seconds), 30))
             if applied.returncode != 0:
                 results.append(
                     {
