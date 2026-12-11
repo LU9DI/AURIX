@@ -86,3 +86,63 @@ limite de cobertura/composição de moldes, não de busca. Próximo passo
 natural: composição de dois moldes (ex.: inserir `.lower()` numa cadeia
 existente) atrás do mesmo verificador, ou corpus maior com o mesmo
 orçamento — medido, não presumido.
+
+## Composição de dois moldes (2026-12-11, passo executado)
+
+O passo registrado acima foi executado: composição atrás do mesmo
+verificador e do mesmo orçamento de 300 candidatos.
+
+Mecanismo (`aurix/evaluation/slotfill.py`):
+
+1. **Fragmentos doadores** extraídos dos moldes do corpus: segmento de
+   chamada de atributo (`.lower()`, `.replace({string}, {string})`) ou
+   cauda de operador binário (` + {name}`), limitados em tamanho/slots e
+   ranqueados por frequência no corpus (top 64 de atributo).
+2. **Bases**: o molde da própria linha defeituosa e os 16 moldes do corpus
+   melhor ranqueados para ela. O fragmento é inserido antes de uma chamada
+   da cadeia existente, anexado ao fim da cadeia/expressão, ou (operador)
+   anexado ao fim da expressão.
+3. **Composição é aditiva**: o molde composto precisa reter todas as
+   chamadas de atributo já presentes na linha defeituosa. Medido: sem isso,
+   compostos de substituição (`text.is_symlink().replace(...)`, distância
+   estrutural 1) inundam o orçamento e derrubam o `.strip()` existente.
+4. **Intenção da docstring**: a docstring do alvo é tratada como
+   especificação — fragmento cujo atributo ela nomeia (`lower` em
+   "lowercase") é ranqueado à frente de fragmentos estruturalmente
+   equivalentes. Intenção só reordena; quem decide continua sendo o
+   verificador, e sem docstring a composição ainda funciona (teste).
+5. **Recall estratificado**: o pool de strings (mesmo tamanho, 12) reserva
+   espaço para literais frequentes de um caractere (separadores genéricos
+   como `'-'`), que a frequência global sozinha expulsava do pool no corpus
+   real (`'status'` 88× contra `'-'` 11×).
+6. Compostos competem no mesmo stream ranqueado e no mesmo orçamento, com
+   penalidade de distância estrutural (molde simples vence empates) e
+   contagem própria (`composed_candidates_tried`, `proposal_kind`).
+
+Medição, corpus real de 50 arquivos, mesmo orçamento de 300
+(`run.py --real-corpus --output results-composed-real-corpus-2026-12-11.json`;
+o módulo do próprio gerador é excluído do corpus para os exemplos da sua
+docstring não ensinarem a busca, e o oráculo do slug ficou mais estrito —
+também exige strip de espaços nas bordas, paridade com a fixture):
+
+| Alvo | Antes | Depois | Candidatos | Tipo |
+|---|---|---|---|---|
+| clamp | verified_proposal | verified_proposal (`return high`) | 21 | molde simples |
+| slug | budget_exhausted | **verified_proposal** (`return text.lower().strip().replace(' ', '-')`) | 147 | composto |
+| calculator | budget_exhausted | **verified_proposal** (`return a + b`) | 22 | composto |
+
+Corpus escrito à mão (`results-composed-2026-12-11.json`): 3/3 propostas
+verificadas em 18/6/3 candidatos; o slug agora sai por composição antes do
+molde simples equivalente (6 candidatos, antes 6 pelo molde simples após o
+ranking estrutural; contagens não são comparáveis entre mecanismos sem
+ressalva).
+
+Leitura honesta: 3/3 neste benchmark pequeno não é paridade com agentes de
+fronteira. São três defeitos de uma linha, com oráculo de testes conhecido,
+corpus do próprio repositório e docstring que nomeia a operação faltante no
+caso do slug (sem ela, o slug real não foi medido — o flood de fragmentos
+equivalentes continua sendo o limite). Composição é um fragmento num molde
+base, aditiva; reparos que exigem apagar estrutura, duas inserções ou
+várias linhas seguem fora. Próximo passo natural: medir em defeitos reais
+de histórico (commits) sem docstring-guia, ou corpus maior com o mesmo
+orçamento — medido, não presumido.

@@ -18,7 +18,13 @@
   corpus under the same 300-candidate budget, clamp goes from
   budget-exhausted to a verified proposal in 21 candidates; slug/calculator
   still exhaust the budget because the needed molds are absent from that
-  corpus (coverage limit, recorded in research/slotfill/).
+  corpus (coverage limit, recorded in research/slotfill/). Two-mold
+  composition behind the same verifier and budget (donor attribute-call /
+  binary-operator fragments spliced additively into a base mold, docstring
+  intent ranking, stratified single-character literal recall): on the
+  50-file real corpus (generator module excluded, stricter slug oracle)
+  slug and calculator now reach verified composed proposals in 147 and 22
+  candidates, clamp unchanged at 21 via a single mold.
 - Memory records support `ttl_seconds` expiry with purge and validated
   `source` provenance; labelled retrieval-quality metrics harness added.
 - A bounded autonomous daemon now terminates under sustained low memory

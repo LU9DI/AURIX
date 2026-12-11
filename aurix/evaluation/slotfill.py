@@ -30,10 +30,30 @@ Mechanism, deliberately narrow and auditable:
    run against the instance's oracle tests in a disposable directory. Only
    a candidate that passes becomes a proposal; the rest are counted and
    discarded. If the baseline already passes, no search happens at all.
+4. **Two-mold composition** (the recorded next step after structural
+   ranking): when the needed line shape is absent from the corpus as a
+   whole, a donor fragment extracted from another corpus mold — an
+   attribute-call segment (``.lower()``, ``.replace({string}, {string})``)
+   or a binary-operator tail (`` + {name}``) — is spliced into a base mold
+   (the target line's own shape or a top-ranked corpus mold), e.g.
+   inserting ``.lower()`` into an existing ``.strip().replace(...)`` chain
+   or appending `` + {name}`` to ``return {name}``. Composed molds compete
+   in the same ranked stream and the same candidate budget, with a
+   structural-distance penalty so a single corpus mold wins ties; only the
+   verifier decides, exactly as for single molds. Composition is additive:
+   a composed mold must retain every attribute call already present in the
+   defective line (dropping ``.strip()`` to insert ``.lower()`` is a
+   substitution, which single molds already cover, and measured composed
+   substitutions otherwise flood the budget). The target docstring is
+   treated as specification: a donor attribute it names (``lower`` in
+   "lowercase") is ranked ahead of structurally equivalent fragments;
+   intent only reorders candidates, the verifier still decides.
+   Slot-value recall also reserves pool room for frequent single-character literals (generic
+   separators), which global frequency alone crowded out on a real corpus.
 
-This generates single-line repairs only. It does not plan, does not invent
-structure absent from the corpus, and a passing candidate is a proposal for
-review, not an applied change.
+This generates single-line repairs only. It does not plan, and composed
+structure is limited to one donor fragment spliced into one base mold; a
+passing candidate is a proposal for review, not an applied change.
 """
 
 from __future__ import annotations
@@ -104,6 +124,11 @@ _MAX_COMBOS_PER_MOLD = 64
 _MAX_VALUES_PER_TYPE = 12
 _MAX_MOLDS_PER_LINE = 256  # bounds stream memory; rank beyond this is unreachable
 # within the candidate budget unless nearly every earlier candidate is invalid
+_MAX_BASE_MOLDS_FOR_COMPOSITION = 16
+_MAX_ATTRIBUTE_FRAGMENTS = 64
+_MAX_COMPOSED_PER_LINE = 128
+_COMPOSITION_PENALTY = 1  # a composed mold must be structurally closer to win
+_INTENT_BONUS = 2  # docstring naming the donor operation outranks junk fragments
 
 
 @dataclass(frozen=True)
@@ -157,6 +182,100 @@ def extract_molds(sources: Sequence[str]) -> list[Mold]:
             if mold is not None:
                 seen.setdefault(mold)
     return list(seen)
+
+
+@dataclass(frozen=True)
+class Fragment:
+    """A donor segment extracted from a corpus mold for composition."""
+
+    shape: str  # e.g. ".lower()", ".replace({string}, {string})", " + {name}"
+    kind: str  # "attribute_call" or "binary_operator"
+    attribute: str | None = None
+    frequency: int = 1
+
+
+def extract_fragments(
+    molds: Sequence[Mold], frequencies: Counter[Mold] | None = None
+) -> list[Fragment]:
+    """Donor fragments from corpus molds, most frequent first.
+
+    Attribute-call segments keep their argument slots; binary-operator
+    tails keep the following slot. Fragments are bounded (length and slot
+    count) so composition cannot splice an unbounded expression.
+    """
+    counts: Counter[tuple[str, str, str | None]] = Counter()
+    for mold in molds:
+        shape = "".join(mold.parts)
+        weight = frequencies[mold] if frequencies is not None else 1
+        for match in re.finditer(r"\.([A-Za-z_]\w*)\(", shape):
+            depth = 0
+            end = None
+            for index in range(match.end() - 1, len(shape)):
+                if shape[index] == "(":
+                    depth += 1
+                elif shape[index] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = index + 1
+                        break
+            if end is None:
+                continue
+            fragment = shape[match.start() : end]
+            if len(fragment) <= 48 and fragment.count("{") <= 2:
+                counts[(fragment, "attribute_call", match.group(1))] += weight
+        for match in re.finditer(
+            r"\s(//|\*\*|[+\-*/%])\s(\{(?:name|number|string)\})", shape
+        ):
+            fragment = f" {match.group(1)} {match.group(2)}"
+            counts[(fragment, "binary_operator", None)] += weight
+    return [
+        Fragment(shape=shape, kind=kind, attribute=attribute, frequency=count)
+        for (shape, kind, attribute), count in sorted(
+            counts.items(), key=lambda item: (-item[1], item[0][0])
+        )
+    ]
+
+
+def _mold_from_shape(shape: str) -> Mold:
+    parts = tuple(re.split(r"(\{(?:name|number|string)\})", shape))
+    slot_types = tuple(
+        part[1:-1] for part in parts if part.startswith("{") and part.endswith("}")
+    )
+    return Mold(parts=parts, slot_types=slot_types)
+
+
+def _compose_molds(
+    base: Mold, fragments: Sequence[Fragment]
+) -> list[tuple[Mold, Fragment]]:
+    """Splice each donor fragment into a base mold at eligible points.
+
+    Attribute calls are inserted before an existing chain call or appended
+    to a chain/expression ending in ``)`` or a name slot; binary-operator
+    tails are appended to an expression ending in a slot or ``)``. A
+    fragment whose attribute already occurs in the base is skipped, so
+    composition never proposes ``.strip().strip()``.
+    """
+    shape = "".join(base.parts)
+    chain_positions = [
+        match.start() for match in re.finditer(r"\.[A-Za-z_]\w*\(", shape)
+    ]
+    composed: dict[str, tuple[Mold, Fragment]] = {}
+    for fragment in fragments:
+        if fragment.kind == "attribute_call":
+            if fragment.attribute and f".{fragment.attribute}(" in shape:
+                continue
+            positions = list(chain_positions)
+            if shape.endswith((")", "{name}")):
+                positions.append(len(shape))
+        else:
+            positions = (
+                [len(shape)] if shape.endswith((")", "{name}", "{number}")) else []
+            )
+        for position in positions:
+            candidate = shape[:position] + fragment.shape + shape[position:]
+            if candidate != shape:
+                composed.setdefault(candidate, (_mold_from_shape(candidate), fragment))
+    return list(composed.values())
 
 
 def _recall_values(target: str, corpus: Sequence[str]) -> dict[str, list[str]]:
@@ -233,15 +352,48 @@ def _recall_values(target: str, corpus: Sequence[str]) -> dict[str, list[str]]:
         corpus_strings.update(strings)
         corpus_numbers.update(numbers)
 
-    def pool(own: list[str], frequent: Counter[str]) -> list[str]:
-        ranked = sorted(
-            frequent, key=lambda v: (-frequent[v], len(v), v)
-        )
-        return ordered_unique(own + ranked)[:_MAX_VALUES_PER_TYPE]
+    def pool(
+        own: list[str], frequent: Counter[str], *, reserve_single_char: bool = False
+    ) -> list[str]:
+        ranked = sorted(frequent, key=lambda v: (-frequent[v], len(v), v))
+        if not reserve_single_char:
+            return ordered_unique(own + ranked)[:_MAX_VALUES_PER_TYPE]
+        # Stratified string recall: target literals, frequent literals up
+        # to half the pool, then frequent single-character literals
+        # (generic separators such as '-' or ':' transfer across modules,
+        # while frequent long literals are usually domain-specific), then
+        # the remaining frequent literals. Same bounded pool size.
+        selected = ordered_unique(own)
+        for value in ranked:
+            if len(selected) >= _MAX_VALUES_PER_TYPE // 2:
+                break
+            if value not in selected:
+                selected.append(value)
+
+        def is_single_char(value: str) -> bool:
+            try:
+                literal = ast.literal_eval(value)
+            except (SyntaxError, ValueError):
+                return False
+            return isinstance(literal, str) and len(literal) == 1
+
+        for value in ranked:
+            if len(selected) >= _MAX_VALUES_PER_TYPE:
+                break
+            if value not in selected and is_single_char(value):
+                selected.append(value)
+        for value in ranked:
+            if len(selected) >= _MAX_VALUES_PER_TYPE:
+                break
+            if value not in selected:
+                selected.append(value)
+        return selected[:_MAX_VALUES_PER_TYPE]
 
     return {
         "name": names[:_MAX_VALUES_PER_TYPE],
-        "string": pool(ordered_unique(target_strings), corpus_strings),
+        "string": pool(
+            ordered_unique(target_strings), corpus_strings, reserve_single_char=True
+        ),
         "number": pool(ordered_unique(target_numbers), corpus_numbers),
     }
 
@@ -349,7 +501,9 @@ def propose_slotfill_repair(
         "baseline_passed": baseline_passed,
         "candidates_tried": 0,
         "candidates_skipped_invalid": 0,
+        "composed_candidates_tried": 0,
         "proposal": None,
+        "proposal_kind": None,
         "proposal_line": None,
         "status": "already_passing" if baseline_passed else "no_verified_candidate",
     }
@@ -375,6 +529,45 @@ def propose_slotfill_repair(
     for mold in molds:
         document_frequency.update(mold.literal_tokens)
     total_molds = max(len(molds), 1)
+
+    all_fragments = extract_fragments(molds, frequencies)
+    donor_fragments = [
+        fragment
+        for fragment in all_fragments
+        if fragment.kind == "binary_operator"
+    ] + [
+        fragment
+        for fragment in all_fragments
+        if fragment.kind == "attribute_call"
+    ][:_MAX_ATTRIBUTE_FRAGMENTS]
+    single_mold_shapes = {"".join(mold.parts) for mold in molds}
+    intent_words: set[str] = set()
+    try:
+        target_tree = ast.parse(instance.source)
+    except SyntaxError:
+        target_tree = None
+    if target_tree is not None:
+        for node in ast.walk(target_tree):
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)):
+                docstring = ast.get_docstring(node)
+                if docstring:
+                    intent_words.update(re.findall(r"[a-z]+", docstring.lower()))
+
+    def fragment_intent(fragment: Fragment) -> bool:
+        attribute = fragment.attribute
+        return bool(
+            attribute
+            and len(attribute) >= 3
+            and any(
+                len(word) >= 3 and (attribute in word or word in attribute)
+                for word in intent_words
+            )
+        )
+
+    def composition_penalty(fragment: Fragment) -> int:
+        return _COMPOSITION_PENALTY - (
+            _INTENT_BONUS if fragment_intent(fragment) else 0
+        )
 
     def token_weight(token: str) -> float:
         return math.log((total_molds + 1) / (document_frequency[token] + 1)) + 1.0
@@ -418,12 +611,17 @@ def propose_slotfill_repair(
         typed_target = _typed_tokens(line.strip())
         kind = statement_kind(line)
 
-        def rank_key(mold: Mold) -> tuple[int, float, int, int, tuple[str, ...]]:
+        def rank_key(
+            mold: Mold,
+            *,
+            distance_penalty: int = 0,
+            frequency: int | None = None,
+        ) -> tuple[int, float, int, int, tuple[str, ...]]:
             overlap = mold.literal_tokens & target_tokens
             return (
-                _structural_distance(mold, typed_target),
+                _structural_distance(mold, typed_target) + distance_penalty,
                 -sum(token_weight(token) for token in overlap),
-                -frequencies[mold],
+                -(frequencies[mold] if frequency is None else frequency),
                 len(mold.slot_types),
                 mold.parts,
             )
@@ -437,7 +635,55 @@ def propose_slotfill_repair(
             key=rank_key,
         )
         indent = line[: len(line) - len(line.lstrip())]
-        for mold_rank, mold in enumerate(ranked[:_MAX_MOLDS_PER_LINE]):
+        # Two-mold composition: splice donor fragments into the target
+        # line's own shape and the top-ranked corpus molds. Composed molds
+        # that merely reproduce an existing single mold are dropped (the
+        # single stream already covers them) and the rest compete in the
+        # same ranked stream under the same budget, with a distance
+        # penalty so composition only wins when it is structurally closer.
+        bases = list(ranked[:_MAX_BASE_MOLDS_FOR_COMPOSITION])
+        target_mold = extract_mold(line)
+        if target_mold is not None and target_mold not in bases:
+            bases.append(target_mold)
+        target_attributes = set(re.findall(r"\.([A-Za-z_]\w*)\s*\(", line))
+        composed: dict[str, tuple[Mold, Fragment]] = {}
+        for base in bases:
+            for mold, fragment in _compose_molds(base, donor_fragments):
+                shape = "".join(mold.parts)
+                if shape in single_mold_shapes:
+                    continue
+                if not target_attributes <= set(
+                    re.findall(r"\.([A-Za-z_]\w*)\s*\(", shape)
+                ):
+                    continue  # additive only: keep the existing chain calls
+                existing = composed.get(shape)
+                if existing is None or fragment.frequency > existing[1].frequency:
+                    composed[shape] = (mold, fragment)
+        composed_ranked = sorted(
+            composed.values(),
+            key=lambda item: rank_key(
+                item[0],
+                distance_penalty=composition_penalty(fragment),
+                frequency=item[1].frequency,
+            ),
+        )[:_MAX_COMPOSED_PER_LINE]
+        entries: list[tuple[tuple[int, float, int, int, tuple[str, ...]], Mold, str]] = [
+            (rank_key(mold), mold, "single_mold")
+            for mold in ranked[:_MAX_MOLDS_PER_LINE]
+        ] + [
+            (
+                rank_key(
+                    mold,
+                    distance_penalty=composition_penalty(fragment),
+                    frequency=fragment.frequency,
+                ),
+                mold,
+                "composed_molds",
+            )
+            for mold, fragment in composed_ranked
+        ]
+        entries.sort(key=lambda entry: entry[0])
+        for mold_rank, (_key, mold, kind) in enumerate(entries):
             streams.append(
                 {
                     "line_index": line_index,
@@ -445,6 +691,7 @@ def propose_slotfill_repair(
                     "indent": indent,
                     "priority": line_priority(line_index, line),
                     "mold_rank": mold_rank,
+                    "kind": kind,
                     "rendered": _instantiations(mold, values),
                     "next_combo": 0,
                 }
@@ -499,9 +746,12 @@ def propose_slotfill_repair(
             result["status"] = "budget_exhausted"
             return result
         result["candidates_tried"] += 1
+        if stream["kind"] == "composed_molds":
+            result["composed_candidates_tried"] += 1
         if _run_oracle(instance, candidate, timeout_seconds):
             result["proposal"] = candidate
             result["proposal_line"] = rendered
+            result["proposal_kind"] = stream["kind"]
             result["status"] = "verified_proposal"
             return result
     return result
