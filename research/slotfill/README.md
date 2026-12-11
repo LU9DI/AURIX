@@ -300,3 +300,50 @@ de set/dict) era confundida com slot e quebrava a instanciação com
 regressão. Próximo passo natural: localização de linha defeituosa antes da
 geração (ex.: linhas cobertas pelo teste que falha / espectro), medido
 contra estes mesmos três alvos e orçamento — medido, não presumido.
+
+## Localização por espectro (2026-12-11, passo executado)
+
+O passo registrado acima foi executado: antes da geração, cada teste do
+oráculo roda uma vez sobre o baseline sob `sys.settrace` (módulos
+reimportados por teste, para monkeypatch não poluir a cobertura do
+seguinte), e cada linha do alvo recebe escore de suspeição de Ochiai.
+Candidato de linha com escore `s` carrega penalidade de ranking
+`round((1 - s) * 32)`; linha não coberta por nenhum teste que falha é
+rebaixada, nunca excluída (condição errada pode impedir a própria linha
+defeituosa de executar), e qualquer falha de tracing volta à ordenação
+sem localização. Com um único teste que falha — os três alvos reais —
+o espectro degenera para a cobertura desse teste, declarado. Novos
+campos no resultado: `spectrum_failing_tests`, `spectrum_passing_tests`,
+`localized_lines`.
+
+Medição, mesmo protocolo e orçamento de 300, sobre a deduplicação de
+equivalentes (`results-history-localization-2026-12-11.json`; baseline
+só com dedup, medido na mesma sessão: também 0/3, compostos 79/90/40):
+
+| Alvo | Linhas localizadas | Status | Compostos tentados |
+|---|---|---|---|
+| `_is_ignored` case-insensitive | 1 | budget_exhausted (300) | 300 |
+| `hunks` `check=False`→`True` | 13 | budget_exhausted (300) | 36 |
+| `snapshot_path`→`snapshot_name` | 11 | budget_exhausted (300) | 68 |
+
+Sem regressão nos sintéticos (corpus real de 50 arquivos): clamp 21,
+slug 63, calculator 22 — idênticos à medição só com dedup, como
+esperado quando o teste que falha cobre todas as linhas candidatas.
+
+Leitura honesta: **continua 0/3; localização sozinha não destrava**.
+Ela fez o que promete — no `_is_ignored` os 300 candidatos foram para a
+única linha localizada, a defeituosa — e isso expôs o próximo gargalo,
+agora de geração, diagnosticado nos três alvos: (1) `_is_ignored`: a
+correção (`part.lower() in ...`) exige inserir o fragmento **dentro**
+da compreensão; a composição atual só anexa após `any(...)` ou antes de
+chamada de cadeia existente, então a correção nem é expressível;
+(2) `snapshot_name`: o literal `'snapshot_name'` não está no pool de
+recall (12 literais do próprio alvo o enchem) e o gerador não inventa
+literal — ele só existe no teste que falha; (3) `hunks`: a forma
+`check=True` é expressível, mas o ranking dentro das 13 linhas
+localizadas não a alcança em 300. Próximo passo natural: geração em
+posições internas de expressão (inserção de fragmento após slot de nome
+dentro de compreensão/chamada) e recall de literais do teste que falha,
+medidos contra estes mesmos três alvos e orçamento — medido, não
+presumido. Nenhuma proposta errada foi emitida; o verificador continua
+sendo o único juiz.

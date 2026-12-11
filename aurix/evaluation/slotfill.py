@@ -68,6 +68,18 @@ Mechanism, deliberately narrow and auditable:
    value rank after every plausible candidate. They are demoted, never
    excluded — a custom class could still define such operations, and the
    verifier remains the only judge.
+7. **Spectrum fault localization** (the measured real-history bottleneck:
+   0/3, budget diluted across every eligible line): before generation,
+   each oracle test is run once on the baseline under ``sys.settrace``,
+   recording which target lines it covers and whether it passes. Lines
+   get an Ochiai suspiciousness score; a line's candidates carry a rank
+   penalty proportional to ``1 - score``, so lines no failing test covers
+   are searched after the lines a failing test actually executed.
+   Localization only reorders — uncovered lines keep a bounded penalty,
+   never exclusion, because a wrong condition can keep the defective
+   line itself unexecuted — and any tracing failure falls back to the
+   unlocalized ordering. With a single failing test the spectrum
+   degenerates to that test's coverage, disclosed as such.
 
 This generates single-line repairs only. It does not plan, and composed
 structure is limited to one donor fragment spliced into one base mold; a
@@ -80,6 +92,7 @@ import ast
 import functools
 import heapq
 import itertools
+import json
 import keyword
 import math
 import re
@@ -135,6 +148,114 @@ def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int) -> b
             return False
         return completed.returncode == 0
 
+# Spectrum runner: run each test_* once on the baseline, tracing only the
+# target module's lines. Modules are re-imported fresh per test so a test
+# that monkeypatches the target cannot pollute the next test's coverage.
+# Output is one sentinel-prefixed JSON line; test prints cannot forge it
+# into a different parse because only the last sentinel line is read and
+# every field is re-validated by the parent.
+_SPECTRUM_RUNNER = """
+import importlib, json, sys
+test_module_name, target_file = sys.argv[1], sys.argv[2]
+covered = set()
+def tracer(frame, event, arg):
+    if frame.f_code.co_filename.rsplit("/", 1)[-1] == target_file:
+        if event == "line":
+            covered.add(frame.f_lineno)
+        return tracer
+    return None
+probe = importlib.import_module(test_module_name)
+names = sorted(n for n in dir(probe) if n.startswith("test_"))[:64]
+results = []
+for name in names:
+    for mod in list(sys.modules):
+        if mod == test_module_name or mod + ".py" == target_file:
+            del sys.modules[mod]
+    module = importlib.import_module(test_module_name)
+    covered.clear()
+    sys.settrace(tracer)
+    try:
+        getattr(module, name)()
+        passed = True
+    except Exception:
+        passed = False
+    finally:
+        sys.settrace(None)
+    results.append({"name": name, "passed": passed, "covered": sorted(covered)})
+print("AURIX_SPECTRUM:" + json.dumps(results))
+"""
+
+
+def _spectrum_scores(
+    instance: SkillInstance, timeout_seconds: int
+) -> tuple[dict[int, float], int, int]:
+    """Ochiai suspiciousness per 0-based target line, from baseline tests.
+
+    Returns (scores, failing_tests, passing_tests). Any failure — timeout,
+    unparseable output, no failing test — yields empty scores, which the
+    search treats as the unlocalized ordering; localization must never
+    block or break generation.
+    """
+    try:
+        with tempfile.TemporaryDirectory(prefix="aurix-slotfill-") as tmp:
+            root = Path(tmp)
+            (root / f"{instance.module_name}.py").write_text(
+                instance.source, encoding="utf-8"
+            )
+            (root / f"test_{instance.module_name}.py").write_text(
+                instance.test_source, encoding="utf-8"
+            )
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    _SPECTRUM_RUNNER,
+                    f"test_{instance.module_name}",
+                    f"{instance.module_name}.py",
+                ],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+                check=False,
+            )
+        payload = None
+        for line in completed.stdout.splitlines():
+            if line.startswith("AURIX_SPECTRUM:"):
+                payload = line[len("AURIX_SPECTRUM:"):]
+        if payload is None:
+            return {}, 0, 0
+        results = json.loads(payload)
+        if not isinstance(results, list):
+            return {}, 0, 0
+        failing = [r for r in results if isinstance(r, dict) and r.get("passed") is False]
+        passing = [r for r in results if isinstance(r, dict) and r.get("passed") is True]
+        if not failing:
+            return {}, 0, len(passing)
+
+        def covered_lines(rows: list[dict[str, Any]]) -> Counter[int]:
+            counts: Counter[int] = Counter()
+            for row in rows:
+                covered = row.get("covered")
+                if isinstance(covered, list):
+                    counts.update(
+                        {ln - 1 for ln in covered if isinstance(ln, int) and ln >= 1}
+                    )
+            return counts
+
+        failed_cover = covered_lines(failing)
+        passed_cover = covered_lines(passing)
+        total_failing = len(failing)
+        scores = {
+            line_index: count
+            / math.sqrt((count + passed_cover[line_index]) * total_failing)
+            for line_index, count in failed_cover.items()
+        }
+        return scores, total_failing, len(passing)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}, 0, 0
+
+
 _TOKEN = re.compile(
     r"""(?P<string>'[^'\n]*'|"[^"\n]*")|(?P<number>\d+(?:\.\d+)?)|(?P<name>[A-Za-z_]\w*)"""
 )
@@ -148,6 +269,10 @@ _MAX_ATTRIBUTE_FRAGMENTS = 64
 _MAX_COMPOSED_PER_LINE = 128
 _COMPOSITION_PENALTY = 1  # a composed mold must be structurally closer to win
 _INTENT_BONUS = 2  # docstring naming the donor operation outranks junk fragments
+# Rank penalty for a line no failing test covers (score 0); a line every
+# failing test covers and no passing test does (score 1) pays nothing.
+# Bounded so uncovered lines stay reachable inside the candidate budget.
+_LOCALIZATION_PENALTY = 32
 
 
 _SLOT_PARTS = frozenset({"{name}", "{number}", "{string}"})
@@ -778,6 +903,9 @@ def propose_slotfill_repair(
         "candidates_skipped_equivalent": 0,
         "composed_candidates_tried": 0,
         "type_implausible_candidates_tried": 0,
+        "spectrum_failing_tests": 0,
+        "spectrum_passing_tests": 0,
+        "localized_lines": 0,
         "proposal": None,
         "proposal_kind": None,
         "proposal_line": None,
@@ -785,6 +913,13 @@ def propose_slotfill_repair(
     }
     if baseline_passed:
         return result
+
+    spectrum, failing_tests, passing_tests = _spectrum_scores(
+        instance, timeout_seconds
+    )
+    result["spectrum_failing_tests"] = failing_tests
+    result["spectrum_passing_tests"] = passing_tests
+    result["localized_lines"] = len(spectrum)
 
     molds = extract_molds(corpus)
     values = _recall_values(instance.source, corpus)
@@ -973,6 +1108,12 @@ def propose_slotfill_repair(
                     "line": line,
                     "indent": indent,
                     "priority": line_priority(line_index, line),
+                    "localization_penalty": round(
+                        (1.0 - spectrum.get(line_index, 0.0))
+                        * _LOCALIZATION_PENALTY
+                    )
+                    if spectrum
+                    else 0,
                     "mold_rank": mold_rank,
                     "kind": kind,
                     "rendered": _instantiations(mold, values),
@@ -982,7 +1123,8 @@ def propose_slotfill_repair(
 
     # Heap key: type-plausible candidates first (implausible ones are
     # demoted behind every plausible candidate, never excluded), then the
-    # best-first (mold rank + combination) interleave described above.
+    # best-first (mold rank + combination + localization penalty)
+    # interleave described above.
     heap: list[tuple[int, int, int, tuple[int, int], int, int]] = []
 
     def push(stream_id: int) -> None:
@@ -993,7 +1135,7 @@ def propose_slotfill_repair(
                 heap,
                 (
                     1 if _type_implausible(stream["rendered"][combo]) else 0,
-                    stream["mold_rank"] + combo,
+                    stream["mold_rank"] + combo + stream["localization_penalty"],
                     combo,
                     stream["priority"],
                     stream["mold_rank"],

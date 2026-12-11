@@ -411,3 +411,64 @@ def test_set_literal_mold_is_not_mistaken_for_a_slot():
     ]
     result = propose_slotfill_repair(CLAMP, corpus, confirm=True)
     assert result["status"] in {"verified_proposal", "budget_exhausted"}
+
+
+def test_spectrum_localization_scores_and_search_order():
+    # Real-history bottleneck (research/slotfill): without localization the
+    # budget is diluted across every eligible line. The spectrum of the
+    # baseline tests must score the line a failing test covers above lines
+    # only a passing test covers, and leave uncovered lines unscored.
+    from aurix.evaluation.slotfill import _spectrum_scores
+
+    instance = SkillInstance(
+        instance_id="loc",
+        module_name="loc_target",
+        source=(
+            "def shout(text):\n"
+            "    return text.strip()\n"
+            "\n"
+            "\n"
+            "def helper(value):\n"
+            "    return value + 1\n"
+            "\n"
+            "\n"
+            "def unused(value):\n"
+            "    return value + 2\n"
+        ),
+        test_source=(
+            "from loc_target import helper, shout\n\n"
+            "def test_shout():\n"
+            "    assert shout('  Aurix ') == 'aurix'\n\n"
+            "def test_helper():\n"
+            "    assert helper(1) == 2\n"
+        ),
+    )
+    scores, failing, passing = _spectrum_scores(instance, 30)
+    assert (failing, passing) == (1, 1)
+    assert scores[1] == 1.0  # defective return, only the failing test covers it
+    assert scores.get(5, 0.0) == 0.0  # only the passing test covers it
+    assert 8 not in scores  # never executed
+
+    # Search order: many uncovered decoy return lines before the defective
+    # one must not consume a small budget before it is reached.
+    decoys = "".join(
+        f"def decoy_{i}(value):\n    return value + {i}\n\n\n" for i in range(8)
+    )
+    crowded = SkillInstance(
+        instance_id="crowded",
+        module_name="crowded_target",
+        source=decoys + "def shout(text):\n    return text.strip()\n",
+        test_source=(
+            "from crowded_target import shout\n\n"
+            "def test_shout():\n"
+            "    assert shout('  Aurix ') == 'aurix'\n"
+        ),
+    )
+    corpus = ["def clean(name):\n    return name.strip().lower()\n"]
+    result = propose_slotfill_repair(
+        crowded, corpus, confirm=True, max_candidates=5
+    )
+    assert result["status"] == "verified_proposal"
+    assert ".lower()" in result["proposal_line"]
+    assert result["spectrum_failing_tests"] == 1
+    assert result["localized_lines"] >= 1
