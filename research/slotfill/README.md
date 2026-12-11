@@ -264,6 +264,39 @@ classe customizada que distinga `strip().lower()` de `lower().strip()`
 teria o segundo candidato pulado, não apenas rebaixado — é o custo
 registrado da deduplicação, ao contrário do rebaixamento por tipo. São
 3 alvos de uma linha com docstring-guia; isto não é paridade com agentes
-de fronteira nem evidência em defeitos reais. Próximo passo natural
-continua sendo defeitos reais de histórico sem docstring-guia, medido
-contra o mesmo orçamento.
+de fronteira nem evidência em defeitos reais — esse passo foi executado
+em paralelo e está registrado na seção seguinte (0/3; o gargalo lá é
+localização da linha, que esta deduplicação não ataca: remedindo os três
+alvos de histórico com a deduplicação ativa, continuam 0/3
+`budget_exhausted` em 300, com 36/0/0 equivalentes pulados —
+`results-history-dedup-2026-12-11.json`).
+
+## Defeitos reais de histórico, sem docstring-guia (2026-12-11, passo executado)
+
+O passo registrado acima foi executado (`run_history.py`,
+`results-history-2026-12-11.json`): três correções reais de uma linha deste
+repositório, código pai extraído verbatim (função + constantes/helpers) com
+docstrings removidas, oráculo escrito a partir da semântica da correção
+(setting de oráculo conhecido, declarado), corpus real de 50 arquivos com o
+gerador e o arquivo do próprio alvo excluídos por instância, mesmo orçamento
+de 300 candidatos. Gate em `tests/test_slotfill_history_run.py`: baseline
+falha no oráculo e a correção conhecida passa, nos três.
+
+| Alvo (commit da correção) | Status | Candidatos | Compostos tentados |
+|---|---|---|---|
+| `_is_ignored` case-insensitive (da4714e) | budget_exhausted | 300 | 69 |
+| `hunks` `check=False`→`True` (d1a4ddb) | budget_exhausted | 300 | 90 |
+| `snapshot_path`→`snapshot_name` (a9c96a9) | budget_exhausted | 300 | 40 |
+
+Leitura honesta: **0/3 em defeitos reais**, contra 3/3 nos alvos sintéticos
+de uma função curta com docstring-guia. Funções reais têm muitas linhas
+candidatas e o ranking best-first dilui o orçamento entre elas; sem a
+docstring nomeando a operação, nada prioriza a linha defeituosa. Isto não
+refuta o mecanismo atrás do verificador (nenhuma proposta errada foi
+emitida), mas mostra que localização da linha é o gargalo, não geração.
+A medição também achou um bug real do gerador: parte literal `"{"` (linha
+de set/dict) era confundida com slot e quebrava a instanciação com
+`IndexError`; corrigido com checagem exata dos três slots e teste de
+regressão. Próximo passo natural: localização de linha defeituosa antes da
+geração (ex.: linhas cobertas pelo teste que falha / espectro), medido
+contra estes mesmos três alvos e orçamento — medido, não presumido.
