@@ -1,0 +1,2129 @@
+{
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-11T23:03:36.714822+00:00",
+  "protocol": "129 verbatim paragraphs (same corpus as run_real.py), 21 paraphrase queries with zero exact tokens shared with the relevant paragraph (asserted), k=3, candidate_limit=500, lexical vs hybrid HashingEmbedder lexical_weight sweep and min_score=0.21, 5 negative queries",
+  "corpus_records": 129,
+  "cases": [
+    {
+      "query": "sneaky dotenv conferring runtime privileges",
+      "anchor": "never auto-loads a `.env`"
+    },
+    {
+      "query": "computation occurs domestically avoiding subscription billing",
+      "anchor": "defaults to **Ollama on your own computer**"
+    },
+    {
+      "query": "remote vendor endpoints need explicit consent plus payment",
+      "anchor": "Hosted compatible APIs are also possible, but are **opt-in**"
+    },
+    {
+      "query": "deterministic continuation largely incorrect looping untrustworthy",
+      "anchor": "As a *generator* it is weak"
+    },
+    {
+      "query": "deliberately broken sample repaired throwaway duplicate checked",
+      "anchor": "The autonomous benchmark asks the configured model"
+    },
+    {
+      "query": "fetching particular webpage requires preapproved domain list",
+      "anchor": "read a specific public page through its built-in HTTP research adapter"
+    },
+    {
+      "query": "memoization excludes invocation outputs fingerprinted project identity",
+      "anchor": "The cache never stores tool-call responses"
+    },
+    {
+      "query": "sandboxed suites networking severed preinstalled environment fetching forbidden",
+      "anchor": "fixed `pytest`/`ruff` commands inside an operator-selected Docker image"
+    },
+    {
+      "query": "embedded datastore initially remembering needs deliberate enabling requests unstored",
+      "anchor": "SQLite is the zero-setup default. Memory is opt-in"
+    },
+    {
+      "query": "drafted change stored awaiting human scrutiny unapplied",
+      "anchor": "prepare a unified diff using the `propose_patch` tool"
+    },
+    {
+      "query": "garbled vendor reply rejected shutting safely nothing executes",
+      "anchor": "fails closed when a provider returns malformed JSON"
+    },
+    {
+      "query": "recall ordering newest entries chosen namespace vocabulary matching",
+      "anchor": "Memory search ranks recent records in the selected scope"
+    },
+    {
+      "query": "suggested lessons await approval before becoming trusted facts",
+      "anchor": "separates persistent memory from a reviewable learning queue"
+    },
+    {
+      "query": "offline catalog codebase chunks keyword ordering provenance",
+      "anchor": "local SQLite knowledge index for text and source-code files"
+    },
+    {
+      "query": "offline curiosity subjects queued unchecked annotations approval",
+      "anchor": "persistent local queue of study topics"
+    },
+    {
+      "query": "approximate examination inserted change rows danger observations caveats",
+      "anchor": "call `review_proposal` after creating a proposal"
+    },
+    {
+      "query": "sandbox checking pinned unchangeable checksum identifier retaggable label",
+      "anchor": "validates its immutable `sha256:` image ID"
+    },
+    {
+      "query": "interruption journaling synced preceding alteration halted prevents retrying",
+      "anchor": "writes a fsynced per-proposal journal before mutation"
+    },
+    {
+      "query": "retain concise repeatable knowledge results origin timing namespace erasure",
+      "anchor": "Store compact reusable facts and task outcomes"
+    },
+    {
+      "query": "utilities anchored locations refusing linked entries limiting magnitude",
+      "anchor": "Workspace tools enforce root-relative paths"
+    },
+    {
+      "query": "never modifies documents nor runs suggested instructions autonomously",
+      "anchor": "does not automatically edit files or execute model-proposed commands"
+    }
+  ],
+  "negative_queries": [
+    "quantum chromodynamics lattice gauge",
+    "sourdough bread baking recipe oven",
+    "photosynthesis chlorophyll sunlight leaves",
+    "stock market dividend portfolio bonds",
+    "volcano eruption magma tectonic plates"
+  ],
+  "results": {
+    "lexical_candidates500": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.0,
+      "recall_at_k": 0.0,
+      "mrr": 0.0,
+      "hit_rate_at_k": 0.0,
+      "per_case": [
+        {
+          "query": "sneaky dotenv conferring runtime privileges",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            119,
+            94,
+            76
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "computation occurs domestically avoiding subscription billing",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            124,
+            26,
+            21
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "remote vendor endpoints need explicit consent plus payment",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            81,
+            73,
+            128
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deterministic continuation largely incorrect looping untrustworthy",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            125,
+            93,
+            63
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deliberately broken sample repaired throwaway duplicate checked",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            128,
+            113,
+            98
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "fetching particular webpage requires preapproved domain list",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            129,
+            114,
+            113
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "memoization excludes invocation outputs fingerprinted project identity",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            125,
+            123,
+            87
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandboxed suites networking severed preinstalled environment fetching forbidden",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            129,
+            127,
+            123
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "embedded datastore initially remembering needs deliberate enabling requests unstored",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            66,
+            9
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "drafted change stored awaiting human scrutiny unapplied",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            125,
+            120,
+            84
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "garbled vendor reply rejected shutting safely nothing executes",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            116,
+            101,
+            97
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "recall ordering newest entries chosen namespace vocabulary matching",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            112,
+            110,
+            109
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "suggested lessons await approval before becoming trusted facts",
+          "relevant": [
+            72
+          ],
+          "ranked": [
+            107,
+            129,
+            128
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline catalog codebase chunks keyword ordering provenance",
+          "relevant": [
+            75
+          ],
+          "ranked": [
+            125,
+            121,
+            82
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline curiosity subjects queued unchecked annotations approval",
+          "relevant": [
+            79
+          ],
+          "ranked": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "approximate examination inserted change rows danger observations caveats",
+          "relevant": [
+            88
+          ],
+          "ranked": [
+            124,
+            77,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandbox checking pinned unchangeable checksum identifier retaggable label",
+          "relevant": [
+            94
+          ],
+          "ranked": [
+            129,
+            119,
+            97
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "interruption journaling synced preceding alteration halted prevents retrying",
+          "relevant": [
+            104
+          ],
+          "ranked": [
+            114
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "retain concise repeatable knowledge results origin timing namespace erasure",
+          "relevant": [
+            121
+          ],
+          "ranked": [
+            96,
+            86,
+            85
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "utilities anchored locations refusing linked entries limiting magnitude",
+          "relevant": [
+            126
+          ],
+          "ranked": [
+            110,
+            112,
+            84
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "never modifies documents nor runs suggested instructions autonomously",
+          "relevant": [
+            129
+          ],
+          "ranked": [
+            107,
+            39,
+            128
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          0,
+          0,
+          3,
+          0,
+          0
+        ],
+        "false_positives_total": 3
+      }
+    },
+    "hybrid_weight0.65": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.0159,
+      "recall_at_k": 0.0476,
+      "mrr": 0.0159,
+      "hit_rate_at_k": 0.0476,
+      "per_case": [
+        {
+          "query": "sneaky dotenv conferring runtime privileges",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            30,
+            21,
+            34
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "computation occurs domestically avoiding subscription billing",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            124,
+            21,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "remote vendor endpoints need explicit consent plus payment",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            73,
+            81,
+            70
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deterministic continuation largely incorrect looping untrustworthy",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            63,
+            93,
+            10
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deliberately broken sample repaired throwaway duplicate checked",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            93,
+            113,
+            24
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "fetching particular webpage requires preapproved domain list",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            53,
+            93,
+            129
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "memoization excludes invocation outputs fingerprinted project identity",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            87,
+            31,
+            58
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandboxed suites networking severed preinstalled environment fetching forbidden",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            14,
+            127,
+            37
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "embedded datastore initially remembering needs deliberate enabling requests unstored",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            66,
+            9,
+            86
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "drafted change stored awaiting human scrutiny unapplied",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            2,
+            84,
+            79
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "garbled vendor reply rejected shutting safely nothing executes",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            97,
+            116,
+            1
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "recall ordering newest entries chosen namespace vocabulary matching",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            110,
+            26,
+            9
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "suggested lessons await approval before becoming trusted facts",
+          "relevant": [
+            72
+          ],
+          "ranked": [
+            107,
+            2,
+            103
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline catalog codebase chunks keyword ordering provenance",
+          "relevant": [
+            75
+          ],
+          "ranked": [
+            28,
+            65,
+            62
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline curiosity subjects queued unchecked annotations approval",
+          "relevant": [
+            79
+          ],
+          "ranked": [
+            68,
+            74,
+            13
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "approximate examination inserted change rows danger observations caveats",
+          "relevant": [
+            88
+          ],
+          "ranked": [
+            124,
+            24,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandbox checking pinned unchangeable checksum identifier retaggable label",
+          "relevant": [
+            94
+          ],
+          "ranked": [
+            92,
+            66,
+            19
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "interruption journaling synced preceding alteration halted prevents retrying",
+          "relevant": [
+            104
+          ],
+          "ranked": [
+            114,
+            107,
+            104
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333,
+          "hit_at_k": true
+        },
+        {
+          "query": "retain concise repeatable knowledge results origin timing namespace erasure",
+          "relevant": [
+            121
+          ],
+          "ranked": [
+            86,
+            78,
+            75
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "utilities anchored locations refusing linked entries limiting magnitude",
+          "relevant": [
+            126
+          ],
+          "ranked": [
+            110,
+            31,
+            112
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "never modifies documents nor runs suggested instructions autonomously",
+          "relevant": [
+            129
+          ],
+          "ranked": [
+            107,
+            39,
+            81
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "hybrid_weight0.35": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.0159,
+      "recall_at_k": 0.0476,
+      "mrr": 0.0238,
+      "hit_rate_at_k": 0.0476,
+      "per_case": [
+        {
+          "query": "sneaky dotenv conferring runtime privileges",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            30,
+            21,
+            34
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "computation occurs domestically avoiding subscription billing",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            124,
+            21,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "remote vendor endpoints need explicit consent plus payment",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            73,
+            81,
+            70
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deterministic continuation largely incorrect looping untrustworthy",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            63,
+            93,
+            10
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deliberately broken sample repaired throwaway duplicate checked",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            93,
+            113,
+            24
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "fetching particular webpage requires preapproved domain list",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            53,
+            93,
+            129
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "memoization excludes invocation outputs fingerprinted project identity",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            87,
+            31,
+            58
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandboxed suites networking severed preinstalled environment fetching forbidden",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            14,
+            127,
+            37
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "embedded datastore initially remembering needs deliberate enabling requests unstored",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            66,
+            86,
+            78
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "drafted change stored awaiting human scrutiny unapplied",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            2,
+            84,
+            79
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "garbled vendor reply rejected shutting safely nothing executes",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            97,
+            116,
+            1
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "recall ordering newest entries chosen namespace vocabulary matching",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            110,
+            26,
+            9
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "suggested lessons await approval before becoming trusted facts",
+          "relevant": [
+            72
+          ],
+          "ranked": [
+            2,
+            107,
+            103
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline catalog codebase chunks keyword ordering provenance",
+          "relevant": [
+            75
+          ],
+          "ranked": [
+            28,
+            65,
+            62
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline curiosity subjects queued unchecked annotations approval",
+          "relevant": [
+            79
+          ],
+          "ranked": [
+            68,
+            74,
+            13
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "approximate examination inserted change rows danger observations caveats",
+          "relevant": [
+            88
+          ],
+          "ranked": [
+            124,
+            24,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandbox checking pinned unchangeable checksum identifier retaggable label",
+          "relevant": [
+            94
+          ],
+          "ranked": [
+            92,
+            66,
+            19
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "interruption journaling synced preceding alteration halted prevents retrying",
+          "relevant": [
+            104
+          ],
+          "ranked": [
+            107,
+            104,
+            114
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "retain concise repeatable knowledge results origin timing namespace erasure",
+          "relevant": [
+            121
+          ],
+          "ranked": [
+            86,
+            78,
+            75
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "utilities anchored locations refusing linked entries limiting magnitude",
+          "relevant": [
+            126
+          ],
+          "ranked": [
+            110,
+            31,
+            112
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "never modifies documents nor runs suggested instructions autonomously",
+          "relevant": [
+            129
+          ],
+          "ranked": [
+            107,
+            39,
+            81
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "hybrid_weight0.15": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.0159,
+      "recall_at_k": 0.0476,
+      "mrr": 0.0238,
+      "hit_rate_at_k": 0.0476,
+      "per_case": [
+        {
+          "query": "sneaky dotenv conferring runtime privileges",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            30,
+            21,
+            34
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "computation occurs domestically avoiding subscription billing",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            107,
+            74,
+            88
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "remote vendor endpoints need explicit consent plus payment",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            73,
+            70,
+            81
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deterministic continuation largely incorrect looping untrustworthy",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            63,
+            74,
+            76
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deliberately broken sample repaired throwaway duplicate checked",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            93,
+            113,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "fetching particular webpage requires preapproved domain list",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            53,
+            93,
+            34
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "memoization excludes invocation outputs fingerprinted project identity",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            87,
+            103,
+            88
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandboxed suites networking severed preinstalled environment fetching forbidden",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            14,
+            19,
+            66
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "embedded datastore initially remembering needs deliberate enabling requests unstored",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            86,
+            66,
+            78
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "drafted change stored awaiting human scrutiny unapplied",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            2,
+            84,
+            79
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "garbled vendor reply rejected shutting safely nothing executes",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            97,
+            116,
+            1
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "recall ordering newest entries chosen namespace vocabulary matching",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            110,
+            106,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "suggested lessons await approval before becoming trusted facts",
+          "relevant": [
+            72
+          ],
+          "ranked": [
+            2,
+            103,
+            48
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline catalog codebase chunks keyword ordering provenance",
+          "relevant": [
+            75
+          ],
+          "ranked": [
+            28,
+            65,
+            62
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline curiosity subjects queued unchecked annotations approval",
+          "relevant": [
+            79
+          ],
+          "ranked": [
+            68,
+            74,
+            13
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "approximate examination inserted change rows danger observations caveats",
+          "relevant": [
+            88
+          ],
+          "ranked": [
+            124,
+            24,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandbox checking pinned unchangeable checksum identifier retaggable label",
+          "relevant": [
+            94
+          ],
+          "ranked": [
+            92,
+            66,
+            19
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "interruption journaling synced preceding alteration halted prevents retrying",
+          "relevant": [
+            104
+          ],
+          "ranked": [
+            107,
+            104,
+            115
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "retain concise repeatable knowledge results origin timing namespace erasure",
+          "relevant": [
+            121
+          ],
+          "ranked": [
+            86,
+            78,
+            75
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "utilities anchored locations refusing linked entries limiting magnitude",
+          "relevant": [
+            126
+          ],
+          "ranked": [
+            110,
+            116,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "never modifies documents nor runs suggested instructions autonomously",
+          "relevant": [
+            129
+          ],
+          "ranked": [
+            107,
+            39,
+            81
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "hybrid_weight0.65_min0.21": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.0159,
+      "recall_at_k": 0.0476,
+      "mrr": 0.0159,
+      "hit_rate_at_k": 0.0476,
+      "per_case": [
+        {
+          "query": "sneaky dotenv conferring runtime privileges",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            30,
+            21,
+            34
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "computation occurs domestically avoiding subscription billing",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            124,
+            21,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "remote vendor endpoints need explicit consent plus payment",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            73,
+            81,
+            70
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deterministic continuation largely incorrect looping untrustworthy",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            63,
+            93,
+            10
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deliberately broken sample repaired throwaway duplicate checked",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            93,
+            113,
+            24
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "fetching particular webpage requires preapproved domain list",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            53,
+            93,
+            129
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "memoization excludes invocation outputs fingerprinted project identity",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            87,
+            31,
+            58
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandboxed suites networking severed preinstalled environment fetching forbidden",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            14,
+            127,
+            37
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "embedded datastore initially remembering needs deliberate enabling requests unstored",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            66,
+            9,
+            86
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "drafted change stored awaiting human scrutiny unapplied",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            2,
+            84,
+            79
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "garbled vendor reply rejected shutting safely nothing executes",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            97,
+            116,
+            1
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "recall ordering newest entries chosen namespace vocabulary matching",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            110,
+            26,
+            9
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "suggested lessons await approval before becoming trusted facts",
+          "relevant": [
+            72
+          ],
+          "ranked": [
+            107,
+            2,
+            103
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline catalog codebase chunks keyword ordering provenance",
+          "relevant": [
+            75
+          ],
+          "ranked": [
+            28,
+            65,
+            62
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline curiosity subjects queued unchecked annotations approval",
+          "relevant": [
+            79
+          ],
+          "ranked": [],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "approximate examination inserted change rows danger observations caveats",
+          "relevant": [
+            88
+          ],
+          "ranked": [
+            124,
+            24,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandbox checking pinned unchangeable checksum identifier retaggable label",
+          "relevant": [
+            94
+          ],
+          "ranked": [
+            92,
+            66,
+            19
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "interruption journaling synced preceding alteration halted prevents retrying",
+          "relevant": [
+            104
+          ],
+          "ranked": [
+            114,
+            107,
+            104
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333,
+          "hit_at_k": true
+        },
+        {
+          "query": "retain concise repeatable knowledge results origin timing namespace erasure",
+          "relevant": [
+            121
+          ],
+          "ranked": [
+            86,
+            78,
+            75
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "utilities anchored locations refusing linked entries limiting magnitude",
+          "relevant": [
+            126
+          ],
+          "ranked": [
+            110,
+            31,
+            112
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "never modifies documents nor runs suggested instructions autonomously",
+          "relevant": [
+            129
+          ],
+          "ranked": [
+            107,
+            39,
+            81
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          0,
+          0,
+          3,
+          0,
+          0
+        ],
+        "false_positives_total": 3
+      }
+    },
+    "hybrid_weight0.15_min0.21": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.0159,
+      "recall_at_k": 0.0476,
+      "mrr": 0.0238,
+      "hit_rate_at_k": 0.0476,
+      "per_case": [
+        {
+          "query": "sneaky dotenv conferring runtime privileges",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            30,
+            21,
+            34
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "computation occurs domestically avoiding subscription billing",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            107,
+            74,
+            88
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "remote vendor endpoints need explicit consent plus payment",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            73,
+            70,
+            81
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deterministic continuation largely incorrect looping untrustworthy",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            63,
+            74,
+            76
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "deliberately broken sample repaired throwaway duplicate checked",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            93,
+            113,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "fetching particular webpage requires preapproved domain list",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            53,
+            93,
+            34
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "memoization excludes invocation outputs fingerprinted project identity",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            87,
+            103,
+            88
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandboxed suites networking severed preinstalled environment fetching forbidden",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            14,
+            19,
+            66
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "embedded datastore initially remembering needs deliberate enabling requests unstored",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            86,
+            66,
+            78
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "drafted change stored awaiting human scrutiny unapplied",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            2,
+            84,
+            79
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "garbled vendor reply rejected shutting safely nothing executes",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            97,
+            116,
+            1
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "recall ordering newest entries chosen namespace vocabulary matching",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            110,
+            106,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "suggested lessons await approval before becoming trusted facts",
+          "relevant": [
+            72
+          ],
+          "ranked": [
+            2,
+            103,
+            48
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline catalog codebase chunks keyword ordering provenance",
+          "relevant": [
+            75
+          ],
+          "ranked": [
+            28,
+            65,
+            62
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "offline curiosity subjects queued unchecked annotations approval",
+          "relevant": [
+            79
+          ],
+          "ranked": [
+            68,
+            74,
+            13
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "approximate examination inserted change rows danger observations caveats",
+          "relevant": [
+            88
+          ],
+          "ranked": [
+            124,
+            24,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "sandbox checking pinned unchangeable checksum identifier retaggable label",
+          "relevant": [
+            94
+          ],
+          "ranked": [
+            92,
+            66,
+            19
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "interruption journaling synced preceding alteration halted prevents retrying",
+          "relevant": [
+            104
+          ],
+          "ranked": [
+            107,
+            104,
+            115
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "retain concise repeatable knowledge results origin timing namespace erasure",
+          "relevant": [
+            121
+          ],
+          "ranked": [
+            86,
+            78,
+            75
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "utilities anchored locations refusing linked entries limiting magnitude",
+          "relevant": [
+            126
+          ],
+          "ranked": [
+            110,
+            116,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "never modifies documents nor runs suggested instructions autonomously",
+          "relevant": [
+            129
+          ],
+          "ranked": [
+            107,
+            39,
+            81
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    }
+  },
+  "limitations": [
+    "Queries author-written against known facts; one relevant record per query.",
+    "Paraphrases mix synonyms and morphological variants; hits may be character n-gram accidents, not semantics.",
+    "Zero shared tokens is stricter than typical user recall; this is the blind-regime bound, not production quality."
+  ]
+}
