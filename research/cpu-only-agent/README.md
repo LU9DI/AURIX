@@ -111,3 +111,9 @@ que este documento faz — sem acoplar os projetos.
 > oráculo aprovar: clamp/slug/calculator 3/3 propostas verificadas
 > (68/11/6 candidatos executados). Uma linha só; corpus pequeno escrito
 > para a medição, não histórico real.
+
+> **Atualização 2026-12-11 (passo 1, forma independente):** merge do PR #8
+> segue não autorizado e nada foi copiado dele; entrou `aurix/tools/ast_index.py`
+> (símbolos/imports/calls via AST, grafo de módulos, ciclos, símbolos
+> ambíguos) como ferramenta read-only `ast_index` de todos os papéis.
+> Neste repo: 115 módulos indexados, 0 ciclos de import internos.

@@ -1,0 +1,77 @@
+"""AST structural index (backlog step 1, independent of PR #8)."""
+
+import json
+
+import pytest
+
+from aurix.agent_tools import AgentToolbox
+from aurix.tools.ast_index import index_python_source, index_workspace_python
+
+SOURCE = '''import os
+from pkg import helper
+from . import sibling
+
+CONSTANT = 1
+
+class Widget:
+    def render(self):
+        return helper(CONSTANT)
+
+def build():
+    return Widget().render()
+'''
+
+
+def test_index_python_source_symbols_imports_calls():
+    index = index_python_source(SOURCE)
+    symbols = {(s["name"], s["kind"]) for s in index["symbols"]}
+    assert ("CONSTANT", "assignment") in symbols
+    assert ("Widget", "class") in symbols
+    assert ("Widget.render", "method") in symbols
+    assert ("build", "function") in symbols
+    imports = {(i["module"], tuple(i["names"]), i["level"]) for i in index["imports"]}
+    assert ("os", (), 0) in imports
+    assert ("pkg", ("helper",), 0) in imports
+    assert ("", ("sibling",), 1) in imports
+    call_names = {c["name"] for c in index["calls"]}
+    assert {"helper", "Widget", "render"} <= call_names
+    assert index["parse_error"] is None
+    broken = index_python_source("def broken(:\n")
+    assert broken["symbols"] == [] and broken["parse_error"]
+
+
+def _write(root, relative, content):
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def test_workspace_graph_cycles_ambiguous_and_query(tmp_path):
+    _write(tmp_path, "pkg/__init__.py", "")
+    _write(tmp_path, "pkg/a.py", "from pkg import b\n\ndef shared():\n    return b.value\n")
+    _write(tmp_path, "pkg/b.py", "from pkg import a\n\nvalue = 1\n\ndef shared():\n    return 2\n")
+    _write(tmp_path, "main.py", "from pkg.a import shared\n\nresult = shared()\n")
+    _write(tmp_path, "broken.py", "def broken(:\n")
+    _write(tmp_path, ".env.py", "SECRET = 1\n")  # sensitive name pattern: skipped or not indexed as secret
+    result = index_workspace_python(tmp_path, query="shared")
+    assert "pkg.a" in result["modules"] and "main" in result["modules"]
+    assert result["edges"]["main"] == ["pkg.a"]
+    assert any(set(cycle) == {"pkg.a", "pkg.b"} for cycle in result["cycles"])
+    assert len(result["ambiguous_symbols"]["shared"]) == 2
+    assert {m["module"] for m in result["matches"]} == {"pkg.a", "pkg.b"}
+    assert "broken" in result["parse_errors"]
+    with pytest.raises(ValueError, match="limit"):
+        index_workspace_python(tmp_path, limit=0)
+
+
+def test_ast_index_tool_is_read_only_and_role_gated(tmp_path):
+    _write(tmp_path, "mod.py", "def target():\n    return 1\n")
+    toolbox = AgentToolbox(tmp_path)
+    outcome = toolbox.execute("coder", "ast_index", {"query": "target"})
+    payload = json.loads(outcome["result"])
+    assert payload["matches"][0]["name"] == "target"
+    assert "ast_index" in toolbox.catalog("architect")
+    with pytest.raises(ValueError, match="Unsupported argument"):
+        toolbox.execute("coder", "ast_index", {"path": "../etc"})
+    with pytest.raises(PermissionError):
+        toolbox.execute("unknown-role", "ast_index", {})
