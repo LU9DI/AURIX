@@ -53,12 +53,12 @@ class PostgresMemory:
         with self._connect() as conn:
             if scope:
                 rows = conn.execute(
-                    "SELECT id,scope,content,metadata,created_at FROM aurix_memories WHERE scope=%s AND content ILIKE %s ORDER BY id DESC LIMIT %s",
+                    "SELECT id,scope,content,metadata,created_at FROM aurix_memories WHERE scope=%s AND content ILIKE %s AND (metadata->>'ttl_seconds' IS NULL OR created_at + (metadata->>'ttl_seconds')::bigint * interval '1 second' > now()) ORDER BY id DESC LIMIT %s",
                     (scope, pattern, limit),
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT id,scope,content,metadata,created_at FROM aurix_memories WHERE content ILIKE %s ORDER BY id DESC LIMIT %s",
+                    "SELECT id,scope,content,metadata,created_at FROM aurix_memories WHERE content ILIKE %s AND (metadata->>'ttl_seconds' IS NULL OR created_at + (metadata->>'ttl_seconds')::bigint * interval '1 second' > now()) ORDER BY id DESC LIMIT %s",
                     (pattern, limit),
                 ).fetchall()
         return [
@@ -71,6 +71,21 @@ class PostgresMemory:
             }
             for r in rows
         ]
+
+    def purge_expired(self, *, scope: str | None = None) -> int:
+        """Delete records whose ttl_seconds has elapsed; return the count."""
+        condition = (
+            "metadata->>'ttl_seconds' IS NOT NULL AND "
+            "created_at + (metadata->>'ttl_seconds')::bigint * interval '1 second' <= now()"
+        )
+        with self._connect() as conn:
+            cursor = conn.execute(
+                f"DELETE FROM aurix_memories WHERE {condition}"
+                if scope is None
+                else f"DELETE FROM aurix_memories WHERE scope = %s AND {condition}",
+                () if scope is None else (scope,),
+            )
+            return int(cursor.rowcount)
 
     def delete(self, memory_id: int, *, scope: str | None = None) -> bool:
         if isinstance(memory_id, bool) or not isinstance(memory_id, int) or memory_id < 1:

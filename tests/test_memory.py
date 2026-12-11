@@ -168,3 +168,37 @@ def test_memory_delete_rejects_invalid_identifier(tmp_path):
     memory = SQLiteMemory(tmp_path / "memory.db")
     with pytest.raises(ValueError, match="positive integer"):
         memory.delete(True)
+
+
+def test_memory_ttl_expires_from_search_and_purges(tmp_path):
+    import sqlite3
+
+    from aurix.memory.sqlite import SQLiteMemory
+
+    store = SQLiteMemory(tmp_path / "memory.db")
+    store.add("s", "fresh fact about widgets", {"ttl_seconds": 3600, "source": "test"})
+    expired_id = store.add("s", "stale fact about widgets", {"ttl_seconds": 60})
+    store.add("s", "permanent fact about widgets")
+    with sqlite3.connect(store.path) as conn:
+        conn.execute(
+            "UPDATE memories SET created_at = datetime('now', '-120 seconds') WHERE id = ?",
+            (expired_id,),
+        )
+    contents = [r["content"] for r in store.search("widgets", scope="s")]
+    assert "stale fact about widgets" not in contents
+    assert len(contents) == 2
+    assert store.purge_expired(scope="s") == 1
+    assert store.purge_expired(scope="s") == 0
+    assert len(store.search("widgets", scope="s")) == 2
+
+
+def test_memory_metadata_ttl_and_source_validation(tmp_path):
+    import pytest
+
+    from aurix.memory.sqlite import SQLiteMemory
+
+    store = SQLiteMemory(tmp_path / "memory.db")
+    for bad in ({"ttl_seconds": 0}, {"ttl_seconds": "60"}, {"ttl_seconds": True},
+                {"source": ""}, {"source": 3}):
+        with pytest.raises(ValueError):
+            store.add("s", "content", bad)
