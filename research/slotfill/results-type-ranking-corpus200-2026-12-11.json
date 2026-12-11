@@ -1,0 +1,49 @@
+{
+  "protocol": "mold-slot-composition-behind-verifier",
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-11T20:27:39.478253+00:00",
+  "corpus_modules": 121,
+  "corpus_limit": 200,
+  "corpus_kind": "repository-121-files",
+  "results": [
+    {
+      "instance_id": "clamp",
+      "baseline_passed": false,
+      "candidates_tried": 23,
+      "candidates_skipped_invalid": 0,
+      "composed_candidates_tried": 0,
+      "type_implausible_candidates_tried": 0,
+      "proposal_kind": "single_mold",
+      "proposal_line": "return high",
+      "status": "verified_proposal"
+    },
+    {
+      "instance_id": "slug",
+      "baseline_passed": false,
+      "candidates_tried": 106,
+      "candidates_skipped_invalid": 0,
+      "composed_candidates_tried": 87,
+      "type_implausible_candidates_tried": 0,
+      "proposal_kind": "composed_molds",
+      "proposal_line": "return text.lower().strip().replace(' ', '-')",
+      "status": "verified_proposal"
+    },
+    {
+      "instance_id": "calculator",
+      "baseline_passed": false,
+      "candidates_tried": 22,
+      "candidates_skipped_invalid": 0,
+      "composed_candidates_tried": 10,
+      "type_implausible_candidates_tried": 0,
+      "proposal_kind": "composed_molds",
+      "proposal_line": "return a + b",
+      "status": "verified_proposal"
+    }
+  ],
+  "limitations": [
+    "Single-line replacements only; composition is one donor fragment spliced into one base mold, so structure needing more than that cannot be proposed.",
+    "The slug oracle also asserts surrounding-space stripping (fixture parity), stricter than the earlier dated runs.",
+    "Hand-written corpus is three small modules; a --real-corpus run uses up to 200 repository files (generator module excluded) under the same 300-candidate budget; corpus order is the deterministic workspace listing, so larger limits extend, not reshuffle, the smaller corpus.",
+    "A verified proposal is for review; nothing is applied."
+  ]
+}
