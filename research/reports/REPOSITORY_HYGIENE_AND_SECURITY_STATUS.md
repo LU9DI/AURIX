@@ -8,7 +8,7 @@ Scope: repository tree, package metadata, CI workflow, and the archived audit no
 - The active Python package is at repository root: `pyproject.toml` and `aurix/`.
 - The root CI workflow is `.github/workflows/ci.yml`; it installs `.[dev]`, compiles source/tests, runs Ruff, and runs pytest.
 - `AURIX-backup-work/` contains a consolidated backup, historical ZIP releases, wheels, inventory, and a SHA-256 manifest. It is archival material, not the active package source.
-- `AURIX-backup-work/AUDIT_REPORT.md` and `AUDIT_FINDINGS_2026-10-09.md` contain historical statements that conflict with the current root package/workflow layout (including statements that the repository is empty or that the package only exists inside the backup). Treat those statements as historical snapshots, not current-state evidence.
+- `AURIX-backup-work/AUDIT_REPORT.md` and `research/reports/AUDIT_FINDINGS_2026-10-09.md` contain historical statements that conflict with the current root package/workflow layout (including statements that the repository is empty or that the package only exists inside the backup). Treat those statements as historical snapshots, not current-state evidence.
 - The package supports Python 3.11+ and declares bounded major-version ranges, but no fully resolved dependency lockfile was found in the root tree.
 
 ## Organization recommendations

@@ -824,7 +824,7 @@ Use `aurix --workspace PATH --inspect-operation-lock --json` to inspect the work
 
 ## Repository layout (normalized)
 
-The Python package, tests, project configuration, and CI workflow live at the repository root. `AURIX-backup-work/` remains as recovery evidence and historical archives; the root working tree is the canonical development copy.
+The Python package (`aurix/`), tests (`tests/`), project configuration, and CI workflow live at the repository root; the root working tree is the canonical development copy. Research and historical material lives under `research/` (experiments in `research/agent-harnesses/`, `research/coverage-study/`, and `research/patch-lm-lab/`; audit/recovery reports in `research/reports/`). `AURIX-backup-work/` and `AURIX-complete-backup-v0.85.0-2026-10-09.zip` remain at the repository root for now as recovery evidence and historical archives: they are large binary archives, and moving them under `research/` still requires a direct Git push (the API-based tooling used for this reorganization cannot relocate binary files). Nothing was deleted in the reorganization.
 
 ## Security and release status
 
