@@ -99,3 +99,9 @@ que este documento faz — sem acoplar os projetos.
    structured+recuperação vs. modelo local, mesmas tarefas/orçamento.
 4. Geração restrita por moldes/slots (PR #11) atrás do verificador:
    candidato só vira proposta se os testes passarem.
+
+> **Atualização 2026-12-11 (passo 2 executado em escala mínima):**
+> `research/ige01/` — uma habilidade determinística verificada na aquisição
+> e transferência medida em 5 instâncias inéditas (digest distinto imposto):
+> 3 corrigidas, 0 regressões, controle negativo intocado, 1 abstenção
+> honesta. Contagem sob protocolo, não taxa de generalização.
