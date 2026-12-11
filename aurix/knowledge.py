@@ -12,6 +12,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from aurix.tools.workspace import _is_ignored, _is_sensitive
+
 SUPPORTED_SUFFIXES = {
     ".txt",
     ".md",
@@ -135,6 +137,19 @@ class KnowledgeIndex:
                 rel_parts = candidate.relative_to(root if root.is_dir() else root.parent).parts
                 if any(part in EXCLUDED_PARTS for part in rel_parts):
                     continue
+                # Reuse the workspace sensitive/ignored policy (case-insensitive).
+                # Include the root's own name (and, for a single file, its parent
+                # directory name) so indexing a sensitive file or directory
+                # directly is refused too, without letting ancestors above the
+                # requested root contaminate the decision. Sensitive files are
+                # deliberately kept out of seen_sources so stale cleanup below
+                # removes chunks indexed before this policy existed.
+                policy_path = candidate.relative_to(
+                    root.parent if root.is_dir() else root.parent.parent
+                )
+                if _is_ignored(policy_path) or _is_sensitive(policy_path):
+                    skipped_files += 1
+                    continue
                 source = str(candidate.resolve())
                 seen_sources.add(source)
                 scanned_supported += 1
@@ -176,10 +191,10 @@ class KnowledgeIndex:
 
         # Never prune after a truncated scan. Scope cleanup to the exact root so indexing
         # overlapping roots cannot accidentally delete each other's source registrations.
-        if root.is_file():
-            active_sources = {str(root)} if root.exists() else set()
-        else:
-            active_sources = seen_sources
+        # seen_sources is authoritative for files and directories alike: a
+        # refused (sensitive/ignored) single file yields an empty set, so its
+        # previously indexed chunks are pruned as stale.
+        active_sources = seen_sources
         if scan_complete:
             with self._connect() as conn:
                 tracked = conn.execute(

@@ -111,3 +111,66 @@ def test_rejects_symlink_as_index_root(tmp_path: Path):
     index = KnowledgeIndex(tmp_path / "knowledge.db")
     with pytest.raises(ValueError, match="symlink"):
         index.index_path(link)
+
+
+def _seed_legacy_chunk(db_path: Path, root: Path, source: Path, content: str) -> None:
+    """Insert chunks as a pre-policy index would have stored them."""
+    import sqlite3
+
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO chunks(source, fingerprint, chunk_no, content, terms) "
+            "VALUES (?, 'legacy', 0, ?, ?)",
+            (str(source), content, content),
+        )
+        conn.execute(
+            "INSERT INTO indexed_sources(root, source, fingerprint) VALUES (?, ?, 'legacy')",
+            (str(root), str(source)),
+        )
+
+
+def test_index_skips_sensitive_files_using_workspace_policy(tmp_path: Path):
+    root = tmp_path / "repo"
+    (root / ".aws").mkdir(parents=True)
+    (root / ".AWS").mkdir()
+    for name in ("credentials.json", "secrets.json", "service-account.json", "Credentials.JSON"):
+        (root / name).write_text("needle sensitive value", encoding="utf-8")
+    (root / ".aws" / "config.json").write_text("needle sensitive value", encoding="utf-8")
+    (root / ".AWS" / "config.json").write_text("needle sensitive value", encoding="utf-8")
+    (root / "guide.md").write_text("needle public guide", encoding="utf-8")
+    index = KnowledgeIndex(tmp_path / "knowledge.db")
+    result = index.index_path(root)
+    assert result["indexed_files"] == 1
+    assert result["skipped_files"] >= 6
+    found = index.search("needle")
+    assert len(found) == 1
+    assert found[0]["source"].endswith("guide.md")
+
+
+def test_reindex_removes_previously_indexed_sensitive_chunks(tmp_path: Path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    sensitive = root / "credentials.json"
+    sensitive.write_text("needle sensitive value", encoding="utf-8")
+    (root / "guide.md").write_text("needle public guide", encoding="utf-8")
+    db = tmp_path / "knowledge.db"
+    index = KnowledgeIndex(db)
+    _seed_legacy_chunk(db, root, sensitive, "needle legacysecret")
+    assert index.search("legacysecret")
+    result = index.index_path(root)
+    assert result["removed_files"] >= 1
+    assert not index.search("legacysecret")
+    assert [hit["source"] for hit in index.search("needle")] == [str(root / "guide.md")]
+
+
+def test_single_sensitive_file_is_refused_and_stale_chunks_removed(tmp_path: Path):
+    sensitive = tmp_path / "credentials.json"
+    sensitive.write_text("needle sensitive value", encoding="utf-8")
+    db = tmp_path / "knowledge.db"
+    index = KnowledgeIndex(db)
+    _seed_legacy_chunk(db, sensitive, sensitive, "needle legacysecret")
+    result = index.index_path(sensitive)
+    assert result["indexed_files"] == 0
+    assert result["skipped_files"] == 1
+    assert not index.search("legacysecret")
+    assert index.stats() == {"files": 0, "chunks": 0}
