@@ -140,6 +140,9 @@ _COMPOSITION_PENALTY = 1  # a composed mold must be structurally closer to win
 _INTENT_BONUS = 2  # docstring naming the donor operation outranks junk fragments
 
 
+_SLOT_PARTS = frozenset({"{name}", "{number}", "{string}"})
+
+
 @dataclass(frozen=True)
 class Mold:
     """A line shape with typed slots: parts alternate literal/slot-type."""
@@ -152,7 +155,7 @@ class Mold:
         return frozenset(
             token
             for part in self.parts
-            if not part.startswith("{")
+            if part not in _SLOT_PARTS
             for token in re.findall(r"[A-Za-z_]\w*|[^\w\s]", part)
         )
 
@@ -248,7 +251,7 @@ def extract_fragments(
 def _mold_from_shape(shape: str) -> Mold:
     parts = tuple(re.split(r"(\{(?:name|number|string)\})", shape))
     slot_types = tuple(
-        part[1:-1] for part in parts if part.startswith("{") and part.endswith("}")
+        part[1:-1] for part in parts if part in _SLOT_PARTS
     )
     return Mold(parts=parts, slot_types=slot_types)
 
@@ -418,7 +421,7 @@ def _instantiations(
         out: list[str] = []
         slot_index = 0
         for part in mold.parts:
-            if part.startswith("{"):
+            if part in _SLOT_PARTS:
                 out.append(combo[slot_index])
                 slot_index += 1
             else:
@@ -449,7 +452,7 @@ def _typed_tokens(text: str) -> list[tuple[str, str]]:
 def _mold_tokens(mold: Mold) -> list[tuple[str, str]]:
     tokens: list[tuple[str, str]] = []
     for part in mold.parts:
-        if part.startswith("{"):
+        if part in _SLOT_PARTS:
             tokens.append(("slot", part[1:-1]))
         else:
             tokens.extend(_typed_tokens(part))
