@@ -25,8 +25,8 @@ do `benchmarks/autonomous-smoke`:
 
 | Alvo | Status | Candidatos tentados | Linha proposta |
 |---|---|---|---|
-| clamp | verified_proposal | 68 | `return high` |
-| slug | verified_proposal | 11 | `return text.strip().lower().replace(' ', '-')` |
+| clamp | verified_proposal | 21 | `return high` |
+| slug | verified_proposal | 17 | `return text.strip().lower().replace(' ', '-')` |
 | calculator | verified_proposal | 6 | `return a + b` |
 
 ## Limites
@@ -36,3 +36,11 @@ Reparos de uma linha só; estrutura ausente do corpus não pode ser proposta
 custo é o número de candidatos executados, que cresce com corpus real).
 Próximo passo natural: corpus = histórico real do repositório e medição do
 custo de busca vs. orçamento do benchmark-oráculo (passo 3).
+
+Atualização (corpus real): com corpus = 50 arquivos Python deste repo
+(`corpus_from_workspace`), clamp e slug **estouram o orçamento de 300
+candidatos** sem proposta verificada, mesmo com busca em fases (8→64
+combinações por molde, linhas `return` primeiro). Resultado negativo
+registrado: o ranking atual não escala para corpus real; próximo passo é
+ranking de moldes por similaridade estrutural/AST e valores de slot
+priorizados pelo escopo, medido contra este mesmo orçamento.

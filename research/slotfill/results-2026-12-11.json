@@ -1,20 +1,20 @@
 {
   "protocol": "mold-slot-behind-verifier",
   "aurix_version": "0.85.0",
-  "generated_at": "2026-12-11T17:54:35.943329+00:00",
+  "generated_at": "2026-12-11T18:18:25.047734+00:00",
   "corpus_modules": 3,
   "results": [
     {
       "instance_id": "clamp",
       "baseline_passed": false,
-      "candidates_tried": 68,
+      "candidates_tried": 21,
       "proposal_line": "return high",
       "status": "verified_proposal"
     },
     {
       "instance_id": "slug",
       "baseline_passed": false,
-      "candidates_tried": 11,
+      "candidates_tried": 17,
       "proposal_line": "return text.strip().lower().replace(' ', '-')",
       "status": "verified_proposal"
     },

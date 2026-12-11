@@ -191,12 +191,14 @@ def _recall_values(target: str, corpus: Sequence[str]) -> dict[str, list[str]]:
     }
 
 
-def _instantiations(mold: Mold, values: dict[str, list[str]]) -> list[str]:
+def _instantiations(
+    mold: Mold, values: dict[str, list[str]], limit: int = _MAX_COMBOS_PER_MOLD
+) -> list[str]:
     pools = [values.get(slot, []) for slot in mold.slot_types]
     if any(not pool for pool in pools):
         return []
     rendered: list[str] = []
-    for combo in itertools.islice(itertools.product(*pools), _MAX_COMBOS_PER_MOLD):
+    for combo in itertools.islice(itertools.product(*pools), limit):
         out: list[str] = []
         slot_index = 0
         for part in mold.parts:
@@ -248,49 +250,64 @@ def propose_slotfill_repair(
     values = _recall_values(instance.source, corpus)
     lines = instance.source.splitlines(keepends=True)
     tried_sources: set[str] = set()
-    for line_index, line in enumerate(lines):
-        if not line.strip() or line.strip().startswith(
-            ('"""', "'''", "#", "def ", "class ", "import ", "from ")
-        ):
-            continue
-        indent = line[: len(line) - len(line.lstrip())]
-        target_tokens = frozenset(re.findall(r"[A-Za-z_]\w*|[^\w\s]", line))
-        ranked = sorted(
-            molds,
-            key=lambda mold: (
-                -len(mold.literal_tokens & target_tokens),
-                len(mold.slot_types),
-                mold.parts,
-            ),
-        )
-        for mold in ranked:
-            if not (mold.literal_tokens & target_tokens):
+    # Search return lines first (most single-line repairs live there), then
+    # assignments, then the rest; original order within each group.
+    def _line_priority(item: tuple[int, str]) -> tuple[int, int]:
+        index, text = item
+        stripped = text.strip()
+        if stripped.startswith("return"):
+            return (0, index)
+        if "=" in stripped and not stripped.startswith(("if", "while", "for")):
+            return (1, index)
+        return (2, index)
+
+    # Phased search: few combinations per mold first across all lines/molds,
+    # then expand. A large real corpus otherwise exhausts the candidate
+    # budget inside the first mold's combinations.
+    for combo_limit in (8, _MAX_COMBOS_PER_MOLD):
+        for line_index, line in sorted(enumerate(lines), key=_line_priority):
+            if not line.strip() or line.strip().startswith(
+                ('"""', "'''", "#", "def ", "class ", "import ", "from ")
+            ):
                 continue
-            # Same statement kind only: a `return` mold never replaces an
-            # `if` line and vice versa.
-            mold_head = mold.parts[0].strip().split(" ")[0] if mold.parts else ""
-            target_head = line.strip().split(" ")[0].rstrip(":")
-            if mold_head and mold_head != target_head:
-                continue
-            for rendered in _instantiations(mold, values):
-                candidate_line = indent + rendered + "\n"
-                if candidate_line == line:
+            indent = line[: len(line) - len(line.lstrip())]
+            target_tokens = frozenset(re.findall(r"[A-Za-z_]\w*|[^\w\s]", line))
+            ranked = sorted(
+                molds,
+                key=lambda mold: (
+                    -len(mold.literal_tokens & target_tokens),
+                    len(mold.slot_types),
+                    mold.parts,
+                ),
+            )
+            for mold in ranked:
+                if not (mold.literal_tokens & target_tokens):
                     continue
-                candidate = "".join(
-                    lines[:line_index] + [candidate_line] + lines[line_index + 1 :]
-                )
-                if candidate in tried_sources:
+                # Same statement kind only: a `return` mold never replaces an
+                # `if` line and vice versa.
+                mold_head = mold.parts[0].strip().split(" ")[0] if mold.parts else ""
+                target_head = line.strip().split(" ")[0].rstrip(":")
+                if mold_head and mold_head != target_head:
                     continue
-                if result["candidates_tried"] >= max_candidates:
-                    result["status"] = "budget_exhausted"
-                    return result
-                tried_sources.add(candidate)
-                result["candidates_tried"] += 1
-                if _run_oracle(instance, candidate, timeout_seconds):
-                    result["proposal"] = candidate
-                    result["proposal_line"] = rendered
-                    result["status"] = "verified_proposal"
-                    return result
+                for rendered in _instantiations(mold, values, combo_limit):
+                    candidate_line = indent + rendered + "\n"
+                    if candidate_line == line:
+                        continue
+                    candidate = "".join(
+                        lines[:line_index] + [candidate_line] + lines[line_index + 1 :]
+                    )
+                    if candidate in tried_sources:
+                        continue
+                    if result["candidates_tried"] >= max_candidates:
+                        result["status"] = "budget_exhausted"
+                        return result
+                    tried_sources.add(candidate)
+                    result["candidates_tried"] += 1
+                    if _run_oracle(instance, candidate, timeout_seconds):
+                        result["proposal"] = candidate
+                        result["proposal_line"] = rendered
+                        result["status"] = "verified_proposal"
+                        return result
     return result
 
 
