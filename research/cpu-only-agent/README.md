@@ -105,3 +105,9 @@ que este documento faz — sem acoplar os projetos.
 > e transferência medida em 5 instâncias inéditas (digest distinto imposto):
 > 3 corrigidas, 0 regressões, controle negativo intocado, 1 abstenção
 > honesta. Contagem sob protocolo, não taxa de generalização.
+
+> **Atualização 2026-12-11 (passo 4 em forma mínima):** `research/slotfill/`
+> — moldes de linha + slots recalled, candidato só vira proposta após o
+> oráculo aprovar: clamp/slug/calculator 3/3 propostas verificadas
+> (68/11/6 candidatos executados). Uma linha só; corpus pequeno escrito
+> para a medição, não histórico real.

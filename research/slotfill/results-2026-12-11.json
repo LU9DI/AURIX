@@ -1,0 +1,34 @@
+{
+  "protocol": "mold-slot-behind-verifier",
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-11T17:54:35.943329+00:00",
+  "corpus_modules": 3,
+  "results": [
+    {
+      "instance_id": "clamp",
+      "baseline_passed": false,
+      "candidates_tried": 68,
+      "proposal_line": "return high",
+      "status": "verified_proposal"
+    },
+    {
+      "instance_id": "slug",
+      "baseline_passed": false,
+      "candidates_tried": 11,
+      "proposal_line": "return text.strip().lower().replace(' ', '-')",
+      "status": "verified_proposal"
+    },
+    {
+      "instance_id": "calculator",
+      "baseline_passed": false,
+      "candidates_tried": 6,
+      "proposal_line": "return a + b",
+      "status": "verified_proposal"
+    }
+  ],
+  "limitations": [
+    "Single-line replacements only; structure absent from the corpus cannot be proposed.",
+    "Corpus is three small hand-written modules, not repository history; candidate counts will grow with a real corpus.",
+    "A verified proposal is for review; nothing is applied."
+  ]
+}
