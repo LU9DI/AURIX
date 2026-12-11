@@ -317,6 +317,26 @@ REA_INVESTIGATION_COMMANDS = {
 _MAX_QUERY_CHARS = 500
 
 
+def _validated_query(command: str, query: str) -> str:
+    """Return a stripped REA query, refusing option-like values (fail-closed).
+
+    The query is passed as a positional argument to the external REA CLI.
+    Support for a ``--`` separator in that CLI is not verifiable from this
+    repository, so a leading ``-`` is rejected instead of risking the query
+    being parsed as a flag.
+    """
+    if command in {"search", "trace"}:
+        message = f"REA {command} requires a query of 1-{_MAX_QUERY_CHARS} characters"
+    else:
+        message = f"REA {command} requires a function name or address"
+    if not isinstance(query, str) or not query.strip() or len(query) > _MAX_QUERY_CHARS:
+        raise ValueError(message)
+    stripped = query.strip()
+    if stripped.startswith("-"):
+        raise ValueError("REA query must not start with '-'; option-like queries are refused")
+    return stripped
+
+
 def investigate_with_rea(
     workspace: Path | str,
     command: str,
@@ -351,16 +371,8 @@ def investigate_with_rea(
                 "REA target must be an existing regular file or directory, not a symlink"
             )
         argv_tail = [command, str(target)]
-        if command in {"search", "trace"}:
-            if not isinstance(query, str) or not query.strip() or len(query) > _MAX_QUERY_CHARS:
-                raise ValueError(
-                    f"REA {command} requires a query of 1-{_MAX_QUERY_CHARS} characters"
-                )
-            argv_tail.append(query.strip())
-        elif command in {"function", "decompile", "xrefs"}:
-            if not isinstance(query, str) or not query.strip() or len(query) > _MAX_QUERY_CHARS:
-                raise ValueError(f"REA {command} requires a function name or address")
-            argv_tail.append(query.strip())
+        if command in {"search", "trace", "function", "decompile", "xrefs"}:
+            argv_tail.append(_validated_query(command, query))
         if command in {"analyze", "search", "function", "decompile", "xrefs", "trace"}:
             if provider != "auto":
                 if (

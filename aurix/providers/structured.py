@@ -90,6 +90,26 @@ def _candidate_terms(task: str) -> list[str]:
     return [term for term, _ in sorted(scored.items(), key=lambda item: (-item[1], item[0]))]
 
 
+def _parse_ast_matches(result: str) -> list[dict[str, object]]:
+    """AST index matches as definition hits (path/line/kind from the index)."""
+    try:
+        payload = json.loads(result)
+    except (json.JSONDecodeError, TypeError):
+        return []
+    if not isinstance(payload, dict) or not isinstance(payload.get("matches"), list):
+        return []
+    hits: list[dict[str, object]] = []
+    for match in payload["matches"]:
+        if not isinstance(match, dict) or not isinstance(match.get("path"), str):
+            continue
+        kind = str(match.get("kind", "symbol"))
+        name = str(match.get("name", ""))
+        prefix = {"class": "class", "function": "def", "method": "def"}.get(kind, "")
+        text = f"{prefix} {name}".strip() if prefix else f"{name} ="
+        hits.append({"path": match["path"], "line": match.get("line"), "text": text})
+    return hits
+
+
 def _parse_hits(result: str) -> list[dict[str, object]]:
     try:
         payload = json.loads(result)
@@ -104,31 +124,59 @@ def _parse_hits(result: str) -> list[dict[str, object]]:
     ]
 
 
-def _is_definition(hit: dict[str, object], terms: list[str]) -> bool:
+def _structural_role(hit: dict[str, object], terms: list[str]) -> str:
+    """Classify a hit by structural role: definition > import > call > mention.
+
+    Backlog origin: research/cpu-only-agent/README.md next step 1 (evaluate
+    PR #8 REA-Symbolic so the structured provider ranks by structure/graph
+    instead of only lexically; PR #8 extracts symbols, import and call
+    references). This is the precursor inside the current provider: it does
+    not implement PR #8's AST graph. A comparison (``x == y``), a bare
+    annotation, or a keyword argument is not a definition.
+    """
     text = str(hit.get("text", ""))
-    return any(
-        re.match(
-            rf"\s*(?:async\s+def|def|class)\s+{re.escape(term)}\b", text
-        )
-        or re.match(rf"\s*{re.escape(term)}\s*[:=]", text)
-        for term in terms
-    )
+    for term in terms:
+        name = re.escape(term)
+        if re.match(rf"\s*(?:async\s+def|def|class)\s+{name}\b", text):
+            return "definition"
+        # Assignment / annotated assignment, but not ==, >=, <=, or !=.
+        if re.match(rf"\s*{name}\s*(?::[^=]+)?=(?!=)", text):
+            return "definition"
+    for term in terms:
+        name = re.escape(term)
+        if re.match(rf"\s*(?:from\s+\S+\s+import\b.*\b{name}\b"
+                    rf"|import\s+.*\b{name}\b)", text):
+            return "import"
+    for term in terms:
+        if re.search(rf"\b{re.escape(term)}\s*\(", text):
+            return "call"
+    return "mention"
+
+
+def _is_definition(hit: dict[str, object], terms: list[str]) -> bool:
+    return _structural_role(hit, terms) == "definition"
+
+
+_ROLE_SCORE = {"definition": 100, "import": 40, "call": 25, "mention": 0}
+_CODE_SUFFIXES = (".py", ".js", ".ts", ".tsx", ".rs", ".go", ".java")
 
 
 def _rank_hits(
     hits: list[dict[str, object]], terms: list[str]
 ) -> list[dict[str, object]]:
-    """Definitions in source outrank mentions in docs, tests, or research.
+    """Structural role first, then source over docs, tests, or research.
 
     A mention is not a definition: without this ranking, a benchmark case
-    file or a test naming a symbol would be cited as its location.
+    file or a test naming a symbol would be cited as its location. An import
+    binding or a call site is stronger evidence of where a symbol lives
+    than a bare mention, but weaker than its definition.
     """
 
     def score(hit: dict[str, object]) -> int:
         path = str(hit["path"])
-        value = 100 if _is_definition(hit, terms) else 0
-        if path.startswith("aurix/"):
-            value += 30
+        value = _ROLE_SCORE[_structural_role(hit, terms)]
+        if path.endswith(_CODE_SUFFIXES):
+            value += 20
         if path.startswith("tests/"):
             value -= 20
         if path.startswith("research/"):
@@ -147,6 +195,8 @@ class StructuredProvider:
 
     def __init__(self) -> None:
         self._searched: dict[str, list[str]] = {}
+        self._ast_queried: dict[str, list[str]] = {}
+        self._lexical_searched: dict[str, list[str]] = {}
 
     def generate(self, prompt: str, *, system: str = "") -> str:
         task = _task_text(prompt)
@@ -155,11 +205,16 @@ class StructuredProvider:
             # A prompt without tool results starts a new run of this task;
             # per-run search state must not leak across repetitions.
             self._searched[task] = []
+            self._ast_queried[task] = []
+            self._lexical_searched[task] = []
         searched = self._searched.setdefault(task, [])
+        ast_queried = self._ast_queried.setdefault(task, [])
+        lexical = self._lexical_searched.setdefault(task, [])
         terms = [term for term in _candidate_terms(task) if term not in searched]
         hits: list[dict[str, object]] = []
         for result in results:
             hits.extend(_parse_hits(result))
+            hits.extend(_parse_ast_matches(result))
 
         if not results:
             if re.search(r"\bgit\s+(status|diff)\b", task, flags=re.IGNORECASE):
@@ -167,9 +222,32 @@ class StructuredProvider:
                 return self._tool_call(tool, {})
             return self._tool_call("inspect_project", {})
 
-        if not hits and terms and len(searched) < _MAX_SEARCHES:
-            searched.append(terms[0])
-            return self._tool_call("search_text", {"query": terms[0], "limit": 100})
+        # Definition tasks consult the AST index first: a symbol definition
+        # from the index outranks any lexical mention (backlog step 1).
+        definition_task = bool(
+            re.search(r"\b(defined|definition|definido|definida)\b", task, re.IGNORECASE)
+        )
+        if (
+            definition_task
+            and terms
+            and terms[0] not in ast_queried
+            and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", terms[0])
+        ):
+            ast_queried.append(terms[0])
+            if terms[0] not in searched:
+                searched.append(terms[0])
+            return self._tool_call("ast_index", {"query": terms[0], "limit": 500})
+
+        lexical_terms = [
+            term for term in _candidate_terms(task) if term not in lexical
+        ]
+        if not hits and lexical_terms and len(lexical) < _MAX_SEARCHES:
+            lexical.append(lexical_terms[0])
+            if lexical_terms[0] not in searched:
+                searched.append(lexical_terms[0])
+            return self._tool_call(
+                "search_text", {"query": lexical_terms[0], "limit": 100}
+            )
 
         read_done = any('"start_line"' in result for result in results)
         if hits and not read_done:

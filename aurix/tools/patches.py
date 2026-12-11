@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from aurix.tools.provenance import append_audit_event, verify_proposal_integrity
-from aurix.tools.workspace import SENSITIVE_NAMES, safe_path
+from aurix.tools.workspace import _is_sensitive, safe_path
 
 _PROPOSAL_ID = re.compile(r"^[0-9a-f]{12}$")
 _MAX_PATCH_BYTES = 100_000
@@ -111,9 +111,10 @@ def _validate_patch(workspace: Path, patch: str) -> list[str]:
             parts = Path(header_path).parts
             if not header_path or any(part == ".." or part.casefold() in {".git", ".aurix"} for part in parts):
                 raise PermissionError("Unsafe path in patch")
-            if Path(header_path).name.lower() in SENSITIVE_NAMES or Path(
-                header_path
-            ).name.lower().startswith(".env."):
+            # Full workspace policy: sensitive names, .env.*, id_* keys,
+            # credential extensions (.pem/.key/.tfstate/...) and sensitive
+            # directories (.kube/.docker/.aws/...) anywhere in the path.
+            if _is_sensitive(Path(header_path)):
                 raise PermissionError("Patch may not modify sensitive files")
         target = safe_path(root, new_rel)
         if not target.is_file() or target.is_symlink():

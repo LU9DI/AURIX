@@ -184,6 +184,22 @@ def test_rea_investigate_requires_queries_for_search(tmp_path):
         rea.investigate_with_rea(tmp_path, "search", path="binary.bin")
 
 
+@pytest.mark.parametrize("command", ["search", "trace", "function", "decompile", "xrefs"])
+@pytest.mark.parametrize(
+    "query", ["--provider=evil", "--output=/tmp/x", "-x", " --json", "-"]
+)
+def test_rea_investigate_rejects_option_like_queries_without_running(
+    monkeypatch, tmp_path, command, query
+):
+    (tmp_path / "binary.bin").write_bytes(b"fixture")
+    calls = []
+    monkeypatch.setattr(rea, "_rea_executable", lambda: "/usr/bin/rea")
+    monkeypatch.setattr(rea, "_run_bounded", lambda *a, **k: calls.append((a, k)))
+    with pytest.raises(ValueError, match="option-like queries are refused"):
+        rea.investigate_with_rea(tmp_path, command, path="binary.bin", query=query)
+    assert calls == []
+
+
 def test_orchestrator_can_call_rea_investigate(monkeypatch, tmp_path):
     from aurix.orchestrator import Orchestrator
 

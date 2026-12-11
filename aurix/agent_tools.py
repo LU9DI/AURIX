@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from aurix.knowledge import KnowledgeIndex
+from aurix.tools.ast_index import index_workspace_python
 from aurix.tools.git_inspection import git_status
 from aurix.tools.project_map import inspect_project
 from aurix.tools.workspace import (
@@ -26,10 +27,10 @@ from aurix.tools.workspace import (
 # Role-level capabilities are intentionally read-only. No role can write files,
 # run arbitrary commands, access credentials, or make network requests.
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
-    "generalist": ("project_map", "list_files", "search_workspace", "knowledge_search"),
-    "researcher": ("project_map", "search_workspace", "knowledge_search"),
-    "architect": ("project_map", "list_files", "search_workspace", "knowledge_search"),
-    "coder": ("project_map", "list_files", "read_file", "search_workspace", "knowledge_search"),
+    "generalist": ("project_map", "list_files", "search_workspace", "knowledge_search", "ast_index"),
+    "researcher": ("project_map", "search_workspace", "knowledge_search", "ast_index"),
+    "architect": ("project_map", "list_files", "search_workspace", "knowledge_search", "ast_index"),
+    "coder": ("project_map", "list_files", "read_file", "search_workspace", "knowledge_search", "ast_index"),
     "reviewer": (
         "project_map",
         "list_files",
@@ -37,6 +38,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "search_workspace",
         "knowledge_search",
         "git_status",
+        "ast_index",
     ),
     "tester": (
         "project_map",
@@ -45,6 +47,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "search_workspace",
         "knowledge_search",
         "git_status",
+        "ast_index",
     ),
     "security": (
         "project_map",
@@ -53,6 +56,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "search_workspace",
         "knowledge_search",
         "git_status",
+        "ast_index",
     ),
     "documenter": (
         "project_map",
@@ -60,6 +64,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "read_file",
         "search_workspace",
         "knowledge_search",
+        "ast_index",
     ),
     "optimizer": (
         "project_map",
@@ -68,6 +73,7 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
         "search_workspace",
         "knowledge_search",
         "git_status",
+        "ast_index",
     ),
 }
 
@@ -77,6 +83,7 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "read_file": 'Read a non-sensitive text file inside the workspace. Arguments: {"path": "relative/path", "max_chars": 8000}',
     "search_workspace": 'Search literal text in safe text files. Arguments: {"query": "text", "limit": 10}',
     "knowledge_search": 'Search the local AURIX knowledge index. Arguments: {"query": "text", "limit": 5}',
+    "ast_index": 'Python AST index: symbols, import graph, cycles, ambiguous symbols. Arguments: {"query": "symbol", "limit": 200}',
     "git_status": "Read-only Git status; only available to review/security/test/optimization roles. Arguments: {}",
 }
 MAX_TOOL_CALLS = 3
@@ -158,6 +165,13 @@ class AgentToolbox:
                         query, limit=limit, max_chars=1200
                     )
                 }
+        elif name == "ast_index":
+            self._require_keys(arguments, {"query", "limit"})
+            query = arguments.get("query")
+            if query is not None and (not isinstance(query, str) or len(query) > 200):
+                raise ValueError("query must be a string of at most 200 characters")
+            limit = self._int_arg(arguments.get("limit", 200), "limit", 1, 500)
+            result = index_workspace_python(self.workspace, limit=limit, query=query)
         elif name == "git_status":
             self._require_keys(arguments, set())
             result = git_status(self.workspace)

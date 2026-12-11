@@ -1,0 +1,73 @@
+{
+  "protocol": "AURIX-IGE-01-minimal",
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-11T17:48:49.560393+00:00",
+  "skill": {
+    "name": "repair-intent-operator-mismatch",
+    "description": "Rewrite a single returned arithmetic operator that contradicts the function docstring intent (sum/difference/product); abstain otherwise."
+  },
+  "verified": true,
+  "acquisition": {
+    "instance_id": "acq-add",
+    "digest": "8ace4e685497da0be38d4fd34075d7056b1bcb280ad7631689af141df0b3b890",
+    "baseline_passed": false,
+    "applied": true,
+    "candidate_passed": true,
+    "status": "fixed"
+  },
+  "transfer": [
+    {
+      "instance_id": "transfer-total-price",
+      "digest": "32e0ac41e5fcf69d608e48e7745231d1937c3d004ef2134ada397f8260c6af51",
+      "baseline_passed": false,
+      "applied": true,
+      "candidate_passed": true,
+      "status": "fixed"
+    },
+    {
+      "instance_id": "transfer-remaining-stock",
+      "digest": "eed4e33e2067b24c3685568c5745778fa1bbe4f3f51d5de9b387db5c4ba54e3c",
+      "baseline_passed": false,
+      "applied": true,
+      "candidate_passed": true,
+      "status": "fixed"
+    },
+    {
+      "instance_id": "transfer-area",
+      "digest": "f3f6fad6918396fbfdf351c5fa8e12fc81cf868099f2aeb455576bbcf13ecc66",
+      "baseline_passed": false,
+      "applied": true,
+      "candidate_passed": true,
+      "status": "fixed"
+    },
+    {
+      "instance_id": "control-difference-correct",
+      "digest": "5ea6ea51f3fe1a3804ac9c92b1009717dd5944113dfec0c0aae0f2d6a35db5e7",
+      "baseline_passed": true,
+      "applied": false,
+      "candidate_passed": true,
+      "status": "not_applied"
+    },
+    {
+      "instance_id": "transfer-no-declared-intent",
+      "digest": "27b09e5f644b7199a5e80afbe26d6626d95620ffe1cd6f3962a6edfe27db6904",
+      "baseline_passed": false,
+      "applied": false,
+      "candidate_passed": false,
+      "status": "not_applied"
+    }
+  ],
+  "transfer_summary": {
+    "instances": 5,
+    "fixed": 3,
+    "regressed": 0,
+    "candidate_passed": 4,
+    "baseline_passed": 1
+  },
+  "duration_seconds": 10.305,
+  "limitations": [
+    "One skill and a handful of instances: a transfer count, not a generalisation rate for arbitrary code.",
+    "Oracle tests are supplied with the instances; passing them is the only correctness criterion.",
+    "Transforms are deterministic source rewrites; no model is involved."
+  ]
+}
