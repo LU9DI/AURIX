@@ -33,7 +33,7 @@ def test_structured_provider_answers_with_cited_evidence(tmp_path):
     assert "src/billing.py:1" in result.message
     assert "calculate_invoice_total" in result.message
     tools = [item.get("tool") for item in result.trace]
-    assert tools[:3] == ["inspect_project", "search_text", "read_file"]
+    assert tools[:3] == ["inspect_project", "ast_index", "read_file"]
 
 
 def test_structured_provider_is_deterministic(tmp_path):
