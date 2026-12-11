@@ -106,3 +106,69 @@ def test_corpus_from_workspace_excludes_target_and_sensitive(tmp_path):
     (tmp_path / "notes.md").write_text("return 3\n", encoding="utf-8")
     corpus = corpus_from_workspace(tmp_path, exclude=["target.py"])
     assert corpus == ["def g():\n    return 2\n"]
+
+
+def test_real_corpus_shape_search_reaches_defective_line_within_budget():
+    # Regression for the measured real-corpus failure (research/slotfill):
+    # many plausible `return` molds must not let the first, already-correct
+    # return line exhaust the candidate budget before the defective line is
+    # searched. Best molds are tried across lines before worse molds.
+    junk = "\n".join(
+        f"def helper_{i}(item):\n    return item.attribute_{i}()\n" for i in range(60)
+    )
+    corpus = [junk, CORPUS[0]]
+    result = propose_slotfill_repair(CLAMP, corpus, confirm=True, max_candidates=300)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_line"] == "return high"
+    assert result["candidates_tried"] < 50
+
+
+def test_recall_values_prioritise_target_scope_and_frequent_literals():
+    from aurix.evaluation.slotfill import _recall_values
+
+    corpus = [
+        "x = 'a very long rare string literal that sorts early'\n" * 1
+        + "y = '-'\n" * 5
+        + "z = 'another rare literal'\n"
+    ]
+    values = _recall_values(SLUG.source, corpus)
+    # Target literals first, then frequent corpus literals: '-' must survive
+    # the bounded pool instead of being crowded out alphabetically.
+    assert values["string"][:2] == ["' '", "'_'"]
+    assert "'-'" in values["string"]
+    # Parameters (scope) before the defined function name.
+    assert values["name"][0] == "text"
+    clamp_values = _recall_values(CLAMP.source, corpus)
+    assert clamp_values["name"][:3] == ["value", "low", "high"]
+
+
+def test_syntactically_invalid_candidates_do_not_consume_oracle_budget():
+    fragments = "\n".join(
+        f"def frag_{i}(item):\n    return item.method_{i}(\n        item)\n"
+        for i in range(40)
+    )
+    result = propose_slotfill_repair(
+        CLAMP, [fragments, CORPUS[0]], confirm=True, max_candidates=300
+    )
+    assert result["status"] == "verified_proposal"
+    assert result["candidates_skipped_invalid"] > 0
+
+
+def test_structural_similarity_ranks_same_shape_mold_first():
+    # `return a - b` defective: the same-shape mold `return {name} + {name}`
+    # (one operator substitution) must outrank the many molds that merely
+    # share the literal `-` token but have a different structure.
+    calculator = SkillInstance(
+        instance_id="calculator",
+        module_name="calculator",
+        source='def add(a, b):\n    """Return the sum."""\n    return a - b\n',
+        test_source="from calculator import add\n\ndef test_add():\n    assert add(2, 3) == 5\n",
+    )
+    junk = "\n".join(
+        f"def diff_{i}(x, y, z):\n    return x.method_{i}(y) - z\n" for i in range(40)
+    )
+    corpus = [junk, "def combine(left, right):\n    return left + right\n"]
+    result = propose_slotfill_repair(calculator, corpus, confirm=True, max_candidates=300)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_line"] == "return a + b"
+    assert result["candidates_tried"] < 50

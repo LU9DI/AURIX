@@ -117,3 +117,13 @@ que este documento faz — sem acoplar os projetos.
 > (símbolos/imports/calls via AST, grafo de módulos, ciclos, símbolos
 > ambíguos) como ferramenta read-only `ast_index` de todos os papéis.
 > Neste repo: 115 módulos indexados, 0 ciclos de import internos.
+
+> **Atualização 2026-12-11 (ranking estrutural do slotfill):** o passo
+> registrado em `research/slotfill/README.md` foi executado — distância de
+> edição estrutural de moldes, valores de slot priorizados pelo escopo,
+> busca intercalada e filtro de sintaxe. Corpus real de 50 arquivos, mesmo
+> orçamento de 300: clamp `budget_exhausted` → proposta verificada em 21
+> candidatos; slug/calculator seguem sem proposta porque os moldes
+> necessários não existem nesse corpus (limite de cobertura/composição).
+> Sem alegação de paridade: geração continua restrita a reparos de uma
+> linha atrás do verificador.

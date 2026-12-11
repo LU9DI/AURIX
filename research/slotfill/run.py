@@ -9,13 +9,14 @@ proposal after the instance oracle tests pass in a disposable directory.
 
 from __future__ import annotations
 
+import argparse
 import json
 from datetime import UTC, datetime
 from pathlib import Path
 
 from aurix import __version__
 from aurix.evaluation.ige01 import SkillInstance
-from aurix.evaluation.slotfill import propose_slotfill_repair
+from aurix.evaluation.slotfill import corpus_from_workspace, propose_slotfill_repair
 
 CORPUS = [
     "def cap(amount, ceiling):\n    if amount > ceiling:\n        return ceiling\n"
@@ -64,24 +65,42 @@ INSTANCES = [
 
 
 def main() -> None:
-    results = [propose_slotfill_repair(i, CORPUS, confirm=True) for i in INSTANCES]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--real-corpus",
+        action="store_true",
+        help="measure against 50 Python files from this repository instead "
+        "of the hand-written corpus (same 300-candidate budget)",
+    )
+    args = parser.parse_args()
+    corpus = (
+        corpus_from_workspace(Path(__file__).resolve().parents[2], limit=50)
+        if args.real_corpus
+        else CORPUS
+    )
+    results = [propose_slotfill_repair(i, corpus, confirm=True) for i in INSTANCES]
     report = {
         "protocol": "mold-slot-behind-verifier",
         "aurix_version": __version__,
         "generated_at": datetime.now(UTC).isoformat(),
-        "corpus_modules": len(CORPUS),
+        "corpus_modules": len(corpus),
+        "corpus_kind": "repository-50-files" if args.real_corpus else "hand-written",
         "results": [
             {k: v for k, v in r.items() if k != "proposal"} for r in results
         ],
         "limitations": [
             "Single-line replacements only; structure absent from the corpus "
             "cannot be proposed.",
-            "Corpus is three small hand-written modules, not repository history; "
-            "candidate counts will grow with a real corpus.",
+            "Hand-written corpus is three small modules; the --real-corpus "
+            "run uses 50 repository files under the same candidate budget.",
             "A verified proposal is for review; nothing is applied.",
         ],
     }
-    out = Path(__file__).with_name("results-2026-12-11.json")
+    out = Path(__file__).with_name(
+        "results-real-corpus-2026-12-11.json"
+        if args.real_corpus
+        else "results-2026-12-11.json"
+    )
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for r in results:
         print(r["instance_id"], r["status"], "tried", r["candidates_tried"], r["proposal_line"])

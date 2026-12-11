@@ -13,6 +13,12 @@
   tasks/budget (structured 0/3, ngram 0/3 measured honestly).
 - Backlog step 4: mold/slot candidate generation behind the test verifier;
   only oracle-passing candidates become proposals (research/slotfill/).
+  Structural mold ranking (token edit distance), scope-prioritised slot
+  values, interleaved search and syntax pre-filtering: on the 50-file real
+  corpus under the same 300-candidate budget, clamp goes from
+  budget-exhausted to a verified proposal in 21 candidates; slug/calculator
+  still exhaust the budget because the needed molds are absent from that
+  corpus (coverage limit, recorded in research/slotfill/).
 - Memory records support `ttl_seconds` expiry with purge and validated
   `source` provenance; labelled retrieval-quality metrics harness added.
 - A bounded autonomous daemon now terminates under sustained low memory
