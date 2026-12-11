@@ -1,0 +1,2120 @@
+{
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-11T21:54:41.636597+00:00",
+  "protocol": "same 10-fact corpus and 20 hard queries as run_hard.py, k=3, hybrid HashingEmbedder default lexical_weight=0.65, plus 5 negative queries with no relevant fact; min_score sweep",
+  "negative_queries": [
+    "quantum chromodynamics lattice gauge",
+    "sourdough bread baking recipe oven",
+    "photosynthesis chlorophyll sunlight leaves",
+    "stock market dividend portfolio bonds",
+    "volcano eruption magma tectonic plates"
+  ],
+  "sweep": {
+    "0.0": {
+      "morphological": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.3333,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "hit_rate_at_k": 1.0,
+        "per_case": [
+          {
+            "query": "clamping bounded values",
+            "relevant": [
+              1
+            ],
+            "ranked": [
+              1,
+              5,
+              6
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "slugified lowercased hyphenation",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              2,
+              7,
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "invoicing totals taxation",
+            "relevant": [
+              3
+            ],
+            "ranked": [
+              3,
+              9,
+              8
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "guarding daemons waiting",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              4,
+              5,
+              9
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "verifying patches disposably",
+            "relevant": [
+              5
+            ],
+            "ranked": [
+              5,
+              2,
+              6
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "comparing provider budgets",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              6,
+              3,
+              4
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "transferring skills unseenly",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              7,
+              10,
+              1
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "proposing candidate testing",
+            "relevant": [
+              8
+            ],
+            "ranked": [
+              8,
+              5,
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "extracting symbolic importing",
+            "relevant": [
+              9
+            ],
+            "ranked": [
+              9,
+              4,
+              1
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "expiring record purging",
+            "relevant": [
+              10
+            ],
+            "ranked": [
+              10,
+              9,
+              1
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "synonym": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.1333,
+        "recall_at_k": 0.4,
+        "mrr": 0.2,
+        "hit_rate_at_k": 0.4,
+        "per_case": [
+          {
+            "query": "cap a number inside minimum maximum limits",
+            "relevant": [
+              1
+            ],
+            "ranked": [
+              4,
+              8,
+              5
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "url friendly title text",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              9,
+              2,
+              7
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 0.5,
+            "hit_at_k": true
+          },
+          {
+            "query": "bill amount including charges",
+            "relevant": [
+              3
+            ],
+            "ranked": [
+              1,
+              9,
+              5
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "background process pauses under ram pressure",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              6,
+              4,
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 0.5,
+            "hit_at_k": true
+          },
+          {
+            "query": "change checked inside throwaway checkout",
+            "relevant": [
+              5
+            ],
+            "ranked": [
+              7,
+              5,
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 0.5,
+            "hit_at_k": true
+          },
+          {
+            "query": "contestants judged with identical allowance",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              3,
+              7,
+              2
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "ability carried to fresh examples",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              1,
+              5,
+              4
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "fills turn into suggestions once checks succeed",
+            "relevant": [
+              8
+            ],
+            "ranked": [
+              3,
+              1,
+              9
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "code structure catalogue of definitions",
+            "relevant": [
+              9
+            ],
+            "ranked": [
+              3,
+              9,
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 0.5,
+            "hit_at_k": true
+          },
+          {
+            "query": "stored notes removed once stale",
+            "relevant": [
+              10
+            ],
+            "ranked": [
+              7,
+              8,
+              1
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "0.18": {
+      "morphological": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.3333,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "hit_rate_at_k": 1.0,
+        "per_case": [
+          {
+            "query": "clamping bounded values",
+            "relevant": [
+              1
+            ],
+            "ranked": [
+              1,
+              5,
+              6
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "slugified lowercased hyphenation",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              2,
+              7,
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "invoicing totals taxation",
+            "relevant": [
+              3
+            ],
+            "ranked": [
+              3,
+              9,
+              8
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "guarding daemons waiting",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              4,
+              5,
+              9
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "verifying patches disposably",
+            "relevant": [
+              5
+            ],
+            "ranked": [
+              5,
+              2,
+              6
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "comparing provider budgets",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              6,
+              3,
+              4
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "transferring skills unseenly",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              7,
+              10
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "proposing candidate testing",
+            "relevant": [
+              8
+            ],
+            "ranked": [
+              8,
+              5,
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "extracting symbolic importing",
+            "relevant": [
+              9
+            ],
+            "ranked": [
+              9,
+              4,
+              1
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "expiring record purging",
+            "relevant": [
+              10
+            ],
+            "ranked": [
+              10,
+              9,
+              1
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "synonym": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.1,
+        "recall_at_k": 0.3,
+        "mrr": 0.15,
+        "hit_rate_at_k": 0.3,
+        "per_case": [
+          {
+            "query": "cap a number inside minimum maximum limits",
+            "relevant": [
+              1
+            ],
+            "ranked": [
+              4,
+              8,
+              5
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "url friendly title text",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              9,
+              2,
+              7
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 0.5,
+            "hit_at_k": true
+          },
+          {
+            "query": "bill amount including charges",
+            "relevant": [
+              3
+            ],
+            "ranked": [
+              1,
+              9
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "background process pauses under ram pressure",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              6,
+              4,
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 0.5,
+            "hit_at_k": true
+          },
+          {
+            "query": "change checked inside throwaway checkout",
+            "relevant": [
+              5
+            ],
+            "ranked": [
+              7,
+              5,
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 0.5,
+            "hit_at_k": true
+          },
+          {
+            "query": "contestants judged with identical allowance",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              3,
+              7,
+              2
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "ability carried to fresh examples",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              1,
+              5,
+              4
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "fills turn into suggestions once checks succeed",
+            "relevant": [
+              8
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "code structure catalogue of definitions",
+            "relevant": [
+              9
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "stored notes removed once stale",
+            "relevant": [
+              10
+            ],
+            "ranked": [
+              7,
+              8,
+              1
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          1,
+          2,
+          3,
+          3
+        ],
+        "false_positives_total": 12
+      }
+    },
+    "0.19": {
+      "morphological": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.3333,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "hit_rate_at_k": 1.0,
+        "per_case": [
+          {
+            "query": "clamping bounded values",
+            "relevant": [
+              1
+            ],
+            "ranked": [
+              1,
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "slugified lowercased hyphenation",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              2,
+              7,
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "invoicing totals taxation",
+            "relevant": [
+              3
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "guarding daemons waiting",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              4
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "verifying patches disposably",
+            "relevant": [
+              5
+            ],
+            "ranked": [
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "comparing provider budgets",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              6
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "transferring skills unseenly",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              7
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "proposing candidate testing",
+            "relevant": [
+              8
+            ],
+            "ranked": [
+              8,
+              5,
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "extracting symbolic importing",
+            "relevant": [
+              9
+            ],
+            "ranked": [
+              9
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "expiring record purging",
+            "relevant": [
+              10
+            ],
+            "ranked": [
+              10
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "synonym": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.0667,
+        "recall_at_k": 0.2,
+        "mrr": 0.1,
+        "hit_rate_at_k": 0.2,
+        "per_case": [
+          {
+            "query": "cap a number inside minimum maximum limits",
+            "relevant": [
+              1
+            ],
+            "ranked": [
+              4
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "url friendly title text",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              9,
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 0.5,
+            "hit_at_k": true
+          },
+          {
+            "query": "bill amount including charges",
+            "relevant": [
+              3
+            ],
+            "ranked": [
+              1
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "background process pauses under ram pressure",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              6,
+              4,
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 0.5,
+            "hit_at_k": true
+          },
+          {
+            "query": "change checked inside throwaway checkout",
+            "relevant": [
+              5
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "contestants judged with identical allowance",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              3,
+              7
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "ability carried to fresh examples",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              1,
+              5
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "fills turn into suggestions once checks succeed",
+            "relevant": [
+              8
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "code structure catalogue of definitions",
+            "relevant": [
+              9
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "stored notes removed once stale",
+            "relevant": [
+              10
+            ],
+            "ranked": [
+              7
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          0,
+          1,
+          0,
+          0,
+          1
+        ],
+        "false_positives_total": 2
+      }
+    },
+    "0.2": {
+      "morphological": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.3333,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "hit_rate_at_k": 1.0,
+        "per_case": [
+          {
+            "query": "clamping bounded values",
+            "relevant": [
+              1
+            ],
+            "ranked": [
+              1
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "slugified lowercased hyphenation",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "invoicing totals taxation",
+            "relevant": [
+              3
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "guarding daemons waiting",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              4
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "verifying patches disposably",
+            "relevant": [
+              5
+            ],
+            "ranked": [
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "comparing provider budgets",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              6
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "transferring skills unseenly",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              7
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "proposing candidate testing",
+            "relevant": [
+              8
+            ],
+            "ranked": [
+              8
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "extracting symbolic importing",
+            "relevant": [
+              9
+            ],
+            "ranked": [
+              9
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "expiring record purging",
+            "relevant": [
+              10
+            ],
+            "ranked": [
+              10
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "synonym": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.0,
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "hit_rate_at_k": 0.0,
+        "per_case": [
+          {
+            "query": "cap a number inside minimum maximum limits",
+            "relevant": [
+              1
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "url friendly title text",
+            "relevant": [
+              2
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "bill amount including charges",
+            "relevant": [
+              3
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "background process pauses under ram pressure",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              6
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "change checked inside throwaway checkout",
+            "relevant": [
+              5
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "contestants judged with identical allowance",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "ability carried to fresh examples",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              1
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "fills turn into suggestions once checks succeed",
+            "relevant": [
+              8
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "code structure catalogue of definitions",
+            "relevant": [
+              9
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "stored notes removed once stale",
+            "relevant": [
+              10
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        "false_positives_total": 1
+      }
+    },
+    "0.21": {
+      "morphological": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.3333,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "hit_rate_at_k": 1.0,
+        "per_case": [
+          {
+            "query": "clamping bounded values",
+            "relevant": [
+              1
+            ],
+            "ranked": [
+              1
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "slugified lowercased hyphenation",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "invoicing totals taxation",
+            "relevant": [
+              3
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "guarding daemons waiting",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              4
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "verifying patches disposably",
+            "relevant": [
+              5
+            ],
+            "ranked": [
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "comparing provider budgets",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              6
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "transferring skills unseenly",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              7
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "proposing candidate testing",
+            "relevant": [
+              8
+            ],
+            "ranked": [
+              8
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "extracting symbolic importing",
+            "relevant": [
+              9
+            ],
+            "ranked": [
+              9
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "expiring record purging",
+            "relevant": [
+              10
+            ],
+            "ranked": [
+              10
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "synonym": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.0,
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "hit_rate_at_k": 0.0,
+        "per_case": [
+          {
+            "query": "cap a number inside minimum maximum limits",
+            "relevant": [
+              1
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "url friendly title text",
+            "relevant": [
+              2
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "bill amount including charges",
+            "relevant": [
+              3
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "background process pauses under ram pressure",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              6
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "change checked inside throwaway checkout",
+            "relevant": [
+              5
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "contestants judged with identical allowance",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "ability carried to fresh examples",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              1
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "fills turn into suggestions once checks succeed",
+            "relevant": [
+              8
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "code structure catalogue of definitions",
+            "relevant": [
+              9
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "stored notes removed once stale",
+            "relevant": [
+              10
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "false_positives_total": 0
+      }
+    },
+    "0.22": {
+      "morphological": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.3333,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "hit_rate_at_k": 1.0,
+        "per_case": [
+          {
+            "query": "clamping bounded values",
+            "relevant": [
+              1
+            ],
+            "ranked": [
+              1
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "slugified lowercased hyphenation",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "invoicing totals taxation",
+            "relevant": [
+              3
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "guarding daemons waiting",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              4
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "verifying patches disposably",
+            "relevant": [
+              5
+            ],
+            "ranked": [
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "comparing provider budgets",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              6
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "transferring skills unseenly",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              7
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "proposing candidate testing",
+            "relevant": [
+              8
+            ],
+            "ranked": [
+              8
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "extracting symbolic importing",
+            "relevant": [
+              9
+            ],
+            "ranked": [
+              9
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "expiring record purging",
+            "relevant": [
+              10
+            ],
+            "ranked": [
+              10
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "synonym": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.0,
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "hit_rate_at_k": 0.0,
+        "per_case": [
+          {
+            "query": "cap a number inside minimum maximum limits",
+            "relevant": [
+              1
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "url friendly title text",
+            "relevant": [
+              2
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "bill amount including charges",
+            "relevant": [
+              3
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "background process pauses under ram pressure",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              6
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "change checked inside throwaway checkout",
+            "relevant": [
+              5
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "contestants judged with identical allowance",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "ability carried to fresh examples",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              1
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "fills turn into suggestions once checks succeed",
+            "relevant": [
+              8
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "code structure catalogue of definitions",
+            "relevant": [
+              9
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "stored notes removed once stale",
+            "relevant": [
+              10
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "false_positives_total": 0
+      }
+    },
+    "0.24": {
+      "morphological": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.1,
+        "recall_at_k": 0.3,
+        "mrr": 0.3,
+        "hit_rate_at_k": 0.3,
+        "per_case": [
+          {
+            "query": "clamping bounded values",
+            "relevant": [
+              1
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "slugified lowercased hyphenation",
+            "relevant": [
+              2
+            ],
+            "ranked": [
+              2
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "invoicing totals taxation",
+            "relevant": [
+              3
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "guarding daemons waiting",
+            "relevant": [
+              4
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "verifying patches disposably",
+            "relevant": [
+              5
+            ],
+            "ranked": [
+              5
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "comparing provider budgets",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              6
+            ],
+            "precision_at_k": 0.3333,
+            "recall_at_k": 1.0,
+            "reciprocal_rank": 1.0,
+            "hit_at_k": true
+          },
+          {
+            "query": "transferring skills unseenly",
+            "relevant": [
+              7
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "proposing candidate testing",
+            "relevant": [
+              8
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "extracting symbolic importing",
+            "relevant": [
+              9
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "expiring record purging",
+            "relevant": [
+              10
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "synonym": {
+        "k": 3,
+        "cases": 10,
+        "precision_at_k": 0.0,
+        "recall_at_k": 0.0,
+        "mrr": 0.0,
+        "hit_rate_at_k": 0.0,
+        "per_case": [
+          {
+            "query": "cap a number inside minimum maximum limits",
+            "relevant": [
+              1
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "url friendly title text",
+            "relevant": [
+              2
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "bill amount including charges",
+            "relevant": [
+              3
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "background process pauses under ram pressure",
+            "relevant": [
+              4
+            ],
+            "ranked": [
+              6
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "change checked inside throwaway checkout",
+            "relevant": [
+              5
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "contestants judged with identical allowance",
+            "relevant": [
+              6
+            ],
+            "ranked": [
+              3
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "ability carried to fresh examples",
+            "relevant": [
+              7
+            ],
+            "ranked": [
+              1
+            ],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "fills turn into suggestions once checks succeed",
+            "relevant": [
+              8
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "code structure catalogue of definitions",
+            "relevant": [
+              9
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          },
+          {
+            "query": "stored notes removed once stale",
+            "relevant": [
+              10
+            ],
+            "ranked": [],
+            "precision_at_k": 0.0,
+            "recall_at_k": 0.0,
+            "reciprocal_rank": 0.0,
+            "hit_at_k": false
+          }
+        ],
+        "limitations": [
+          "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+        ]
+      },
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "false_positives_total": 0
+      }
+    }
+  },
+  "limitations": [
+    "Synthetic, labelled by construction; threshold fitted and measured on the same cases.",
+    "Cutoff is embedder- and lexical_weight-dependent; 0.21 is a calibration for this embedder, not a universal default.",
+    "Synonym hits below the cutoff are mostly substring accidents; dropping them is the measured cost, not lost semantics."
+  ]
+}

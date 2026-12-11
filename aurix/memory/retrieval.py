@@ -54,6 +54,7 @@ def retrieve_memories(
     max_content_chars: int = 4_000,
     embedder: TextEmbedder | None = None,
     lexical_weight: float = 0.65,
+    min_score: float = 0.0,
 ) -> list[dict[str, Any]]:
     """Rank recent scoped records using lexical overlap, optionally blended with embeddings.
 
@@ -61,6 +62,16 @@ def retrieve_memories(
     supplied, all candidates are scored semantically too, allowing relevant
     records with no shared tokens to be returned. The adapter is injected by
     the caller so AURIX does not require a specific embedding vendor/model.
+
+    ``min_score`` drops results whose final relevance score is below it
+    (default 0 keeps every ranked candidate, the historical behaviour).
+    Hybrid mode otherwise returns the whole candidate set scored, including
+    unrelated records, which pollutes the caller's context. The right cutoff
+    depends on the embedder and ``lexical_weight`` — the mapped cosine puts
+    unrelated pairs near 0.5 semantic score, so scores are not comparable
+    across embedders; calibrate per embedder (see
+    ``research/retrieval-quality/run_cutoff.py``) instead of trusting a
+    universal default.
 
     A scope is a query filter, not an authorization boundary. Candidate search
     is bounded to recent records returned by the backend.
@@ -78,6 +89,9 @@ def retrieve_memories(
         raise ValueError("lexical_weight must be between 0 and 1")
     if embedder is not None and (lexical_weight <= 0.0 or lexical_weight >= 1.0):
         raise ValueError("hybrid retrieval requires lexical_weight strictly between 0 and 1")
+    min_score = float(min_score)
+    if not math.isfinite(min_score) or not 0.0 <= min_score <= 1.25:
+        raise ValueError("min_score must be between 0 and 1.25")
 
     candidates = store.search("", scope=scope, limit=candidate_limit)
     query_set = set(query_tokens)
@@ -126,7 +140,7 @@ def retrieve_memories(
         ranked.append((score, recency, item))
 
     ranked.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
-    return [entry[2] for entry in ranked[:limit]]
+    return [entry[2] for entry in ranked if entry[0] >= min_score][:limit]
 
 
 def evaluate_retrieval(
