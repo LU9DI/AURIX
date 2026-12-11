@@ -502,6 +502,80 @@ def test_rea_real_silent_process_times_out_and_is_reaped(monkeypatch, tmp_path):
     assert launched and launched[0].poll() is not None
 
 
+@pytest.mark.parametrize("ignore_sigterm", [False, True], ids=["sigterm", "sigterm-ignored"])
+def test_rea_descendant_outliving_direct_child_is_terminated_on_timeout(
+    ignore_sigterm, tmp_path
+):
+    # R-01/R-02 residual (timeout/termination race): the direct child exits
+    # immediately while a descendant keeps the inherited pipes open. The
+    # deadline must still terminate the descendant through the process
+    # group, escalating to SIGKILL when SIGTERM is ignored, instead of
+    # returning with the descendant leaked.
+    import os
+    import signal
+    import sys
+    import time
+
+    if os.name != "posix":
+        pytest.skip("POSIX process groups are not available")
+
+    pid_file = tmp_path / "descendant-pid"
+    term_file = tmp_path / "descendant-term"
+    if ignore_sigterm:
+        handler = "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+    else:
+        handler = (
+            "def stop(signum, frame):\n"
+            f" Path({str(term_file)!r}).write_text('term', encoding='utf-8')\n"
+            " raise SystemExit(0)\n"
+            "signal.signal(signal.SIGTERM, stop)\n"
+        )
+    descendant_code = (
+        "import os, signal, time\n"
+        "from pathlib import Path\n"
+        + handler
+        + f"Path({str(pid_file)!r}).write_text(str(os.getpid()), encoding='utf-8')\n"
+        "time.sleep(30)\n"
+    )
+    parent_code = (
+        "import subprocess, sys\n"
+        f"subprocess.Popen([sys.executable, '-c', {descendant_code!r}])\n"
+        "print('parent done', flush=True)\n"
+    )
+    descendant_pid = None
+    try:
+        started = time.monotonic()
+        result = rea._run_bounded(
+            [sys.executable, "-c", parent_code], cwd=tmp_path, env={}, timeout=1
+        )
+        elapsed = time.monotonic() - started
+
+        assert result["timed_out"] is True
+        assert result["returncode"] == 0
+        assert elapsed < 8
+        assert pid_file.exists(), "descendant did not start"
+        descendant_pid = int(pid_file.read_text(encoding="utf-8"))
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            try:
+                os.kill(descendant_pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.02)
+        else:
+            pytest.fail("descendant leaked past the bounded runner deadline")
+        if not ignore_sigterm:
+            assert term_file.exists(), "SIGTERM did not reach the descendant"
+    finally:
+        if descendant_pid is None and pid_file.exists():
+            descendant_pid = int(pid_file.read_text(encoding="utf-8"))
+        if descendant_pid is not None:
+            try:
+                os.kill(descendant_pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
 @pytest.mark.parametrize("relative_path", [".env", ".git/config", ".ssh/id_rsa", ".aurix/transaction.json"])
 def test_rea_static_analysis_rejects_ignored_or_sensitive_targets(tmp_path, relative_path):
     target = tmp_path / relative_path

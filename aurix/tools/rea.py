@@ -191,12 +191,25 @@ def _run_bounded(
             timed_out = True
             break
         time.sleep(0.02)
-    if process.poll() is None and (exceeded.is_set() or timed_out):
+    if exceeded.is_set() or timed_out:
+        # Signal the whole group even when the direct child already exited:
+        # a descendant can outlive it while holding the inherited pipes, and
+        # the group ID stays valid while any member remains. Signaling only
+        # a live direct child leaked such descendants past the deadline.
         _signal_process_group(process)
         try:
             process.wait(timeout=1)
         except subprocess.TimeoutExpired:
             _signal_process_group(process, force=True)
+        # A descendant that ignores SIGTERM keeps the drain threads blocked
+        # on the pipes after the direct child is gone; escalate to SIGKILL
+        # for the group instead of returning with it still running.
+        grace_deadline = time.monotonic() + 1
+        while any(thread.is_alive() for thread in threads):
+            if time.monotonic() >= grace_deadline:
+                _signal_process_group(process, force=True)
+                break
+            time.sleep(0.02)
     try:
         process.wait(timeout=2)
     except subprocess.TimeoutExpired:
