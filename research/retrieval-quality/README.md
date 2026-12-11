@@ -154,3 +154,43 @@ nunca como default presumido. Alternativa sem dado externo, LSA/PPMI
 treinado no próprio corpus, não resolve este regime: palavra de paráfrase
 fora do vocabulário do corpus continua sem vetor — registrado para não
 repetir a tentativa sem corpus maior.
+
+## Embeddings estáticos Model2Vec no corpus real (2026-12-11, passo executado)
+
+A ideia registrada acima foi executada (`run_static.py`,
+`results-static-2026-12-11.json`): loader puro-stdlib
+`aurix/memory/static_embedder.py` (safetensors F32/F16/BF16 + WordPiece do
+`tokenizer.json`, lookup + média + normalização, cache limitado; nenhum
+download no runtime, nenhum peso no repo, nenhuma dependência nova) medido
+com `minishlab/potion-base-8M` revisão
+`bf8b056651a2c21b8d2565580b8569da283cab23` (MIT, destilado de
+baai/bge-base-en-v1.5; SHA-256 dos arquivos no JSON; 30,2 MB + 0,68 MB de
+tokenizer, 256 dims). Mesmo corpus/âncoras/k=3/candidatos=500 dos passos
+anteriores, regimes com e sem tokens compartilhados na mesma rodada, com o
+hashing como controle:
+
+| Config | Sem tokens R@3/MRR | Com tokens R@3/MRR | Falsos positivos |
+|---|---|---|---|
+| Lexical | 0 / 0 | 1,0 / 0,976 | 3/15 |
+| Híbrido hashing 0,65 (controle) | 0,048 (1/21) / 0,016 | 1,0 / 1,0 | 15/15 |
+| Híbrido estático 0,65 | 0,095 (2/21) / 0,048 | 1,0 / 1,0 | 15/15 |
+| Híbrido estático 0,35 | 0,143 (3/21) / 0,095 | 1,0 / 1,0 | 15/15 |
+| Híbrido estático 0,15 | 0,286 (6/21) / 0,198 | 1,0 / 1,0 | 15/15 |
+| Híbrido estático 0,05 | **0,429 (9/21) / 0,286** | **1,0 / 1,0** | 15/15 |
+| Estático 0,35, `min_score=0,40` | 0,143 / 0,095 | 1,0 / 1,0 | 7/15 |
+| Estático 0,35, `min_score=0,50` | 0 / 0 | 1,0 / 1,0 | 0/15 |
+
+Leitura honesta: é o primeiro sinal semântico real no regime cego
+(1/21 → 9/21), mas longe de resolvido — 12/21 paráfrases continuam fora do
+top-3, e o peso lexical precisa cair a 0,05 porque, sem tokens
+compartilhados, o termo lexical só premia documentos errados que compartilham
+palavras com a query (o ranking semântico puro também é 9/21). Sem corte, os
+falsos positivos seguem 15/15; o corte que zera negativos (0,50 no peso
+0,35) também zera o regime cego, então nenhum default muda: o embedder
+entra opt-in, atrás do protocolo, com diretório de modelo fornecido pelo
+operador. Custos registrados: tabela derivada de professor externo
+(proveniência/licença/tamanho viram dependência), ~2,4 ms/parágrafo longo
+nesta máquina com cache (9,97 ms sem), carga ~1,3 s. Próximo passo natural:
+queries de recall mais realistas (menos adversariais que sinônimo-forçado) e
+chunking de registros longos antes de qualquer default; ou modelo estático
+maior/multilíngue medido no mesmo protocolo.
