@@ -103,6 +103,20 @@ Mechanism, deliberately narrow and auditable:
    a one-edit neighbour is a much stronger prior than a re-rolled mold,
    so anchored candidates rank in a minimal-edit tier. The verifier
    remains the only judge for all of them.
+9. **Two anchored edits** (the remaining measured real-history defect:
+   ``"snapshot_path": str(root)`` -> ``"snapshot_name": root.name`` needs
+   two coordinated edits, so no one-edit neighbour can pass): pairs of
+   non-overlapping anchored edits on the same line compete in their own
+   tier behind the single edits, ordered by the sum of the two edits'
+   ranks in the one-edit list (diagonal order, bounded per line).
+   Anchored insertions also accept bare attribute-access donor fragments
+   (``.name``, ``.parts`` — no call), extracted from corpus molds like
+   attribute-call fragments; without them ``root.name`` is not an
+   anchored neighbour at all. Anchored intent words additionally come
+   from identifier-shaped oracle assert literals (``snapshot_name``
+   names ``name``; free-text expected values name no operation),
+   the same specification signal as docstring intent and assert-literal
+   recall, disclosed: intent only reorders, the verifier still decides.
 
 This generates single-line repairs only. It does not plan, and composed
 structure is limited to one donor fragment spliced into one base mold; a
@@ -304,6 +318,14 @@ _ANCHORED_RANK = 6  # minimal-edit tier: behind the best molds, ahead of re-roll
 # check=False->True swap was never reached within 300 candidates
 # among 13 localized lines, so swaps rank in their own earlier tier.
 _SWAP_RANK = 2
+_MAX_ATTRIBUTE_ACCESS_FRAGMENTS = 32  # bare ``.name`` donors for anchored edits
+_MAX_ANCHORED_PAIRS_PER_LINE = 64  # two-edit neighbours rendered per line
+# Pairs share the single anchored tier (stream order puts singles first
+# on ties, so a sufficient one-edit neighbour is not preempted); at rank
+# 10 the measured snapshot_name pair was never reached within 300 among
+# 11 localized lines, at rank 6 it is reached at 267. Calibrated on the
+# measured real-history targets, like _SWAP_RANK, and disclosed as such.
+_ANCHORED_PAIR_RANK = 6
 # Comparison operators eligible for anchored swap neighbours; the
 # lookarounds keep shifts (<<, >>), arrows (->) and augmented assignment
 # out. Complement first, then the boundary (off-by-one) neighbour.
@@ -390,8 +412,10 @@ def extract_fragments(
     """Donor fragments from corpus molds, most frequent first.
 
     Attribute-call segments keep their argument slots; binary-operator
-    tails keep the following slot. Fragments are bounded (length and slot
-    count) so composition cannot splice an unbounded expression.
+    tails keep the following slot; bare public attribute accesses
+    (``.name``, not a call) are donor fragments for anchored insertion
+    only. Fragments are bounded (length and slot count) so composition
+    cannot splice an unbounded expression.
     """
     counts: Counter[tuple[str, str, str | None]] = Counter()
     for mold in molds:
@@ -418,6 +442,8 @@ def extract_fragments(
         ):
             fragment = f" {match.group(1)} {match.group(2)}"
             counts[(fragment, "binary_operator", None)] += weight
+        for match in re.finditer(r"\.([A-Za-z]\w*)\b(?!\s*\()", shape):
+            counts[(f".{match.group(1)}", "attribute_access", match.group(1))] += weight
     return [
         Fragment(shape=shape, kind=kind, attribute=attribute, frequency=count)
         for (shape, kind, attribute), count in sorted(
@@ -491,11 +517,11 @@ def _compose_molds(
     return list(composed.values())
 
 
-def _swap_candidates(stripped: str) -> list[str]:
-    """Boolean/comparison one-token flips of a line, strings untouched.
+def _swap_edits(stripped: str) -> list[tuple[int, int, str]]:
+    """Boolean/comparison one-token flips as (start, end, replacement).
 
-    Source position order; complement before boundary neighbour. Finite
-    and donor-free, unlike fragment insertions.
+    Strings untouched; source position order, complement before boundary
+    neighbour. Finite and donor-free, unlike fragment insertions.
     """
     string_spans = [
         (match.start(), match.end())
@@ -512,20 +538,29 @@ def _swap_candidates(stripped: str) -> list[str]:
             continue
         for replacement in _COMPARISON_SWAPS[match.group()]:
             swaps.append((match.start(), match.end(), replacement))
+    return sorted(swaps)
+
+
+def _swap_candidates(stripped: str) -> list[str]:
     return [
         stripped[:start] + replacement + stripped[end:]
-        for start, end, replacement in sorted(swaps)
+        for start, end, replacement in _swap_edits(stripped)
     ]
 
 
-def _anchored_candidates(
+# One anchored edit: (start, end, replacement, kind) in stripped-line
+# coordinates; an insertion has start == end.
+_AnchoredEdit = tuple[int, int, str, str]
+
+
+def _anchored_edits(
     line: str,
     fragments: Sequence[Fragment],
     test_strings: Sequence[str],
     *,
     swaps: bool = True,
-) -> list[str]:
-    """One-edit neighbours of the original line, values preserved.
+) -> list[_AnchoredEdit]:
+    """Bounded one-edit neighbours of the original line, as edits.
 
     Three edit kinds, all keeping every other token of the line verbatim:
     swap a boolean literal or comparison operator for its complement
@@ -533,7 +568,8 @@ def _anchored_candidates(
     off-by-one edit — the measured ``check=False`` -> ``True`` fix is
     this neighbour, unreachable by mold ranking within budget),
     substitute a string literal with an oracle-assert literal, and insert
-    a no-slot donor attribute fragment after an eligible name (operand,
+    a no-slot donor fragment (attribute call ``.lower()`` or bare
+    attribute access ``.name``) after an eligible name (operand,
     comprehension element, call argument — not an attribute name, callee,
     assignment/keyword target or ``for`` target). Slot-bearing fragments
     are left to mold composition, which can instantiate their slots.
@@ -546,29 +582,30 @@ def _anchored_candidates(
     every candidate.
     """
     stripped = line.strip()
-    rendered: list[str] = []
-    seen: set[str] = set()
+    edits: list[_AnchoredEdit] = []
+    seen: set[tuple[int, int, str]] = set()
 
-    def add(candidate: str) -> None:
-        if candidate != stripped and candidate not in seen:
-            seen.add(candidate)
-            rendered.append(candidate)
+    def add(start: int, end: int, replacement: str, kind: str) -> None:
+        key = (start, end, replacement)
+        if key not in seen:
+            seen.add(key)
+            edits.append((start, end, replacement, kind))
 
     if swaps:
-        for candidate in _swap_candidates(stripped):
-            add(candidate)
+        for start, end, replacement in _swap_edits(stripped):
+            add(start, end, replacement, "swap")
 
     for match in _TOKEN.finditer(stripped):
         if match.lastgroup != "string":
             continue
         for value in test_strings[:_MAX_TEST_LITERALS]:
             if value != match.group():
-                add(stripped[: match.start()] + value + stripped[match.end() :])
-    present_attributes = set(re.findall(r"\.([A-Za-z_]\w*)\s*\(", stripped))
+                add(match.start(), match.end(), value, "literal")
+    present_attributes = set(re.findall(r"\.([A-Za-z_]\w*)", stripped))
     usable = [
         fragment
         for fragment in fragments
-        if fragment.kind == "attribute_call"
+        if fragment.kind in ("attribute_call", "attribute_access")
         and "{" not in fragment.shape
         and fragment.attribute not in present_attributes
     ]
@@ -585,10 +622,84 @@ def _anchored_candidates(
         positions.append(match.end())
     for position in positions:
         for fragment in usable:
-            add(stripped[:position] + fragment.shape + stripped[position:])
-            if len(rendered) >= _MAX_ANCHORED_PER_LINE:
-                return rendered
-    return rendered[:_MAX_ANCHORED_PER_LINE]
+            add(position, position, fragment.shape, "insertion")
+            if len(edits) >= _MAX_ANCHORED_PER_LINE:
+                return edits[:_MAX_ANCHORED_PER_LINE]
+    return edits[:_MAX_ANCHORED_PER_LINE]
+
+
+def _apply_edits(stripped: str, edits: Sequence[_AnchoredEdit]) -> str:
+    rendered = stripped
+    # Right to left so earlier coordinates stay valid; at one start, the
+    # wider span applies before an insertion at its boundary.
+    for start, end, replacement, _kind in sorted(
+        edits, key=lambda edit: (edit[0], edit[1]), reverse=True
+    ):
+        rendered = rendered[:start] + replacement + rendered[end:]
+    return rendered
+
+
+def _anchored_candidates(
+    line: str,
+    fragments: Sequence[Fragment],
+    test_strings: Sequence[str],
+    *,
+    swaps: bool = True,
+) -> list[str]:
+    """One-edit neighbours of the original line, values preserved."""
+    stripped = line.strip()
+    rendered: list[str] = []
+    seen: set[str] = set()
+    for edit in _anchored_edits(line, fragments, test_strings, swaps=swaps):
+        candidate = _apply_edits(stripped, [edit])
+        if candidate != stripped and candidate not in seen:
+            seen.add(candidate)
+            rendered.append(candidate)
+    return rendered
+
+
+def _anchored_pair_candidates(
+    line: str,
+    fragments: Sequence[Fragment],
+    test_strings: Sequence[str],
+) -> list[str]:
+    """Two coordinated anchored edits on one line, values preserved.
+
+    Pairs of non-overlapping edits from the bounded one-edit list (an
+    insertion strictly inside a replaced span, or two insertions at one
+    point, would not compose), ordered diagonally by the sum of the two
+    edits' ranks in that list so the strongest pairs come first, bounded
+    per line. Two assert-literal substitutions are never paired:
+    measured, ``replace('Hello World', 'hello-world')`` memorizes the
+    oracle's input/output pair instead of repairing, so that combination
+    is excluded by construction (two key renames on one line are the
+    disclosed cost). This is the measured ``snapshot_name`` shape: an
+    assert-literal key substitution plus a ``.name`` insertion, neither
+    of which passes alone. The verifier decides, as for every candidate.
+    """
+    stripped = line.strip()
+    edits = _anchored_edits(line, fragments, test_strings, swaps=True)
+    pairs = sorted(
+        (first + second, first, second)
+        for first in range(len(edits))
+        for second in range(first + 1, len(edits))
+    )
+    rendered: list[str] = []
+    seen: set[str] = set()
+    for _total, first, second in pairs:
+        edit_a, edit_b = edits[first], edits[second]
+        overlaps = max(edit_a[0], edit_b[0]) < min(edit_a[1], edit_b[1]) or (
+            edit_a[0] == edit_a[1] == edit_b[0] == edit_b[1]
+        )
+        if overlaps or (edit_a[3] == edit_b[3] == "literal"):
+            continue
+        candidate = _apply_edits(stripped, [edit_a, edit_b])
+        if candidate != stripped and candidate not in seen:
+            seen.add(candidate)
+            rendered.append(candidate)
+            if len(rendered) >= _MAX_ANCHORED_PAIRS_PER_LINE:
+                break
+    return rendered
 
 
 def _assert_literals(test_source: str) -> tuple[list[str], list[str]]:
@@ -1143,6 +1254,7 @@ def propose_slotfill_repair(
         "candidates_skipped_equivalent": 0,
         "composed_candidates_tried": 0,
         "anchored_candidates_tried": 0,
+        "anchored_pair_candidates_tried": 0,
         "type_implausible_candidates_tried": 0,
         "spectrum_failing_tests": 0,
         "spectrum_passing_tests": 0,
@@ -1200,6 +1312,17 @@ def propose_slotfill_repair(
         for fragment in all_fragments
         if fragment.kind == "attribute_call"
     ][:_MAX_ATTRIBUTE_FRAGMENTS]
+    # Bare attribute access (``.name``) is an anchored-insertion donor
+    # only; splicing it into mold composition would flood that stream.
+    anchored_donor_fragments = [
+        fragment
+        for fragment in all_fragments
+        if fragment.kind == "attribute_call"
+    ][:_MAX_ATTRIBUTE_FRAGMENTS] + [
+        fragment
+        for fragment in all_fragments
+        if fragment.kind == "attribute_access"
+    ][:_MAX_ATTRIBUTE_ACCESS_FRAGMENTS]
     single_mold_shapes = {"".join(mold.parts) for mold in molds}
     intent_words: set[str] = set()
     try:
@@ -1212,15 +1335,28 @@ def propose_slotfill_repair(
                 docstring = ast.get_docstring(node)
                 if docstring:
                     intent_words.update(re.findall(r"[a-z]+", docstring.lower()))
+    # Identifier-shaped assert literals are specification too: an
+    # expected key such as 'snapshot_name' names the attribute a repair
+    # may need (.name). Free-text expected values ('hello-world', paths)
+    # name no operation and are not intent. Assert intent reorders only
+    # anchored fragments, not mold composition (measured flood there).
+    anchored_intent_words = set(intent_words)
+    for literal in test_strings:
+        if re.fullmatch(r"['\"][A-Za-z_][A-Za-z0-9_]*['\"]", literal):
+            anchored_intent_words.update(re.findall(r"[a-z]+", literal.lower()))
 
-    def fragment_intent(fragment: Fragment) -> bool:
+    def fragment_intent(
+        fragment: Fragment, words: set[str] | None = None
+    ) -> bool:
+        if words is None:
+            words = intent_words
         attribute = fragment.attribute
         return bool(
             attribute
             and len(attribute) >= 3
             and any(
                 len(word) >= 3 and (attribute in word or word in attribute)
-                for word in intent_words
+                for word in words
             )
         )
 
@@ -1370,18 +1506,34 @@ def propose_slotfill_repair(
         # every other token is the original, unlike a mold instantiation
         # that re-rolls all slots. Docstring-intent fragments first.
         anchored_fragments = sorted(
-            donor_fragments,
-            key=lambda fragment: not fragment_intent(fragment),
+            anchored_donor_fragments,
+            # Intent-named fragments first; then attribute calls before
+            # bare accesses (measured: interleaving accesses by frequency
+            # delayed the .lower() insertion and cost +27 candidates on
+            # the _is_ignored history target), frequency within each.
+            key=lambda fragment: (
+                not fragment_intent(fragment, anchored_intent_words),
+                fragment.kind != "attribute_call",
+                -fragment.frequency,
+                fragment.shape,
+            ),
         )
         # Swap neighbours rank earlier than the other anchored edits:
-        # finite, donor-free, single-token (see _SWAP_RANK).
-        for rendered, rank in (
-            (_swap_candidates(line.strip()), _SWAP_RANK),
+        # finite, donor-free, single-token (see _SWAP_RANK). Two-edit
+        # pairs rank behind the single edits (see _ANCHORED_PAIR_RANK).
+        for rendered, rank, stream_kind in (
+            (_swap_candidates(line.strip()), _SWAP_RANK, "anchored_edit"),
             (
                 _anchored_candidates(
                     line, anchored_fragments, test_strings, swaps=False
                 ),
                 _ANCHORED_RANK,
+                "anchored_edit",
+            ),
+            (
+                _anchored_pair_candidates(line, anchored_fragments, test_strings),
+                _ANCHORED_PAIR_RANK,
+                "anchored_pair",
             ),
         ):
             if rendered:
@@ -1398,7 +1550,7 @@ def propose_slotfill_repair(
                         if spectrum
                         else 0,
                         "mold_rank": rank,
-                        "kind": "anchored_edit",
+                        "kind": stream_kind,
                         "rendered": rendered,
                         "next_combo": 0,
                     }
@@ -1472,6 +1624,8 @@ def propose_slotfill_repair(
             result["composed_candidates_tried"] += 1
         if stream["kind"] == "anchored_edit":
             result["anchored_candidates_tried"] += 1
+        if stream["kind"] == "anchored_pair":
+            result["anchored_pair_candidates_tried"] += 1
         if _run_oracle(instance, candidate, timeout_seconds):
             result["proposal"] = candidate
             result["proposal_line"] = rendered

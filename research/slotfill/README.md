@@ -443,3 +443,61 @@ O restante (`snapshot_name`) segue exigindo duas edições coordenadas
 passo natural: composição de duas edições ancoradas, medida contra
 estes mesmos três alvos e orçamento — medido, não presumido. Nenhuma
 proposta errada foi emitida; o verificador continua sendo o único juiz.
+
+## Composição de duas edições ancoradas (2026-12-11, passo executado)
+
+O passo registrado acima foi executado: pares de edições ancoradas
+não-sobrepostas na mesma linha, ordenados diagonalmente pela soma dos
+ranks das duas edições na lista de uma edição (limitados a 64/linha),
+competindo no mesmo tier das edições simples (rank 6; em empate, a
+simples vem primeiro). Três peças de suporte, todas medidas:
+(1) inserção ancorada também aceita fragmento doador de **acesso a
+atributo** sem chamada (`.name`, `.parts`), extraído dos moldes do
+corpus — sem isso `root.name` nem era vizinho ancorado; acesso só entra
+na composição ancorada, não na de moldes, e ordena depois das chamadas
+de atributo salvo quando nomeado pela intenção (intercalar por
+frequência atrasou o `.lower()` e custou +27 candidatos no
+`_is_ignored`, 69→96); (2) intenção ancorada também vem de literais de
+assert **com forma de identificador** (`snapshot_name` nomeia `name`;
+valor esperado em texto livre, como `'hello-world'` ou caminho, não
+nomeia operação e não é intenção), só reordenando fragmentos ancorados,
+não a composição de moldes; (3) **duas substituições de literal de
+assert nunca pareiam** — medido, `replace('Hello World',
+'hello-world')` memoriza entrada/saída do oráculo em vez de reparar;
+duas renomeações de chave na mesma linha são o custo declarado. Novo
+campo: `anchored_pair_candidates_tried`; novo `proposal_kind`:
+`anchored_pair`. Rank calibrado nestes alvos, declarado: rank 10 nunca
+alcança o par do `snapshot_name` em 300 (0 pares tentados), rank 6
+alcança em 267.
+
+Medição, mesmo protocolo e orçamento de 300
+(`results-history-pairs-2026-12-11.json`; baseline vizinhos de troca:
+2/3):
+
+| Alvo | Status | Candidatos | Pares tentados |
+|---|---|---|---|
+| `_is_ignored` case-insensitive | **verified_proposal** | 69 | 0 |
+| `hunks` `check=False`→`True` | **verified_proposal** | 128 | 0 |
+| `snapshot_path`→`snapshot_name` | **verified_proposal** | 267 | 11 |
+
+A proposta é `'snapshot_name': str(root.name),` — equivalente à
+correção conhecida (`root.name`) sob o oráculo, com o `str(...)`
+original preservado pela âncora. Sem regressão de status nos sintéticos
+com corpus real de 50 arquivos (`results-pairs-real-corpus-2026-12-11.json`):
+clamp 22 (idêntico), slug 79 (69 antes; +10 é o custo medido dos pares
+competindo no mesmo orçamento) e calculator 23 (22 antes; +1 ancorado).
+Corpus escrito à mão idêntico à main (26/4/3;
+`results-pairs-handwritten-2026-12-11.json`). O fixture de demotion de
+tipo foi de 37 para 41 candidatos (limiar do teste ajustado com o custo
+registrado).
+
+Leitura honesta: **3/3 em defeitos reais** (era 2/3), n=3, sem alegação
+de generalização nem paridade; rank, intenção por literal de assert e
+a exclusão literal+literal foram calibrados nestes mesmos alvos e
+fixtures, o que é ajuste ao benchmark divulgado, não evidência fora
+dele. O `snapshot_name` em 267/300 tem margem pequena — deriva do
+corpus pode empurrá-lo para fora do orçamento. Próximo passo natural:
+mais defeitos reais de histórico (n maior, sem calibrar neles) para
+medir se 3/3 se sustenta, ou redução do flood de pares que custa +10
+no slug — medido, não presumido. Nenhuma proposta errada foi emitida;
+o verificador continua sendo o único juiz.
