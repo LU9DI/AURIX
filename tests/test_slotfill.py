@@ -349,7 +349,9 @@ def test_type_implausible_candidates_are_demoted_not_excluded():
     result = propose_slotfill_repair(slug, corpus, confirm=True)
     assert result["status"] == "verified_proposal"
     assert ".lower()" in result["proposal_line"]
-    assert result["candidates_tried"] < 40  # 48 before demotion, 37 after
+    # 48 before demotion, 37 after; 41 after anchored pairs joined the
+    # same budget (pair flood cost, research/slotfill README).
+    assert result["candidates_tried"] < 44
 
 
 def test_equivalent_candidates_are_deduplicated_before_oracle_budget():
@@ -618,3 +620,80 @@ def test_anchored_swap_neighbours_boolean_and_comparison():
     assert result["status"] == "verified_proposal"
     assert result["proposal_kind"] == "anchored_edit"
     assert "check=True" in result["proposal_line"]
+
+
+def test_anchored_pair_two_coordinated_edits():
+    # Measured real-history bottleneck (research/slotfill): the
+    # snapshot_name fix needs two coordinated edits on one line (dict key
+    # 'snapshot_path' -> 'snapshot_name' AND str(root) -> root.name), so
+    # no one-edit neighbour can pass. Pairs of non-overlapping anchored
+    # edits must compose, including a bare attribute-access insertion
+    # (.name, no call), which was not an anchored neighbour at all.
+    from aurix.evaluation.slotfill import (
+        _anchored_pair_candidates,
+        extract_fragments,
+        extract_molds,
+    )
+
+    fragments = extract_fragments(
+        extract_molds(
+            [
+                "label = root.name\n",
+                "up = root.parent\n",
+                "clean = text.strip()\n",
+            ]
+        )
+    )
+    assert any(
+        fragment.shape == ".name" and fragment.kind == "attribute_access"
+        for fragment in fragments
+    )
+    pairs = _anchored_pair_candidates(
+        '        "snapshot_path": str(root),',
+        fragments,
+        ["'snapshot_name'", "'repo'"],
+    )
+    assert pairs[0] == "'snapshot_name': str(root.name),"
+    # Overlapping edits never compose: two substitutions of the same
+    # literal span are not a pair.
+    assert not any(
+        pair.count("snapshot_name") and "'repo'" in pair.split(":")[0]
+        for pair in pairs
+    )
+    assert len(pairs) <= 64
+    # Two assert-literal substitutions never pair: that combination
+    # memorizes the oracle input/output instead of repairing.
+    memorized = _anchored_pair_candidates(
+        'return text.strip().replace(" ", "_")',
+        fragments,
+        ["'Hello World'", "'hello-world'"],
+    )
+    assert "return text.strip().replace('Hello World', 'hello-world')" not in memorized
+
+    instance = SkillInstance(
+        instance_id="snapshot-pair",
+        module_name="snapshot_pair_target",
+        source=(
+            "from pathlib import Path\n\n\n"
+            "def metadata(root):\n"
+            "    return {'snapshot_path': str(root), 'origin': 'local'}\n"
+        ),
+        test_source=(
+            "from pathlib import Path\n"
+            "from snapshot_pair_target import metadata\n\n"
+            "def test_metadata():\n"
+            "    result = metadata(Path('/tmp/secret-place/repo'))\n"
+            "    assert result.get('snapshot_name') == 'repo'\n"
+            "    assert 'snapshot_path' not in result\n"
+            "    assert '/tmp/secret-place' not in str(result)\n"
+        ),
+    )
+    corpus = [
+        "def label(root):\n    return root.name\n",
+        "def clean(name):\n    return name.strip()\n",
+    ]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "anchored_pair"
+    assert "'snapshot_name': str(root.name)" in result["proposal_line"]
+    assert result["anchored_pair_candidates_tried"] >= 1
