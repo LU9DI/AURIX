@@ -45,7 +45,7 @@ class SQLiteMemory:
     def search(
         self, query: str, *, scope: str | None = None, limit: int = 10
     ) -> list[dict[str, Any]]:
-        limit = max(1, min(int(limit), 100))
+        limit = max(1, min(int(limit), 500))
         terms = [t for t in query.lower().split() if len(t) > 1][:8]
         sql, params, clauses = "SELECT * FROM memories", [], []
         # TTL (docs/ARCHITECTURE.md: provenance/timestamp/scope/deletion):

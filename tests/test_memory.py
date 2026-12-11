@@ -202,3 +202,27 @@ def test_memory_metadata_ttl_and_source_validation(tmp_path):
                 {"source": ""}, {"source": 3}):
         with pytest.raises(ValueError):
             store.add("s", "content", bad)
+
+
+def test_candidate_limit_beyond_100_reaches_oldest_records(tmp_path):
+    """--memory-candidates documents 1-500; the backend must not cap at 100.
+
+    Regression: SQLite/Postgres search silently capped limit at 100, so
+    retrieve_memories(candidate_limit=500) could never rank records older
+    than the 100 most recent, whatever the operator asked for.
+    """
+    from aurix.memory.retrieval import retrieve_memories
+
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    oldest_id = memory.add("repo:demo", "xylophone quasar jamboree unique oldest fact")
+    for i in range(149):
+        memory.add("repo:demo", f"routine filler record number {i}")
+    assert len(memory.search("", scope="repo:demo", limit=500)) == 150
+    narrow = retrieve_memories(
+        memory, "xylophone quasar", scope="repo:demo", candidate_limit=100
+    )
+    assert narrow == []  # oldest record is outside the 100-record window
+    wide = retrieve_memories(
+        memory, "xylophone quasar", scope="repo:demo", candidate_limit=500
+    )
+    assert [r["id"] for r in wide] == [oldest_id]

@@ -48,7 +48,7 @@ class PostgresMemory:
     def search(
         self, query: str, *, scope: str | None = None, limit: int = 10
     ) -> list[dict[str, Any]]:
-        limit = max(1, min(int(limit), 100))
+        limit = max(1, min(int(limit), 500))
         pattern = "%" + query.strip().replace("%", r"\%").replace("_", r"\_") + "%"
         with self._connect() as conn:
             if scope:
