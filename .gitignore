@@ -10,3 +10,6 @@ dist/
 build/
 *.egg-info/
 .aurix/
+
+# ai-memory: hooks de projeto do Claude Code (machine-specific)
+**/.claude/settings.local.json
