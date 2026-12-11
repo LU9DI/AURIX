@@ -8,6 +8,7 @@ from aurix.providers.base import Provider
 from aurix.providers.ngram import NgramProvider
 from aurix.providers.ollama import OllamaProvider
 from aurix.providers.openai_compatible import OpenAICompatibleProvider
+from aurix.providers.structured import StructuredProvider
 
 
 def create_provider(name: str | None = None) -> Provider:
@@ -18,7 +19,9 @@ def create_provider(name: str | None = None) -> Provider:
         return OpenAICompatibleProvider()
     if provider in {"ngram", "cpu-ngram"}:
         return NgramProvider()
+    if provider in {"structured", "cpu-structured"}:
+        return StructuredProvider()
     raise ValueError(
         f"Unknown AURIX_PROVIDER={provider!r}. "
-        "Supported providers: ollama, openai-compatible, ngram."
+        "Supported providers: ollama, openai-compatible, ngram, structured."
     )

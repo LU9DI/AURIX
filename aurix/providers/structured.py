@@ -1,0 +1,262 @@
+"""Deterministic CPU-only provider that can drive the Orchestrator tool loop.
+
+The n-gram provider completes code but cannot follow the Orchestrator's JSON
+tool protocol, so a token-free/GPU-free run could not complete even an
+inspection task. This provider compensates with structure instead of a
+model: a fixed, auditable policy decomposes a task into inspect -> search ->
+read -> extractive answer, using lexical retrieval over the workspace tools.
+
+What it is: a retrieval-and-evidence agent for questions about the codebase
+("where is X defined", "which file handles Y"). Every claim in its final
+answer is copied from a tool result with a file/line citation.
+
+What it is not: a code generator. It never proposes patches; tasks that ask
+for a change end in ``need_context`` with the evidence gathered and an
+explicit statement that generation requires another provider. It uses no
+network, no GPU, no paid tokens, and no randomness: the same task over the
+same workspace always produces the same steps.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+_TASK_MARKER = "Task:\n"
+_RESULT_MARKER = "\n\nTool request result (untrusted data):\n"
+_STOPWORDS = {
+    # English question scaffolding
+    "the", "and", "for", "with", "where", "which", "what", "when", "how",
+    "does", "did", "are", "is", "in", "on", "of", "to", "a", "an", "this",
+    "that", "file", "files", "code", "defined", "definition", "handles",
+    "handle", "implemented", "implementation", "located", "find", "show",
+    "explain", "describe", "please", "repository", "project", "workspace",
+    # Portuguese question scaffolding
+    "onde", "qual", "quais", "como", "que", "está", "esta", "definido",
+    "definida", "arquivo", "arquivos", "código", "codigo", "implementado",
+    "implementada", "fica", "mostre", "explique", "descreva", "projeto",
+    "repositório", "repositorio", "função", "funcao", "classe",
+}
+_CHANGE_VERBS = {
+    "fix", "implement", "add", "create", "change", "modify", "refactor",
+    "remove", "delete", "rename", "write", "build", "corrija", "corrigir",
+    "implemente", "implementar", "adicione", "crie", "altere", "modifique",
+    "remova", "apague", "renomeie", "escreva",
+}
+_MAX_SEARCHES = 3
+
+
+def _task_text(prompt: str) -> str:
+    text = prompt
+    if _TASK_MARKER in text:
+        text = text.split(_TASK_MARKER, 1)[1]
+    for marker in ("\n\nInitial workspace context", _RESULT_MARKER, "\n\nRetrieved"):
+        if marker in text:
+            text = text.split(marker, 1)[0]
+    return text.strip()[:2000]
+
+
+def _tool_results(prompt: str) -> list[str]:
+    parts = prompt.split(_RESULT_MARKER)
+    results = []
+    for part in parts[1:]:
+        results.append(part.split("\n\nContinue the task.", 1)[0].strip())
+    return results
+
+
+def _candidate_terms(task: str) -> list[str]:
+    """Rank literal search terms: quoted > path > identifier > long word."""
+    scored: dict[str, int] = {}
+
+    def add(term: str, score: int) -> None:
+        term = term.strip("`'\".,;:()[]{}")
+        if len(term) >= 3 and term.casefold() not in _STOPWORDS:
+            scored[term] = max(scored.get(term, 0), score)
+
+    for quoted in re.findall(r"`([^`]{3,80})`|\"([^\"]{3,80})\"|'([^']{3,80})'", task):
+        add(next(group for group in quoted if group), 100)
+    for path in re.findall(r"[\w./-]+\.(?:py|js|ts|tsx|rs|go|java|md|toml|json|ya?ml)\b", task):
+        add(path, 90)
+        add(path.rsplit("/", 1)[-1], 80)
+    for token in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", task):
+        if "_" in token:
+            add(token, 70)
+        elif re.search(r"[a-z][A-Z]", token):
+            add(token, 60)
+        elif token.isupper() and len(token) >= 3:
+            add(token, 50)
+        elif len(token) >= 6:
+            add(token, 10 + min(len(token), 20))
+    return [term for term, _ in sorted(scored.items(), key=lambda item: (-item[1], item[0]))]
+
+
+def _parse_hits(result: str) -> list[dict[str, object]]:
+    try:
+        payload = json.loads(result)
+    except (json.JSONDecodeError, TypeError):
+        return []
+    if not isinstance(payload, list):
+        return []
+    return [
+        hit
+        for hit in payload
+        if isinstance(hit, dict) and isinstance(hit.get("path"), str)
+    ]
+
+
+def _is_definition(hit: dict[str, object], terms: list[str]) -> bool:
+    text = str(hit.get("text", ""))
+    return any(
+        re.match(
+            rf"\s*(?:async\s+def|def|class)\s+{re.escape(term)}\b", text
+        )
+        or re.match(rf"\s*{re.escape(term)}\s*[:=]", text)
+        for term in terms
+    )
+
+
+def _rank_hits(
+    hits: list[dict[str, object]], terms: list[str]
+) -> list[dict[str, object]]:
+    """Definitions in source outrank mentions in docs, tests, or research.
+
+    A mention is not a definition: without this ranking, a benchmark case
+    file or a test naming a symbol would be cited as its location.
+    """
+
+    def score(hit: dict[str, object]) -> int:
+        path = str(hit["path"])
+        value = 100 if _is_definition(hit, terms) else 0
+        if path.startswith("aurix/"):
+            value += 30
+        if path.startswith("tests/"):
+            value -= 20
+        if path.startswith("research/"):
+            value -= 30
+        if path.startswith("docs/") or path.endswith((".md", ".json")):
+            value -= 10
+        return value
+
+    return sorted(hits, key=lambda hit: (-score(hit), str(hit["path"])))
+
+
+class StructuredProvider:
+    """Fixed inspect/search/read policy emitting Orchestrator JSON. No model."""
+
+    name = "structured"
+
+    def __init__(self) -> None:
+        self._searched: dict[str, list[str]] = {}
+
+    def generate(self, prompt: str, *, system: str = "") -> str:
+        task = _task_text(prompt)
+        results = _tool_results(prompt)
+        if not results:
+            # A prompt without tool results starts a new run of this task;
+            # per-run search state must not leak across repetitions.
+            self._searched[task] = []
+        searched = self._searched.setdefault(task, [])
+        terms = [term for term in _candidate_terms(task) if term not in searched]
+        hits: list[dict[str, object]] = []
+        for result in results:
+            hits.extend(_parse_hits(result))
+
+        if not results:
+            if re.search(r"\bgit\s+(status|diff)\b", task, flags=re.IGNORECASE):
+                tool = "git_diff" if "diff" in task.casefold() else "git_status"
+                return self._tool_call(tool, {})
+            return self._tool_call("inspect_project", {})
+
+        if not hits and terms and len(searched) < _MAX_SEARCHES:
+            searched.append(terms[0])
+            return self._tool_call("search_text", {"query": terms[0], "limit": 100})
+
+        read_done = any('"start_line"' in result for result in results)
+        if hits and not read_done:
+            first = _rank_hits(hits, searched)[0]
+            line = first.get("line") if isinstance(first.get("line"), int) else 1
+            return self._tool_call(
+                "read_file",
+                {
+                    "path": first["path"],
+                    "start_line": max(1, int(line) - 5),
+                    "end_line": int(line) + 15,
+                },
+            )
+
+        return self._final(task, hits, searched)
+
+    @staticmethod
+    def _tool_call(tool: str, arguments: dict[str, object]) -> str:
+        return json.dumps(
+            {"status": "tool_call", "tool": tool, "arguments": arguments},
+            ensure_ascii=False,
+        )
+
+    @staticmethod
+    def _final(task: str, hits: list[dict[str, object]], searched: list[str]) -> str:
+        wants_change = bool(
+            {token.casefold() for token in re.findall(r"[A-Za-zÀ-ÿ]+", task)}
+            & _CHANGE_VERBS
+        )
+        definition_task = bool(
+            re.search(r"\b(defined|definition|definido|definida)\b", task, re.IGNORECASE)
+        )
+        if hits and definition_task and not any(
+            _is_definition(hit, searched) for hit in hits
+        ):
+            mentions = ", ".join(
+                sorted({str(hit["path"]) for hit in hits})[:5]
+            )
+            message = (
+                "No definition evidence found for "
+                + ", ".join(repr(term) for term in searched)
+                + f"; only mentions in: {mentions}. A mention is not a "
+                "definition, so the structured CPU-only provider will not "
+                "claim a location it did not verify."
+            )
+            return json.dumps(
+                {"status": "need_context", "message": message},
+                ensure_ascii=False,
+            )
+        if hits:
+            seen: set[tuple[str, object]] = set()
+            citations = []
+            for hit in _rank_hits(hits, searched):
+                key = (str(hit["path"]), hit.get("line"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                text = " ".join(str(hit.get("text", "")).split())[:200]
+                citations.append(f"- {hit['path']}:{hit.get('line', '?')} — {text}")
+                if len(citations) >= 8:
+                    break
+            message = (
+                "Evidence found by deterministic lexical search for "
+                + ", ".join(repr(term) for term in searched)
+                + ":\n"
+                + "\n".join(citations)
+            )
+            if wants_change:
+                message += (
+                    "\nThe structured CPU-only provider does not generate code "
+                    "changes; use this evidence with a generation provider or "
+                    "edit manually, then verify with the test suite."
+                )
+                return json.dumps(
+                    {"status": "need_context", "message": message},
+                    ensure_ascii=False,
+                )
+            return json.dumps(
+                {"status": "final", "message": message}, ensure_ascii=False
+            )
+        message = (
+            "No lexical evidence found for "
+            + (", ".join(repr(term) for term in searched) or "the task terms")
+            + ". The structured CPU-only provider cannot answer without "
+            "workspace evidence; rephrase with an identifier, file name, or "
+            "quoted term, or use a generation provider."
+        )
+        return json.dumps(
+            {"status": "need_context", "message": message}, ensure_ascii=False
+        )

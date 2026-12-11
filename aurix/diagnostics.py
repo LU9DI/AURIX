@@ -89,6 +89,8 @@ def run_diagnostics(
         "ollama",
         "ngram",
         "cpu-ngram",
+        "structured",
+        "cpu-structured",
     }
     add(
         "provider_configuration",

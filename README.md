@@ -77,6 +77,8 @@ Hosted compatible APIs are also possible, but are **opt-in** and may cost money.
 
 It is a **code-continuation engine, not an instruction-following model**: `system` is ignored and the prompt is treated as a code prefix. Keep a real model for tasks that need instructions, and use this one where cheap pattern completion is enough. Its cost is memory (tables grow with the corpus, so the corpus is capped by `AURIX_NGRAM_MAX_CORPUS_BYTES`).
 
+`AURIX_PROVIDER=structured` selects a deterministic, model-free provider that can drive the Orchestrator tool loop without tokens or GPU: a fixed inspect → search → read policy that answers codebase questions extractively, with file/line citations copied from tool results. It does not generate code; change requests end in `need_context` with the gathered evidence. Strategy, idea inventory, and the measured comparison against the n-gram provider in the agent loop live in `research/cpu-only-agent/` and `research/cpu-agent-benchmark/` (lexical location tasks only — not a parity claim against frontier agents).
+
 Measured on 3.2 MB of Python/JS/TS from this author's repositories (deduplicated, validation on files not seen in training, one split, no confidence interval):
 
 | Model | Bits per byte (lower is better) |
