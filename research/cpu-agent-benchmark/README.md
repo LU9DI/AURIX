@@ -50,3 +50,36 @@ Saída bruta: `results-2026-12-11.json` (suite_sha256 registrado dentro).
 - Próximo nível de evidência: tarefas com oráculo de testes (proposta que
   precisa passar na suíte) comparando structured+recuperação, modelo
   local e, futuramente, um provider HPSI atrás da mesma interface.
+
+## Oráculo de testes (passo 3 de `research/cpu-only-agent/README.md`)
+
+`oracle_run.py` compara providers na suíte autônoma
+(`benchmarks/autonomous-smoke/suite.json`, 3 fixtures com defeito conhecido:
+`add`, `clamp`, `slugify`) sob o mesmo orçamento — mesmas tarefas,
+`max_steps`, timeout e isolamento, provider fresco por repetição, digest da
+suíte conferido idêntico entre providers
+(`aurix/evaluation/oracle_compare.py`). Um modelo local entra só com
+`--ollama-model NOME`, sob o mesmo orçamento; sem isso, nada usa rede.
+
+```bash
+python research/cpu-agent-benchmark/oracle_run.py \
+  --output research/cpu-agent-benchmark/oracle-results-2026-12-11.json \
+  --repetitions 1
+```
+
+Resultado (2026-12-11, 1 repetição, Python 3.12.3; saída bruta em
+`oracle-results-2026-12-11.json`):
+
+| Provider | Passou | Fixes demonstrados | Status |
+|---|---|---|---|
+| structured | 0/3 | 0 | `no_unique_proposal` ×3 |
+| ngram | 0/3 | 0 | `no_unique_proposal` ×3 |
+
+Leitura honesta: é o zero esperado e agora medido sob o mesmo orçamento —
+o structured recupera evidência mas não gera patch (termina em
+`need_context`), e o n-grama não segue o protocolo. O harness é a entrega
+desta fatia: quando existir geração restrita atrás do verificador (passo 4,
+moldes/slots) ou um modelo local for avaliado, a comparação já é
+mesmas-tarefas/mesmo-orçamento, com repetições. Fixtures pequenas e
+autoraes não medem paridade com agentes de fronteira nem tarefas reais de
+repositório; ampliar a suíte é trabalho futuro registrado, não alegação.
