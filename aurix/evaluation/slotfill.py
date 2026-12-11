@@ -50,7 +50,17 @@ Mechanism, deliberately narrow and auditable:
    intent only reorders candidates, the verifier still decides.
    Slot-value recall also reserves pool room for frequent single-character literals (generic
    separators), which global frequency alone crowded out on a real corpus.
-5. **Type-plausible ranking** (the measured corpus-scaling bottleneck):
+5. **Equivalent-candidate deduplication** (same measured flood): the
+   ranked stream reaches the same repair through several molds/fragments —
+   ``lower().strip().replace(...)``, ``strip().lower().replace(...)`` and
+   ``strip().replace(...).lower()`` are one candidate, as are identity
+   tails (``replace(' ', ' ')``, ``* 1``, ``+ ''`` on a text chain) and a
+   quote-style copy of the already-failing original line. Candidates are
+   canonicalised (AST dump after semantics-preserving rewrites for builtin
+   str/number values) and a canonical duplicate of an already-tried — or
+   original — line is skipped without consuming oracle budget, counted as
+   ``candidates_skipped_equivalent``.
+6. **Type-plausible ranking** (the measured corpus-scaling bottleneck):
    composed operator tails on a str-returning chain
    (``...replace(...) / 'x'``) and non-str attributes on a str result
    (``text.strip().isoformat()``) flooded the budget as the corpus grew.
@@ -598,6 +608,144 @@ def _type_implausible(rendered: str) -> bool:
     return False
 
 
+_CASE_METHODS = frozenset({"lower", "upper", "casefold"})
+_STRIP_METHODS = frozenset({"strip", "lstrip", "rstrip"})
+
+
+def _is_no_arg_call(node: ast.expr, methods: frozenset[str]) -> str | None:
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in methods
+        and not node.args
+        and not node.keywords
+    ):
+        return node.func.attr
+    return None
+
+
+class _Canonicaliser(ast.NodeTransformer):
+    """Semantics-preserving rewrites for builtin str/number values.
+
+    Only rewrites that cannot change the value of a builtin str/bytes or
+    number expression: identity ``replace(x, x)`` on a known text chain,
+    duplicate idempotent no-arg ``strip``/case calls, no-arg strip/case
+    commutation (whitespace is case-invariant), moving a case call inward
+    across ``replace`` whose literals are already case-invariant, ``* 1``,
+    and ``+ ''`` on a known text value. ``+ 0`` is deliberately absent: it
+    raises for str, so it is not equivalent to the bare expression.
+    """
+
+    def visit_Call(self, node: ast.Call) -> ast.expr:
+        self.generic_visit(node)
+        if not isinstance(node.func, ast.Attribute):
+            return node
+        attr = node.func.attr
+        receiver = node.func.value
+        if (
+            attr == "replace"
+            and len(node.args) == 2
+            and not node.keywords
+            and _known_text_result(receiver)
+            and all(
+                isinstance(arg, ast.Constant) for arg in node.args
+            )
+            and node.args[0].value == node.args[1].value  # type: ignore[attr-defined]
+        ):
+            return receiver
+        if _is_no_arg_call(node, _CASE_METHODS | _STRIP_METHODS) and (
+            _is_no_arg_call(receiver, frozenset({attr})) is not None
+        ):
+            return receiver  # duplicate idempotent call: strip().strip()
+        if _is_no_arg_call(node, _STRIP_METHODS) and (
+            case := _is_no_arg_call(receiver, _CASE_METHODS)
+        ):
+            # strip(lower(x)) == lower(strip(x)); case call outermost.
+            inner = ast.Call(
+                func=ast.Attribute(value=receiver.func.value, attr=attr, ctx=ast.Load()),  # type: ignore[attr-defined]
+                args=[],
+                keywords=[],
+            )
+            return ast.Call(
+                func=ast.Attribute(value=inner, attr=case, ctx=ast.Load()),
+                args=[],
+                keywords=[],
+            )
+        if (
+            _is_no_arg_call(node, _CASE_METHODS)
+            and isinstance(receiver, ast.Call)
+            and isinstance(receiver.func, ast.Attribute)
+            and receiver.func.attr == "replace"
+            and len(receiver.args) == 2
+            and not receiver.keywords
+            and all(
+                isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                for arg in receiver.args
+            )
+        ):
+            fold = {"lower": str.lower, "upper": str.upper, "casefold": str.casefold}[
+                attr
+            ]
+            literals = [arg.value for arg in receiver.args]  # type: ignore[attr-defined]
+            if all(fold(literal) == literal for literal in literals):
+                # replace(a, b).lower() == replace(lower(...), a, b) when
+                # neither literal changes under the case fold.
+                inner = ast.Call(
+                    func=ast.Attribute(
+                        value=receiver.func.value, attr=attr, ctx=ast.Load()
+                    ),
+                    args=[],
+                    keywords=[],
+                )
+                return ast.Call(
+                    func=ast.Attribute(value=inner, attr="replace", ctx=ast.Load()),
+                    args=receiver.args,
+                    keywords=[],
+                )
+        return node
+
+    def visit_BinOp(self, node: ast.BinOp) -> ast.expr:
+        self.generic_visit(node)
+        left, right = node.left, node.right
+
+        def is_constant(expr: ast.expr, value: object) -> bool:
+            return isinstance(expr, ast.Constant) and expr.value == value
+
+        if isinstance(node.op, ast.Mult):
+            if is_constant(right, 1):
+                return left
+            if is_constant(left, 1):
+                return right
+        if isinstance(node.op, ast.Add):
+            if is_constant(right, "") and _known_text_result(left):
+                return left
+            if is_constant(left, "") and _known_text_result(right):
+                return right
+        return node
+
+
+@functools.lru_cache(maxsize=4096)
+def _canonical_line_key(rendered: str) -> str:
+    """Equivalence key for a candidate line (see ``_Canonicaliser``).
+
+    Unparseable fragments key on their raw text, so they keep flowing to
+    the existing invalid-candidate accounting instead of being merged.
+    """
+    try:
+        tree = ast.parse(rendered.strip())
+    except SyntaxError:
+        return "raw:" + rendered.strip()
+    previous = ""
+    for _ in range(8):  # rewrites move case calls one step per pass
+        tree = _Canonicaliser().visit(tree)
+        ast.fix_missing_locations(tree)
+        key = ast.dump(tree)
+        if key == previous:
+            break
+        previous = key
+    return previous
+
+
 def propose_slotfill_repair(
     instance: SkillInstance,
     corpus: Sequence[str],
@@ -627,6 +775,7 @@ def propose_slotfill_repair(
         "baseline_passed": baseline_passed,
         "candidates_tried": 0,
         "candidates_skipped_invalid": 0,
+        "candidates_skipped_equivalent": 0,
         "composed_candidates_tried": 0,
         "type_implausible_candidates_tried": 0,
         "proposal": None,
@@ -641,6 +790,13 @@ def propose_slotfill_repair(
     values = _recall_values(instance.source, corpus)
     lines = instance.source.splitlines(keepends=True)
     tried_sources: set[str] = set()
+    # Canonical keys already known to fail: every original line (the
+    # baseline oracle run just failed, so a quote-style copy or identity
+    # variant of the defective line cannot pass either), plus each
+    # candidate as it is tried.
+    tried_equivalent: set[tuple[int, str]] = {
+        (index, _canonical_line_key(line)) for index, line in enumerate(lines)
+    }
 
     # Corpus frequency is a structural prior: common line shapes are more
     # plausible repairs than one-off shapes with the same literal overlap.
@@ -873,6 +1029,14 @@ def propose_slotfill_repair(
             # the candidate budget.
             result["candidates_skipped_invalid"] += 1
             continue
+        equivalent_key = (line_index, _canonical_line_key(rendered))
+        if equivalent_key in tried_equivalent:
+            # Same repair already reached through another mold/fragment
+            # (or the original line itself): not an oracle execution and
+            # must not consume the candidate budget.
+            result["candidates_skipped_equivalent"] += 1
+            continue
+        tried_equivalent.add(equivalent_key)
         if result["candidates_tried"] >= max_candidates:
             result["status"] = "budget_exhausted"
             return result
