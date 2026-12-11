@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from aurix.evaluation.ige01 import SkillInstance
+from aurix.tools.workspace import list_files, read_text
 
 # Candidate verification runs many times, so it uses a light subprocess
 # runner (import the test module, call its plain test_* functions) instead of
@@ -291,3 +292,29 @@ def propose_slotfill_repair(
                     result["status"] = "verified_proposal"
                     return result
     return result
+
+
+def corpus_from_workspace(
+    workspace: str | Path, *, limit: int = 50, exclude: Sequence[str] = ()
+) -> list[str]:
+    """Corpus of Python sources from the workspace itself (history substitute).
+
+    Traversal reuses the workspace policy (ignored/sensitive paths are never
+    read). ``exclude`` drops the target file(s) so a repair cannot simply
+    copy its own correct line from itself. Bounded and deterministic.
+    """
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ValueError("limit must be an integer between 1 and 200")
+    root = Path(workspace).expanduser().resolve(strict=True)
+    excluded = set(exclude)
+    corpus: list[str] = []
+    for relative in list_files(root, ".", limit=1000):
+        if not relative.endswith(".py") or relative in excluded:
+            continue
+        try:
+            corpus.append(read_text(root, relative, max_chars=100_000))
+        except (OSError, ValueError, PermissionError):
+            continue
+        if len(corpus) >= limit:
+            break
+    return corpus

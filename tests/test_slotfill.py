@@ -96,3 +96,13 @@ def test_confirmation_and_budget_validation():
         propose_slotfill_repair(CLAMP, CORPUS, confirm=True, max_candidates=0)
     result = propose_slotfill_repair(CLAMP, CORPUS, confirm=True, max_candidates=1)
     assert result["candidates_tried"] <= 1
+
+
+def test_corpus_from_workspace_excludes_target_and_sensitive(tmp_path):
+    from aurix.evaluation.slotfill import corpus_from_workspace
+
+    (tmp_path / "target.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+    (tmp_path / "other.py").write_text("def g():\n    return 2\n", encoding="utf-8")
+    (tmp_path / "notes.md").write_text("return 3\n", encoding="utf-8")
+    corpus = corpus_from_workspace(tmp_path, exclude=["target.py"])
+    assert corpus == ["def g():\n    return 2\n"]
