@@ -350,3 +350,16 @@ def test_type_implausible_candidates_are_demoted_not_excluded():
     assert result["status"] == "verified_proposal"
     assert ".lower()" in result["proposal_line"]
     assert result["candidates_tried"] < 40  # 48 before demotion, 37 after
+
+
+def test_set_literal_mold_is_not_mistaken_for_a_slot():
+    # Regression (found by the real-history measurement): a corpus line
+    # starting with "{" produced a literal part "{" that instantiation
+    # treated as a slot, crashing with IndexError.
+    corpus = [
+        "ALLOWED = {'.git', '.venv'}\n",
+        "def cap(amount, ceiling):\n    if amount > ceiling:\n"
+        "        return ceiling\n    return amount\n",
+    ]
+    result = propose_slotfill_repair(CLAMP, corpus, confirm=True)
+    assert result["status"] in {"verified_proposal", "budget_exhausted"}
