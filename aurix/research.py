@@ -73,8 +73,51 @@ def clean_html(html: str, *, max_chars: int = 6000) -> str:
     return text[: max(100, min(int(max_chars), 20000))]
 
 
+# IPv6 prefixes that embed an IPv4 address in the low 32 bits. ipaddress
+# reports some of these as global even when the embedded IPv4 is loopback,
+# RFC1918, or link-local (e.g. 64:ff9b::a9fe:a9fe embeds 169.254.169.254),
+# so the embedded address must be validated explicitly; a NAT64/SIIT
+# translator on the path would otherwise deliver the request to it.
+_EMBEDDED_IPV4_PREFIXES = (
+    ipaddress.ip_network("::ffff:0:0/96"),  # IPv4-mapped
+    ipaddress.ip_network("::ffff:0:0:0/96"),  # SIIT IPv4-translatable
+    ipaddress.ip_network("64:ff9b::/96"),  # NAT64 well-known prefix
+)
+# Translation/tunnel prefixes that are never origin servers for this tool:
+# NAT64 local-use (embedded IPv4 is not simply the low 32 bits), 6to4, Teredo.
+_REJECTED_IPV6_PREFIXES = (
+    ipaddress.ip_network("64:ff9b:1::/48"),
+    ipaddress.ip_network("2002::/16"),
+    ipaddress.ip_network("2001::/32"),
+)
+
+
+def _is_public_unicast(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """True only for globally routable unicast addresses.
+
+    ``is_global`` alone is not sufficient: it accepts multicast and IPv6
+    translation prefixes embedding private IPv4 addresses.
+    """
+    if address.is_multicast or address.is_unspecified:
+        return False
+    if isinstance(address, ipaddress.IPv6Address):
+        if any(address in prefix for prefix in _REJECTED_IPV6_PREFIXES):
+            return False
+        if any(address in prefix for prefix in _EMBEDDED_IPV4_PREFIXES):
+            embedded = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+            return embedded.is_global and not embedded.is_multicast
+        if address.is_reserved:
+            return False
+    return address.is_global
+
+
 def _resolve_public_addresses(url: str) -> list[str]:
     """Resolve once and return only addresses safe to pin for the actual connection."""
+    if any(ord(char) <= 0x20 or ord(char) == 0x7F for char in url):
+        # Whitespace/control characters are stripped or reinterpreted
+        # differently by urlparse, httpx, and resolvers; reject up front so
+        # every layer sees the same URL.
+        raise ValueError("Research URLs must not contain whitespace or control characters")
     parsed = urlparse(url)
     if (
         parsed.scheme not in {"http", "https"}
@@ -86,7 +129,9 @@ def _resolve_public_addresses(url: str) -> list[str]:
     host = parsed.hostname.rstrip(".").lower()
     expected_port = 443 if parsed.scheme == "https" else 80
     try:
-        port = parsed.port or expected_port
+        # An explicit ":0" is not the default port; `parsed.port or ...`
+        # would silently reinterpret it as 80/443.
+        port = expected_port if parsed.port is None else parsed.port
     except ValueError as exc:
         raise ValueError("Research target has an invalid port") from exc
     if port != expected_port:
@@ -110,7 +155,7 @@ def _resolve_public_addresses(url: str) -> list[str]:
         )
     except (OSError, ValueError) as exc:
         raise ValueError("Research target hostname could not be resolved safely") from exc
-    if not addresses or any(not addr.is_global for addr in addresses):
+    if not addresses or any(not _is_public_unicast(addr) for addr in addresses):
         raise ValueError("Research targets must resolve only to public IP addresses")
     return list(dict.fromkeys(str(address) for address in addresses))
 
@@ -155,7 +200,11 @@ class PublicIPPinningTransport(httpx.BaseTransport):
         host = parsed.hostname
         if host is None:
             raise ValueError("Research URL has no hostname")
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        port = (
+            (443 if parsed.scheme == "https" else 80)
+            if parsed.port is None
+            else parsed.port
+        )
         timeouts = request.extensions.get("timeout") or {}
         timeout = max(0.1, float(timeouts.get("connect") or timeouts.get("read") or 5.0))
         connection = (
