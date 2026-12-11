@@ -146,3 +146,32 @@ base, aditiva; reparos que exigem apagar estrutura, duas inserções ou
 várias linhas seguem fora. Próximo passo natural: medir em defeitos reais
 de histórico (commits) sem docstring-guia, ou corpus maior com o mesmo
 orçamento — medido, não presumido.
+
+## Corpus maior, mesmo orçamento (2026-12-11, passo executado)
+
+O outro passo registrado acima — corpus maior com o mesmo orçamento de
+300 candidatos — foi executado (`run.py --real-corpus --corpus-limit N`;
+padrão continua 50, ordem determinística da listagem do workspace, então
+limites maiores estendem o corpus menor sem reembaralhar; o módulo do
+gerador continua excluído):
+
+| Corpus | clamp | slug | calculator |
+|---|---|---|---|
+| 50 arquivos | 21 | 147 | 22 |
+| 100 arquivos | 20 | 201 | 16 |
+| 121 arquivos (limite 200; é todo o Python legível do repo) | 23 | 201 | 22 |
+
+(`results-corpus100-2026-12-11.json`, `results-corpus200-2026-12-11.json`;
+o corpus de 121 inclui o novo `tests/test_slotfill_research_run.py`. A
+linha de 50 reproduziu exatamente as contagens do passo anterior.)
+
+Leitura honesta: **corpus maior não ajudou** — 3/3 continuam verificados
+dentro do orçamento, mas o slug, o alvo mais difícil, piorou de 147 para
+201 candidatos (+37%): mais moldes/fragmentos equivalentes diluem o
+ranking e o flood de fragmentos, já apontado como limite, cresce com o
+corpus. clamp e calculator variam sem padrão (20–23 e 16–22), ruído de
+ranking nesta escala de 3 alvos. Cobertura deixou de ser o gargalo nestes
+alvos; o gargalo é ranking/deduplicação de candidatos equivalentes.
+Próximo passo natural continua sendo defeitos reais de histórico sem
+docstring-guia; se o corpus crescer de novo, medir junto uma deduplicação
+de fragmentos equivalentes — medido, não presumido.
