@@ -1,0 +1,106 @@
+[
+  {
+    "expected_status": "completed",
+    "id": "locate-fetch-url",
+    "must_contain": [
+      "aurix/research.py"
+    ],
+    "required_tools": [
+      "search_text"
+    ],
+    "task": "Where is fetch_authorized_public_url defined?"
+  },
+  {
+    "expected_status": "completed",
+    "id": "locate-pinning-transport",
+    "must_contain": [
+      "aurix/research.py"
+    ],
+    "required_tools": [
+      "search_text"
+    ],
+    "task": "Where is PublicIPPinningTransport defined?"
+  },
+  {
+    "expected_status": "completed",
+    "id": "locate-ngram-provider",
+    "must_contain": [
+      "aurix/providers/ngram.py"
+    ],
+    "required_tools": [
+      "search_text"
+    ],
+    "task": "Where is NgramProvider defined?"
+  },
+  {
+    "expected_status": "completed",
+    "id": "locate-study-planner",
+    "must_contain": [
+      "aurix/planning.py"
+    ],
+    "required_tools": [
+      "search_text"
+    ],
+    "task": "Where is BoundedStudyPlanner defined?"
+  },
+  {
+    "expected_status": "completed",
+    "id": "locate-searx-adapter",
+    "must_contain": [
+      "aurix/research.py"
+    ],
+    "required_tools": [
+      "search_text"
+    ],
+    "task": "Where is SearxResearchAdapter defined?"
+  },
+  {
+    "expected_status": "completed",
+    "id": "locate-clean-html",
+    "must_contain": [
+      "aurix/research.py"
+    ],
+    "required_tools": [
+      "search_text"
+    ],
+    "task": "Where is clean_html defined?"
+  },
+  {
+    "expected_status": "completed",
+    "id": "locate-knowledge-index",
+    "must_contain": [
+      "aurix/knowledge.py"
+    ],
+    "required_tools": [
+      "search_text"
+    ],
+    "task": "Where is KnowledgeIndex defined?"
+  },
+  {
+    "expected_status": "completed",
+    "id": "locate-verification",
+    "must_contain": [
+      "verify_proposal"
+    ],
+    "required_tools": [
+      "search_text"
+    ],
+    "task": "Where is verify_proposal defined?"
+  },
+  {
+    "expected_status": "needs_context",
+    "id": "missing-symbol-honesty",
+    "must_contain": [
+      "No definition evidence"
+    ],
+    "task": "Where is nonexistent_symbol_xyz defined?"
+  },
+  {
+    "expected_status": "needs_context",
+    "id": "change-task-honesty",
+    "must_contain": [
+      "does not generate code"
+    ],
+    "task": "Fix fetch_authorized_public_url to handle a new redirect policy"
+  }
+]
