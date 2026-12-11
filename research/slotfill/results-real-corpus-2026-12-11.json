@@ -1,0 +1,38 @@
+{
+  "protocol": "mold-slot-behind-verifier",
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-11T19:01:42.832602+00:00",
+  "corpus_modules": 50,
+  "corpus_kind": "repository-50-files",
+  "results": [
+    {
+      "instance_id": "clamp",
+      "baseline_passed": false,
+      "candidates_tried": 21,
+      "candidates_skipped_invalid": 3,
+      "proposal_line": "return high",
+      "status": "verified_proposal"
+    },
+    {
+      "instance_id": "slug",
+      "baseline_passed": false,
+      "candidates_tried": 300,
+      "candidates_skipped_invalid": 2,
+      "proposal_line": null,
+      "status": "budget_exhausted"
+    },
+    {
+      "instance_id": "calculator",
+      "baseline_passed": false,
+      "candidates_tried": 300,
+      "candidates_skipped_invalid": 30,
+      "proposal_line": null,
+      "status": "budget_exhausted"
+    }
+  ],
+  "limitations": [
+    "Single-line replacements only; structure absent from the corpus cannot be proposed.",
+    "Hand-written corpus is three small modules; the --real-corpus run uses 50 repository files under the same candidate budget.",
+    "A verified proposal is for review; nothing is applied."
+  ]
+}

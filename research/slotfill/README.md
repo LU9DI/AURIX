@@ -25,9 +25,12 @@ do `benchmarks/autonomous-smoke`:
 
 | Alvo | Status | Candidatos tentados | Linha proposta |
 |---|---|---|---|
-| clamp | verified_proposal | 21 | `return high` |
-| slug | verified_proposal | 17 | `return text.strip().lower().replace(' ', '-')` |
-| calculator | verified_proposal | 6 | `return a + b` |
+| clamp | verified_proposal | 18 | `return high` |
+| slug | verified_proposal | 6 | `return text.strip().lower().replace(' ', '-')` |
+| calculator | verified_proposal | 3 | `return a + b` |
+
+(Contagens atualizadas após o ranking estrutural abaixo; antes eram
+21/17/6.)
 
 ## Limites
 
@@ -44,3 +47,42 @@ combinações por molde, linhas `return` primeiro). Resultado negativo
 registrado: o ranking atual não escala para corpus real; próximo passo é
 ranking de moldes por similaridade estrutural/AST e valores de slot
 priorizados pelo escopo, medido contra este mesmo orçamento.
+
+## Ranking estrutural + valores por escopo (2026-12-11, passo executado)
+
+Diagnóstico do estouro: a busca era linha-major (a primeira linha `return`,
+já correta, consumia o orçamento em ~97 moldes `return` antes da linha
+defeituosa), os valores de slot eram alfabéticos (strings longas do corpus
+expulsavam `' '`/`'-'` do pool de 12) e moldes-fragmento sintaticamente
+inválidos queimavam execuções do oráculo. Correções, sem mudar o orçamento:
+
+1. Moldes ranqueados por linha por **distância de edição estrutural**
+   (tokens do molde vs. linha alvo; slot casa com token do mesmo tipo sem
+   custo), depois overlap literal ponderado por IDF e frequência no corpus;
+   molde só substitui linha do mesmo tipo de statement.
+2. Busca **intercalada** best-first por (rank do molde + índice da
+   combinação) entre todas as linhas: nenhuma linha consome o orçamento
+   sozinha.
+3. Valores de slot priorizados pelo **escopo do alvo** (parâmetros/nomes em
+   ordem de fonte, literais do próprio alvo) e depois por frequência no
+   corpus.
+4. Candidatos sintaticamente inválidos são pulados sem consumir orçamento
+   do oráculo (`candidates_skipped_invalid`).
+
+Medição contra o mesmo orçamento de 300 e o mesmo corpus de 50 arquivos
+(`run.py --real-corpus`, `results-real-corpus-2026-12-11.json`):
+
+| Alvo | Antes | Depois | Candidatos |
+|---|---|---|---|
+| clamp | budget_exhausted | **verified_proposal** (`return high`) | 21 |
+| slug | budget_exhausted | budget_exhausted | 300 |
+| calculator | (não medido) | budget_exhausted | 300 |
+
+Leitura honesta: slug e calculator não falham mais por ranking — os moldes
+necessários (`return {name}.strip().lower().replace(...)` e
+`return {name} + {name}`) **não existem** no corpus de 50 arquivos, e
+nenhum molde presente instancia uma linha que passe no oráculo deles. É
+limite de cobertura/composição de moldes, não de busca. Próximo passo
+natural: composição de dois moldes (ex.: inserir `.lower()` numa cadeia
+existente) atrás do mesmo verificador, ou corpus maior com o mesmo
+orçamento — medido, não presumido.
