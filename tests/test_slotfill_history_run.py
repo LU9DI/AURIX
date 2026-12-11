@@ -42,16 +42,24 @@ def _load():
 
 
 def _oracle_passes(tmp_path: Path, instance, source: str) -> bool:
-    (tmp_path / f"{instance.module_name}.py").write_text(source, encoding="utf-8")
-    (tmp_path / "test_oracle.py").write_text(instance.test_source, encoding="utf-8")
+    # Separate directory per call: reusing one directory let a stale
+    # __pycache__ entry (same-second mtime) shadow the rewritten module,
+    # which made this gate flaky under the full suite / CI.
+    _oracle_passes.calls = getattr(_oracle_passes, "calls", 0) + 1
+    workdir = tmp_path / f"oracle-{_oracle_passes.calls}"
+    workdir.mkdir()
+    (workdir / f"{instance.module_name}.py").write_text(source, encoding="utf-8")
+    (workdir / "test_oracle.py").write_text(instance.test_source, encoding="utf-8")
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+        [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider",
          "test_oracle.py"],
-        cwd=tmp_path,
+        cwd=workdir,
         capture_output=True,
         text=True,
         timeout=120,
     )
+    if proc.returncode != 0:
+        print(proc.stdout[-2000:], proc.stderr[-500:])
     return proc.returncode == 0
 
 
