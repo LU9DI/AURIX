@@ -1,4 +1,4 @@
-"""Measure mold/slot generation behind the verifier on the smoke fixtures.
+"""Measure mold/slot generation (incl. two-mold composition) behind the verifier.
 
 Origin: research/cpu-only-agent/README.md, specified next step 4 (PR #11 is
 a stacked draft; nothing copied). The corpus is two small correct modules
@@ -53,6 +53,7 @@ INSTANCES = [
         test_source=(
             "from slug import slugify\n\ndef test_slug():\n"
             "    assert slugify('Hello World') == 'hello-world'\n"
+            "    assert slugify('  Aurix Agent  ') == 'aurix-agent'\n"
         ),
     ),
     SkillInstance(
@@ -72,15 +73,28 @@ def main() -> None:
         help="measure against 50 Python files from this repository instead "
         "of the hand-written corpus (same 300-candidate budget)",
     )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="write the report to this path instead of the dated default "
+        "(prior run outputs are kept unchanged)",
+    )
     args = parser.parse_args()
     corpus = (
-        corpus_from_workspace(Path(__file__).resolve().parents[2], limit=50)
+        corpus_from_workspace(
+            Path(__file__).resolve().parents[2],
+            limit=50,
+            # The generator's own module is excluded: its docstring examples
+            # must not teach the search the fragments being measured.
+            exclude=["aurix/evaluation/slotfill.py"],
+        )
         if args.real_corpus
         else CORPUS
     )
     results = [propose_slotfill_repair(i, corpus, confirm=True) for i in INSTANCES]
     report = {
-        "protocol": "mold-slot-behind-verifier",
+        "protocol": "mold-slot-composition-behind-verifier",
         "aurix_version": __version__,
         "generated_at": datetime.now(UTC).isoformat(),
         "corpus_modules": len(corpus),
@@ -89,21 +103,34 @@ def main() -> None:
             {k: v for k, v in r.items() if k != "proposal"} for r in results
         ],
         "limitations": [
-            "Single-line replacements only; structure absent from the corpus "
-            "cannot be proposed.",
+            "Single-line replacements only; composition is one donor "
+            "fragment spliced into one base mold, so structure needing more "
+            "than that cannot be proposed.",
+            "The slug oracle also asserts surrounding-space stripping "
+            "(fixture parity), stricter than the earlier dated runs.",
             "Hand-written corpus is three small modules; the --real-corpus "
-            "run uses 50 repository files under the same candidate budget.",
+            "run uses 50 repository files (generator module excluded) under "
+            "the same candidate budget.",
             "A verified proposal is for review; nothing is applied.",
         ],
     }
-    out = Path(__file__).with_name(
+    out = args.output or Path(__file__).with_name(
         "results-real-corpus-2026-12-11.json"
         if args.real_corpus
         else "results-2026-12-11.json"
     )
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for r in results:
-        print(r["instance_id"], r["status"], "tried", r["candidates_tried"], r["proposal_line"])
+        print(
+            r["instance_id"],
+            r["status"],
+            "tried",
+            r["candidates_tried"],
+            "composed",
+            r["composed_candidates_tried"],
+            r["proposal_kind"],
+            r["proposal_line"],
+        )
 
 
 if __name__ == "__main__":

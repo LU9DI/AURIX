@@ -127,3 +127,16 @@ que este documento faz — sem acoplar os projetos.
 > necessários não existem nesse corpus (limite de cobertura/composição).
 > Sem alegação de paridade: geração continua restrita a reparos de uma
 > linha atrás do verificador.
+
+> **Atualização 2026-12-11 (composição de dois moldes no slotfill):** o
+> passo registrado em `research/slotfill/README.md` foi executado —
+> fragmento doador (`.lower()`, ` + {name}`) inserido num molde base atrás
+> do mesmo verificador e do mesmo orçamento de 300, composição aditiva
+> (não apaga chamadas da cadeia existente), intenção da docstring
+> ranqueando fragmentos e recall estratificado de literais de um
+> caractere. Corpus real de 50 arquivos (gerador excluído): clamp 21
+> (molde simples), slug `budget_exhausted` → proposta composta verificada
+> em 147, calculator `budget_exhausted` → proposta composta em 22. 3/3
+> neste benchmark pequeno, com as ressalvas de `research/slotfill/`
+> (oráculo conhecido, docstring nomeia a operação do slug); sem alegação
+> de paridade.

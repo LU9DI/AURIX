@@ -67,7 +67,11 @@ def test_verified_proposal_only_after_oracle_passes():
 
     result = propose_slotfill_repair(SLUG, CORPUS, confirm=True)
     assert result["status"] == "verified_proposal"
-    assert result["proposal_line"] == "return text.strip().lower().replace(' ', '-')"
+    # Either chain order is a verified repair; composition may reach
+    # lower().strip() before the single strip().lower() mold.
+    assert ".strip()" in result["proposal_line"]
+    assert ".lower()" in result["proposal_line"]
+    assert ".replace(' ', '-')" in result["proposal_line"]
 
 
 def test_no_proposal_without_verification_and_no_search_when_passing():
@@ -172,3 +176,127 @@ def test_structural_similarity_ranks_same_shape_mold_first():
     assert result["status"] == "verified_proposal"
     assert result["proposal_line"] == "return a + b"
     assert result["candidates_tried"] < 50
+
+
+def test_two_mold_composition_inserts_missing_chain_call():
+    # No single corpus mold can fix the slug: the corpus has the
+    # strip/replace chain and, separately, a `.lower()` call, but never the
+    # composed chain. Composition must splice the donor fragment into the
+    # existing chain behind the same verifier (research/slotfill next step).
+    slug = SkillInstance(
+        instance_id="slug",
+        module_name="slug",
+        source=SLUG.source,
+        test_source=(
+            "from slug import slugify\n\n"
+            "def test_slug():\n"
+            "    assert slugify('Hello World') == 'hello-world'\n"
+            "    assert slugify('  Aurix Agent  ') == 'aurix-agent'\n"
+        ),
+    )
+    corpus = [
+        "def clean(name):\n    return name.strip().replace(' ', '_')\n",
+        "def shout(name):\n    return name.lower()\n",
+        "separator = '-'\n",
+    ]
+    result = propose_slotfill_repair(slug, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "composed_molds"
+    assert ".lower()" in result["proposal_line"]
+    assert ".strip()" in result["proposal_line"]
+
+
+def test_two_mold_composition_appends_missing_binary_operator():
+    # `return {name} + {name}` is absent; the corpus only has the bare
+    # `return {name}` base and a `+ {name}` tail in an assignment mold.
+    calculator = SkillInstance(
+        instance_id="calculator",
+        module_name="calculator",
+        source='def add(a, b):\n    """Return the sum."""\n    return a - b\n',
+        test_source="from calculator import add\n\ndef test_add():\n    assert add(2, 3) == 5\n",
+    )
+    corpus = [
+        "def identity(value):\n    return value\n",
+        "def total(left, right):\n    combined = left + right\n    return combined\n",
+    ]
+    result = propose_slotfill_repair(calculator, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "composed_molds"
+    assert result["proposal_line"] == "return a + b"
+
+
+def test_fragment_extraction_from_molds():
+    from aurix.evaluation.slotfill import extract_fragments, extract_molds
+
+    fragments = extract_fragments(
+        extract_molds(
+            [
+                "def f(name, left, right):\n"
+                "    total = left + right\n"
+                "    return name.strip().lower().replace(' ', '-')\n"
+            ]
+        )
+    )
+    shapes = {fragment.shape for fragment in fragments}
+    assert ".lower()" in shapes
+    assert ".replace({string}, {string})" in shapes
+    assert " + {name}" in shapes
+
+
+def test_recall_values_reserve_room_for_single_character_literals():
+    from aurix.evaluation.slotfill import _recall_values
+
+    # Frequent long literals must not crowd every transferable
+    # single-character separator out of the bounded pool.
+    corpus = [
+        "".join(f"value_{i} = 'frequent-long-literal-{i}'\n" * 20 for i in range(12))
+        + "separator = '-'\n"
+    ]
+    values = _recall_values(SLUG.source, corpus)
+    assert values["string"][:2] == ["' '", "'_'"]
+    assert "'-'" in values["string"]
+    assert len(values["string"]) <= 12
+
+
+def test_composition_uses_docstring_intent_to_rank_donor_fragments():
+    # The docstring is the specification: when it names the missing
+    # operation ("lowercase"), that donor fragment is tried before the
+    # many structurally equivalent junk chain calls in the corpus.
+    junk = "\n".join(
+        f"def junk_{i}(item):\n    return item.method_{i}()\n" * 5
+        for i in range(40)
+    )
+    corpus = [
+        junk,
+        "def clean(name):\n    return name.strip().replace(' ', '_')\n",
+        "def shout(name):\n    return name.lower()\n",
+        "separator = '-'\n",
+    ]
+    slug = SkillInstance(
+        instance_id="slug",
+        module_name="slug",
+        source=SLUG.source,
+        test_source=(
+            "from slug import slugify\n\n"
+            "def test_slug():\n"
+            "    assert slugify('Hello World') == 'hello-world'\n"
+            "    assert slugify('  Aurix Agent  ') == 'aurix-agent'\n"
+        ),
+    )
+    result = propose_slotfill_repair(slug, corpus, confirm=True, max_candidates=100)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "composed_molds"
+    assert ".lower()" in result["proposal_line"]
+    assert result["candidates_tried"] < 50
+
+    # Without a docstring naming the operation, composition still works on
+    # a small corpus; intent only reorders, it is not required.
+    undocumented = SkillInstance(
+        instance_id="slug",
+        module_name="slug",
+        source='def slugify(text):\n    return text.strip().replace(" ", "_")\n',
+        test_source=slug.test_source,
+    )
+    result = propose_slotfill_repair(undocumented, corpus[1:], confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert ".lower()" in result["proposal_line"]
