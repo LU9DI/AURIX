@@ -10,7 +10,7 @@ inspeção neste repositório dirigindo o loop de ferramentas existente?
 determinísticos (`aurix.evaluation.benchmark`), para dois providers:
 
 - `ngram`: completação byte n-grama (baseline CPU-only existente);
-- `structured`: política determinística inspect → search → read → resposta
+- `structured`: política determinística inspect → ast_index/search → read → resposta
   extrativa com citações (`aurix/providers/structured.py`).
 
 ```bash
@@ -83,3 +83,14 @@ moldes/slots) ou um modelo local for avaliado, a comparação já é
 mesmas-tarefas/mesmo-orçamento, com repetições. Fixtures pequenas e
 autoraes não medem paridade com agentes de fronteira nem tarefas reais de
 repositório; ampliar a suíte é trabalho futuro registrado, não alegação.
+
+## Atualização 2026-12-11 (índice AST, passo 1)
+
+Tarefas de definição agora consultam primeiro a ferramenta read-only
+`ast_index` (símbolos/imports/calls via AST, `aurix/tools/ast_index.py`);
+`required_tools` dos casos `locate-*` mudou de `search_text` para
+`ast_index` (suite_sha256 novo; o resultado histórico acima não foi
+reescrito). Nova medição, 1 repetição (`results-ast-2026-12-11.json`):
+structured **10/10**, ngram 0/10. Custo honesto: latência mediana do
+structured subiu para ~2,3 s/caso (o índice varre o repositório a cada
+consulta; cache/invalidação incremental é trabalho futuro, como no PR #8).
