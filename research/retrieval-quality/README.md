@@ -40,3 +40,30 @@ candidato pontuado (sem corte de relevância), então P@3 fica no teto de
 produção: 10 fatos sintéticos rotulados por construção. Próximo passo
 natural: casos derivados de memórias reais do próprio repo e um corte de
 score mínimo no modo híbrido, medidos contra estes números.
+
+## Corte de score mínimo no híbrido (2026-12-11, passo executado)
+
+O corte registrado acima foi implementado como `min_score` opt-in em
+`retrieve_memories` (default 0 = comportamento anterior, todo candidato
+pontuado volta) e medido em `run_cutoff.py`
+(`results-cutoff-2026-12-11.json`): mesmo corpus/casos difíceis, k=3, mais
+5 queries negativas sem fato relevante no corpus (o caso de falso positivo
+que o corte existe para evitar; sem corte, 15/15 resultados devolvidos são
+lixo). Varredura do corte no híbrido hashing:
+
+| min_score | Morfológico R@3/MRR | Sinônimos R@3/MRR | Falsos positivos (negativas) |
+|---|---|---|---|
+| 0 (sem corte) | 1,0 / 1,0 | 0,4 / 0,2 | 15/15 |
+| 0,19 | 1,0 / 1,0 | 0,2 / 0,1 | 2/15 |
+| **0,21** | **1,0 / 1,0** | 0 / 0 | **0/15** |
+| 0,24 | 0,3 / 0,3 | 0 / 0 | 0/15 |
+
+Leitura honesta: existe uma janela (0,21–0,22) onde o corte elimina todos
+os falsos positivos negativos sem perder nenhum acerto morfológico, ao
+custo dos 4 hits de sinônimo — que já eram acidentes de substring, não
+semântica. O limiar foi ajustado e medido nos mesmos casos sintéticos, e
+depende do embedder e do `lexical_weight` (o cosseno mapeado põe pares sem
+relação perto de 0,5), por isso **não** virou default universal: quem
+injeta um embedder calibra o próprio corte. Próximo passo continua sendo
+casos derivados de memórias reais do próprio repo, medidos contra estes
+números, antes de qualquer default mudar.
