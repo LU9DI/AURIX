@@ -15,14 +15,16 @@
 
 Requires Python 3.11+.
 
+> AURIX never auto-loads a `.env` from the current/workspace directory: a planted file there must not grant execution or network authority (`AURIX_REA_BIN`, `AURIX_WEB_ALLOWED_DOMAINS`, peer providers, provider URLs). Set `AURIX_ENV_FILE=/path/to/your.env` explicitly, or export variables in your shell.
+
 ```bash
 python -m venv .venv
 # Windows: .venv\\Scripts\\activate
 source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env
-pytest
-python -m aurix.cli --doctor --workspace .
+cp .env.example .env  # then point AURIX_ENV_FILE at it (see below)
+AURIX_ENV_FILE=.env pytest
+AURIX_ENV_FILE=.env python -m aurix.cli --doctor --workspace .
 ```
 
 ### Run AURIX without paid API tokens (default)
@@ -44,7 +46,7 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
-python -m aurix.cli --doctor --workspace .
+AURIX_ENV_FILE=.env python -m aurix.cli --doctor --workspace .
 ```
 
 The default configuration is:

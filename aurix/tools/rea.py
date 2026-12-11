@@ -48,7 +48,8 @@ def _stage_safe_directory(source: Path) -> tuple[tempfile.TemporaryDirectory, Pa
                         if count >= MAX_STAGED_FILES:
                             raise ValueError("REA directory staging exceeded its file or size budget")
                         continue
-                    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+                    flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+                             | getattr(os, "O_NONBLOCK", 0))
                     descriptor = os.open(original, flags)
                 except OSError:
                     continue

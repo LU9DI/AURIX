@@ -59,8 +59,8 @@ class SQLiteMemory:
             clauses.append("scope = ?")
             params.append(scope)
         if terms:
-            clauses.append("(" + " OR ".join("lower(content) LIKE ?" for _ in terms) + ")")
-            params.extend(f"%{term}%" for term in terms)
+            clauses.append("(" + " OR ".join("lower(content) LIKE ? ESCAPE '\\'" for _ in terms) + ")")
+            params.extend("%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for term in terms)
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += " ORDER BY id DESC LIMIT ?"

@@ -2,7 +2,19 @@ import subprocess
 
 import pytest
 
+from aurix.tools import execution
 from aurix.tools.execution import _safe_environment, run_test_suite
+
+
+def _outcome(returncode=0, stdout="ok", stderr="", timed_out=False):
+    return {
+        "returncode": returncode,
+        "stdout": stdout,
+        "stderr": stderr,
+        "stdout_total": len(stdout),
+        "stderr_total": len(stderr),
+        "timed_out": timed_out,
+    }
 
 
 def test_execution_requires_confirmation(tmp_path):
@@ -18,19 +30,19 @@ def test_only_fixed_suites_are_accepted(tmp_path):
 def test_timeout_is_bounded_and_workspace_must_exist(tmp_path):
     with pytest.raises(FileNotFoundError):
         run_test_suite(tmp_path / "missing", confirm=True)
-    # Even a huge requested timeout is clamped; assert through a fake process.
-    original = subprocess.run
+    # Even a huge requested timeout is clamped; assert through a fake runner.
     seen = {}
 
-    def fake_run(*args, **kwargs):
+    def fake_bounded(command, **kwargs):
         seen["timeout"] = kwargs["timeout"]
-        return subprocess.CompletedProcess(args[0], 0, "ok", "")
+        return _outcome()
 
-    subprocess.run = fake_run
+    original = execution.run_bounded_tail
+    execution.run_bounded_tail = fake_bounded
     try:
         result = run_test_suite(tmp_path, "pytest", confirm=True, timeout_seconds=999)
     finally:
-        subprocess.run = original
+        execution.run_bounded_tail = original
     assert seen["timeout"] == 120
     assert result["passed"] is True
 
@@ -45,10 +57,11 @@ def test_runner_drops_secret_like_environment_variables(monkeypatch):
 
 
 def test_runner_reports_nonzero_exit(tmp_path, monkeypatch):
-    def fake_run(*args, **kwargs):
-        return subprocess.CompletedProcess(args[0], 1, "failure", "trace")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        execution,
+        "run_bounded_tail",
+        lambda command, **kwargs: _outcome(1, "failure", "trace"),
+    )
     result = run_test_suite(tmp_path, "pytest", confirm=True)
     assert result["passed"] is False
     assert result["returncode"] == 1
@@ -74,11 +87,14 @@ def test_docker_mode_is_network_disabled_and_never_pulls(monkeypatch, tmp_path):
 
     def fake_run(command, **kwargs):
         calls.append((command, kwargs))
-        return subprocess.CompletedProcess(
-            command, 0, "sha256:" + "a" * 64 if "inspect" in command else "ok", ""
-        )
+        return subprocess.CompletedProcess(command, 0, "sha256:" + "a" * 64, "")
+
+    def fake_bounded(command, **kwargs):
+        calls.append((command, kwargs))
+        return _outcome()
 
     monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(execution, "run_bounded_tail", fake_bounded)
     result = run_test_suite(
         tmp_path, "pytest", confirm=True, isolation="docker", sandbox_image="aurix-test:local"
     )
@@ -96,7 +112,10 @@ def test_docker_mode_is_network_disabled_and_never_pulls(monkeypatch, tmp_path):
     assert calls[0][0][:4] == ["docker", "image", "inspect", "--format={{.Id}}"]
     assert calls[1][0][-6] == "sha256:" + "a" * 64
     assert result["sandbox_image_id"] == "sha256:" + "a" * 64
-    assert calls[1][1]["shell"] is False
+    # The bounded runner always executes without a shell; it receives the
+    # reduced environment and no cwd for the Docker client.
+    assert calls[1][1]["cwd"] is None
+    assert "OPENAI_API_KEY" not in calls[1][1]["env"]
 
 
 def test_docker_mode_fails_closed_if_docker_missing(monkeypatch, tmp_path):
@@ -115,11 +134,14 @@ def test_docker_timeout_attempts_to_remove_container(monkeypatch, tmp_path):
         calls.append(command)
         if command[:3] == ["docker", "image", "inspect"]:
             return subprocess.CompletedProcess(command, 0, "sha256:" + "b" * 64, "")
-        if command[:2] == ["docker", "run"]:
-            raise subprocess.TimeoutExpired(command, 1, output="partial")
         return subprocess.CompletedProcess(command, 0, "", "")
 
+    def fake_bounded(command, **kwargs):
+        calls.append(command)
+        return _outcome(returncode=-15, stdout="partial", timed_out=True)
+
     monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(execution, "run_bounded_tail", fake_bounded)
     result = run_test_suite(
         tmp_path,
         confirm=True,
@@ -128,6 +150,7 @@ def test_docker_timeout_attempts_to_remove_container(monkeypatch, tmp_path):
         sandbox_image="aurix-test:local",
     )
     assert result["timed_out"] is True
+    assert result["returncode"] is None
     assert any(command[:3] == ["docker", "rm", "-f"] for command in calls)
 
 
@@ -147,9 +170,7 @@ def test_docker_mode_refuses_unparseable_image_id_before_running(monkeypatch, tm
 
 def test_trusted_execution_records_runtime_fingerprint(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "ok", ""),
+        execution, "run_bounded_tail", lambda command, **kwargs: _outcome()
     )
     result = run_test_suite(tmp_path, confirm=True)
     fingerprint = result["runtime_fingerprint"]
@@ -164,11 +185,11 @@ def test_runner_accepts_only_existing_relative_test_files(tmp_path, monkeypatch)
     (tmp_path / "tests" / "test_ok.py").write_text("def test_ok(): pass\n", encoding="utf-8")
     seen = {}
 
-    def fake_run(command, **kwargs):
+    def fake_bounded(command, **kwargs):
         seen["command"] = command
-        return subprocess.CompletedProcess(command, 0, "ok", "")
+        return _outcome()
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(execution, "run_bounded_tail", fake_bounded)
     result = run_test_suite(tmp_path, "pytest", confirm=True, test_paths=["tests/test_ok.py"])
     assert result["passed"] is True
     assert seen["command"][-1] == "tests/test_ok.py"
@@ -195,12 +216,12 @@ def test_runner_rejects_symlinked_parent_directory(tmp_path, monkeypatch):
 
     called = False
 
-    def fake_run(*args, **kwargs):
+    def fake_bounded(*args, **kwargs):
         nonlocal called
         called = True
-        return subprocess.CompletedProcess(args[0], 0, "", "")
+        return _outcome(stdout="")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(execution, "run_bounded_tail", fake_bounded)
     with pytest.raises(ValueError, match="components must not be symlinks"):
         run_test_suite(tmp_path, confirm=True, test_paths=["linked/test_ok.py"])
     assert called is False
@@ -211,10 +232,10 @@ def test_pytest_paths_are_separated_from_cli_options(tmp_path, monkeypatch):
     (tmp_path / "tests" / "test_ok.py").write_text("def test_ok(): pass\n", encoding="utf-8")
     seen = {}
 
-    def fake_run(command, **kwargs):
+    def fake_bounded(command, **kwargs):
         seen["command"] = command
-        return subprocess.CompletedProcess(command, 0, "", "")
+        return _outcome(stdout="")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(execution, "run_bounded_tail", fake_bounded)
     run_test_suite(tmp_path, confirm=True, test_paths=["tests/test_ok.py"])
     assert seen["command"][-2:] == ["--", "tests/test_ok.py"]

@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+from aurix.tools.git_safe import run_git
 from aurix.tools.provenance import append_audit_event, verify_proposal_integrity
 from aurix.tools.workspace import _is_sensitive, safe_path
 
@@ -28,15 +29,10 @@ _MAX_PATCH_BYTES = 100_000
 def _git(
     workspace: Path, args: Sequence[str], *, patch: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", *args],
-        cwd=workspace,
-        input=patch,
-        text=True,
-        capture_output=True,
-        timeout=15,
-        check=False,
-    )
+    # Hardened invocation: a poisoned .git/config (fsmonitor, hooks, filter
+    # or textconv drivers) must not execute during status/diff/worktree/apply,
+    # including when verification tests themselves run inside Docker.
+    return run_git(workspace, list(args), patch=patch, timeout_seconds=15)
 
 
 def _proposal_path(workspace: Path, proposal_id: str) -> Path:
@@ -1479,14 +1475,8 @@ def _expected_target_state_after_patch(
                 if fd >= 0:
                     os.close(fd)
 
-        result = subprocess.run(
-            ["git", "apply", "--whitespace=error", "-"],
-            cwd=mirror,
-            input=patch,
-            text=True,
-            capture_output=True,
-            timeout=15,
-            check=False,
+        result = run_git(
+            mirror, ["apply", "--whitespace=error", "-"], patch=patch, timeout_seconds=15
         )
         if result.returncode != 0:
             raise RuntimeError(

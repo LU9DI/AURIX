@@ -3,7 +3,13 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+# A workspace is untrusted input: a planted ``.env`` in the current directory
+# must not silently grant execution or network authority (AURIX_REA_BIN,
+# AURIX_WEB_ALLOWED_DOMAINS, AURIX_PEER_PROVIDERS, provider base URLs, ...).
+# Only an operator-explicit env file is loaded.
+_env_file = os.getenv("AURIX_ENV_FILE", "").strip()
+if _env_file:
+    load_dotenv(_env_file)
 
 
 def get_workspace() -> Path:
