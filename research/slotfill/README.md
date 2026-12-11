@@ -175,3 +175,45 @@ alvos; o gargalo é ranking/deduplicação de candidatos equivalentes.
 Próximo passo natural continua sendo defeitos reais de histórico sem
 docstring-guia; se o corpus crescer de novo, medir junto uma deduplicação
 de fragmentos equivalentes — medido, não presumido.
+
+## Ranking por plausibilidade de tipo (2026-12-11, passo executado)
+
+O gargalo registrado acima — ranking/deduplicação de candidatos
+equivalentes — foi diagnosticado registrando os candidatos tentados no
+corpus de 121 arquivos: o flood do slug era dominado por caudas de
+operador compostas sobre uma cadeia que retorna `str`
+(`text.strip().replace(' ', ' ') / 'status'`, `... - slugify`) e por
+atributos que `str` não tem sobre resultado `str`
+(`text.strip().isoformat()`). Correção, mesmo orçamento de 300 e mesmo
+verificador: candidato estaticamente implausível para um valor
+`str`/`bytes` embutido (literal ou cadeia `strip`/`lower`/`replace` etc.)
+é **rebaixado** para depois de todo candidato plausível — nunca excluído,
+porque uma classe customizada poderia definir essas operações; quem
+decide continua sendo o verificador. Expressões de tipo desconhecido
+nunca são marcadas. Contagem nova no resultado:
+`type_implausible_candidates_tried` (0 nas medições abaixo: nenhum
+implausível precisou ser executado antes da proposta verificada).
+
+Medição, mesmo protocolo (`run.py --real-corpus --corpus-limit N`; o
+corpus inclui o novo teste desta mudança, o módulo do gerador continua
+excluído):
+
+| Corpus | clamp | slug | calculator |
+|---|---|---|---|
+| 50 arquivos | 21 → 21 | 147 → **86** | 22 → 22 |
+| 100 arquivos | 20 → 20 | 201 → **106** | 16 → 16 |
+| 121 arquivos (limite 200) | 23 → 23 | 201 → **106** | 22 → 22 |
+
+Corpus escrito à mão inalterado (18/6/3). Arquivos:
+`results-type-ranking-corpus50-2026-12-11.json`,
+`results-type-ranking-corpus200-2026-12-11.json` (a linha de 100 foi
+medida na mesma execução, sem arquivo próprio).
+
+Leitura honesta: o slug melhorou ~41–47% em candidatos, mas continua o
+alvo caro (86–106) — o restante do flood é plausível para `str`
+(`+ nome`, `* inteiro`, `%`, combinações de literais do pool) e não é
+removível por tipo. clamp e calculator não mudaram, como esperado (sem
+cadeia de texto conhecida). São 3 alvos de uma linha com docstring-guia;
+isto não é paridade com agentes de fronteira nem evidência em defeitos
+reais. Próximo passo natural continua sendo defeitos reais de histórico
+sem docstring-guia, medido contra o mesmo orçamento.

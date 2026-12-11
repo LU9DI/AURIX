@@ -300,3 +300,53 @@ def test_composition_uses_docstring_intent_to_rank_donor_fragments():
     result = propose_slotfill_repair(undocumented, corpus[1:], confirm=True)
     assert result["status"] == "verified_proposal"
     assert ".lower()" in result["proposal_line"]
+
+
+def test_type_implausible_candidates_are_demoted_not_excluded():
+    # Measured real-corpus flood (research/slotfill, corpus 200): composed
+    # binary-operator tails on a str-returning chain (`...replace(...) / 'x'`,
+    # `... - name`) and non-str attributes on a str result
+    # (`text.strip().isoformat()`) consumed most of the budget before the
+    # verified candidate. Such candidates are statically implausible for a
+    # builtin str value, so they rank after every plausible candidate; they
+    # are demoted, never excluded (a custom class could still define them).
+    from aurix.evaluation.slotfill import _type_implausible
+
+    assert _type_implausible("return text.strip().isoformat()")
+    assert _type_implausible("return text.strip().replace(' ', '-') / 'x'")
+    assert _type_implausible("return text.lower() - text")
+    assert _type_implausible("return 'x'.upper() * 'y'")
+    assert not _type_implausible("return text.strip().lower().replace(' ', '-')")
+    assert not _type_implausible("return text.strip() + text")
+    assert not _type_implausible("return text.strip() * 2")
+    assert not _type_implausible("return a - b")
+    assert not _type_implausible("return text.isoformat()")
+
+    slug = SkillInstance(
+        instance_id="slug",
+        module_name="slug",
+        source=SLUG.source,
+        test_source=(
+            "from slug import slugify\n\n"
+            "def test_slug():\n"
+            "    assert slugify('Hello World') == 'hello-world'\n"
+            "    assert slugify('  Aurix Agent  ') == 'aurix-agent'\n"
+        ),
+    )
+    operators = "\n".join(
+        f"def op_{i}(left, right):\n    return left {op} right\n"
+        for i, op in enumerate(["/", "-", "//", "%", "*", "+"] * 4)
+    )
+    literals = "\n".join(f"value_{i} = 'literal-{i}'\n" for i in range(12))
+    corpus = [
+        operators,
+        literals,
+        "def clean(name):\n    return name.strip().replace(' ', '_')\n",
+        "def shout(name):\n    return name.lower()\n",
+        "def stamp(when):\n    return when.isoformat()\n",
+        "separator = '-'\n",
+    ]
+    result = propose_slotfill_repair(slug, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert ".lower()" in result["proposal_line"]
+    assert result["candidates_tried"] < 40  # 48 before demotion, 37 after

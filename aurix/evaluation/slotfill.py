@@ -50,6 +50,14 @@ Mechanism, deliberately narrow and auditable:
    intent only reorders candidates, the verifier still decides.
    Slot-value recall also reserves pool room for frequent single-character literals (generic
    separators), which global frequency alone crowded out on a real corpus.
+5. **Type-plausible ranking** (the measured corpus-scaling bottleneck):
+   composed operator tails on a str-returning chain
+   (``...replace(...) / 'x'``) and non-str attributes on a str result
+   (``text.strip().isoformat()``) flooded the budget as the corpus grew.
+   Candidates that are statically implausible for a builtin str/bytes
+   value rank after every plausible candidate. They are demoted, never
+   excluded — a custom class could still define such operations, and the
+   verifier remains the only judge.
 
 This generates single-line repairs only. It does not plan, and composed
 structure is limited to one donor fragment spliced into one base mold; a
@@ -59,6 +67,7 @@ passing candidate is a proposal for review, not an applied change.
 from __future__ import annotations
 
 import ast
+import functools
 import heapq
 import itertools
 import keyword
@@ -472,6 +481,120 @@ def _structural_distance(mold: Mold, target_tokens: Sequence[tuple[str, str]]) -
     return previous[-1]
 
 
+# Methods whose result is a builtin str/bytes value regardless of the
+# receiver's exact class in ordinary code (str.strip, bytes.strip, ...).
+_TEXT_RETURNING_METHODS = frozenset(
+    {
+        "capitalize",
+        "casefold",
+        "center",
+        "decode",
+        "encode",
+        "expandtabs",
+        "format",
+        "format_map",
+        "join",
+        "ljust",
+        "lower",
+        "lstrip",
+        "removeprefix",
+        "removesuffix",
+        "replace",
+        "rjust",
+        "rstrip",
+        "strip",
+        "swapcase",
+        "title",
+        "upper",
+        "zfill",
+    }
+)
+_TEXT_ATTRIBUTES = frozenset(
+    name for name in dir(str) + dir(bytes) if not name.startswith("_")
+)
+# Operators a builtin str/bytes value does not support at all. ``%`` is
+# excluded (printf-style formatting) and ``+``/``*`` are handled by operand.
+_TEXT_UNSUPPORTED_OPS = (
+    ast.Sub,
+    ast.Div,
+    ast.FloorDiv,
+    ast.MatMult,
+    ast.BitOr,
+    ast.BitAnd,
+    ast.BitXor,
+    ast.LShift,
+    ast.RShift,
+    ast.Pow,
+)
+
+
+def _known_text_result(node: ast.expr) -> bool:
+    """True when the expression is statically a builtin str/bytes value."""
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (str, bytes))
+    if isinstance(node, ast.JoinedStr):
+        return True
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        return node.func.attr in _TEXT_RETURNING_METHODS
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _known_text_result(node.left) and _known_text_result(node.right)
+    return False
+
+
+def _is_number_literal(node: ast.expr) -> bool:
+    return isinstance(node, ast.Constant) and isinstance(node.value, (int, float))
+
+
+def _is_float_literal(node: ast.expr) -> bool:
+    return isinstance(node, ast.Constant) and isinstance(node.value, float)
+
+
+@functools.lru_cache(maxsize=4096)
+def _type_implausible(rendered: str) -> bool:
+    """True when a candidate line cannot type-check for builtin str/bytes.
+
+    Narrow on purpose: only operations on a statically known text result
+    (a literal or a ``strip``/``lower``/``replace``-style chain) count —
+    an attribute str/bytes does not have (``.strip().isoformat()``), an
+    unsupported operator (``chain / 'x'``, ``chain - name``), text plus a
+    number, or text times text/float. Unknown-typed expressions are never
+    flagged. Callers demote such candidates; they never exclude them.
+    """
+    try:
+        tree = ast.parse(rendered.strip())
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            if _known_text_result(node.value) and node.attr not in _TEXT_ATTRIBUTES:
+                return True
+        elif isinstance(node, ast.BinOp):
+            left_text = _known_text_result(node.left)
+            right_text = _known_text_result(node.right)
+            if (left_text or right_text) and isinstance(
+                node.op, _TEXT_UNSUPPORTED_OPS
+            ):
+                return True
+            if isinstance(node.op, ast.Add) and (
+                (left_text and _is_number_literal(node.right))
+                or (right_text and _is_number_literal(node.left))
+            ):
+                return True
+            if isinstance(node.op, ast.Mult) and (
+                (left_text and right_text)
+                or (left_text and _is_float_literal(node.right))
+                or (right_text and _is_float_literal(node.left))
+            ):
+                return True
+        elif (
+            isinstance(node, ast.UnaryOp)
+            and isinstance(node.op, (ast.USub, ast.UAdd, ast.Invert))
+            and _known_text_result(node.operand)
+        ):
+            return True
+    return False
+
+
 def propose_slotfill_repair(
     instance: SkillInstance,
     corpus: Sequence[str],
@@ -502,6 +625,7 @@ def propose_slotfill_repair(
         "candidates_tried": 0,
         "candidates_skipped_invalid": 0,
         "composed_candidates_tried": 0,
+        "type_implausible_candidates_tried": 0,
         "proposal": None,
         "proposal_kind": None,
         "proposal_line": None,
@@ -697,7 +821,10 @@ def propose_slotfill_repair(
                 }
             )
 
-    heap: list[tuple[int, int, tuple[int, int], int, int]] = []
+    # Heap key: type-plausible candidates first (implausible ones are
+    # demoted behind every plausible candidate, never excluded), then the
+    # best-first (mold rank + combination) interleave described above.
+    heap: list[tuple[int, int, int, tuple[int, int], int, int]] = []
 
     def push(stream_id: int) -> None:
         stream = streams[stream_id]
@@ -706,6 +833,7 @@ def propose_slotfill_repair(
             heapq.heappush(
                 heap,
                 (
+                    1 if _type_implausible(stream["rendered"][combo]) else 0,
                     stream["mold_rank"] + combo,
                     combo,
                     stream["priority"],
@@ -718,7 +846,7 @@ def propose_slotfill_repair(
         push(stream_id)
 
     while heap:
-        _, _, _, _, stream_id = heapq.heappop(heap)
+        implausible, _, _, _, _, stream_id = heapq.heappop(heap)
         stream = streams[stream_id]
         combo = stream["next_combo"]
         stream["next_combo"] += 1
@@ -746,6 +874,8 @@ def propose_slotfill_repair(
             result["status"] = "budget_exhausted"
             return result
         result["candidates_tried"] += 1
+        if implausible:
+            result["type_implausible_candidates_tried"] += 1
         if stream["kind"] == "composed_molds":
             result["composed_candidates_tried"] += 1
         if _run_oracle(instance, candidate, timeout_seconds):
