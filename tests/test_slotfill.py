@@ -255,7 +255,7 @@ def test_recall_values_reserve_room_for_single_character_literals():
     values = _recall_values(SLUG.source, corpus)
     assert values["string"][:2] == ["' '", "'_'"]
     assert "'-'" in values["string"]
-    assert len(values["string"]) <= 12
+    assert len(values["string"]) <= 12 + 4  # reserve extends, never displaces
 
 
 def test_composition_uses_docstring_intent_to_rank_donor_fragments():
@@ -472,3 +472,104 @@ def test_spectrum_localization_scores_and_search_order():
     assert ".lower()" in result["proposal_line"]
     assert result["spectrum_failing_tests"] == 1
     assert result["localized_lines"] >= 1
+
+
+def test_internal_composition_and_anchored_insertion_in_comprehension():
+    # Measured real-history generation bottleneck (research/slotfill):
+    # the fix inserts `.lower()` after a name inside a comprehension,
+    # where chain-only composition could not express it, and mold
+    # instantiation re-rolls every slot so the original values are
+    # unreachable within the combination cap. Composition must splice
+    # after an internal {name} slot, and the anchored one-edit neighbour
+    # must preserve the rest of the line verbatim.
+    from aurix.evaluation.slotfill import (
+        _anchored_candidates,
+        _compose_molds,
+        extract_fragments,
+    )
+
+    base = extract_mold("    return any(part in IGNORED for part in path.parts)")
+    assert base is not None
+    fragments = extract_fragments(
+        extract_molds(["def clean(name):\n    return name.lower()\n"])
+    )
+    shapes = {"".join(mold.parts) for mold, _ in _compose_molds(base, fragments, internal=True)}
+    assert "return {name}({name}.lower() in {name} for {name} in {name}.parts)" in shapes
+
+    anchored = _anchored_candidates(
+        "    return any(part in IGNORED for part in path.parts)", fragments, []
+    )
+    assert anchored[0] == "return any(part.lower() in IGNORED for part in path.parts)"
+    # No insertion after the callee `any`, the for-target, or attributes.
+    assert not any("any.lower()" in candidate for candidate in anchored)
+    assert not any("for part.lower()" in candidate for candidate in anchored)
+
+    instance = SkillInstance(
+        instance_id="ignored",
+        module_name="ignored_target",
+        source=(
+            "IGNORED = {'.git', 'node_modules'}\n\n\n"
+            "def is_ignored(parts):\n"
+            "    return any(part in IGNORED for part in parts)\n"
+        ),
+        test_source=(
+            "from ignored_target import is_ignored\n\n"
+            "def test_ignored():\n"
+            "    assert is_ignored(['.GIT', 'config'])\n"
+            "    assert is_ignored(['Node_Modules', 'pkg'])\n"
+            "    assert not is_ignored(['src', 'main.py'])\n"
+        ),
+    )
+    corpus = ["def clean(name):\n    return name.lower()\n"]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "anchored_edit"
+    assert "part.lower() in IGNORED" in result["proposal_line"]
+    assert result["anchored_candidates_tried"] >= 1
+
+
+def test_test_assert_literal_recall_and_anchored_substitution():
+    # The needed literal exists only in the failing test's assert (the
+    # measured snapshot_name failure): assert literals are recalled with
+    # a bounded beyond-cap reserve even when the target's own literals fill
+    # the pool, the measured head ordering is preserved, and the
+    # anchored substitution reaches it as a one-edit neighbour.
+    from aurix.evaluation.slotfill import _assert_literals, _recall_values
+
+    strings, numbers = _assert_literals(
+        "def test_x():\n"
+        "    fake = 'not-recalled'\n"
+        "    assert result.get('snapshot_name') == 'repo'\n"
+        "    assert result['count'] == 3\n"
+    )
+    assert strings == ["'snapshot_name'", "'repo'", "'count'"]
+    assert numbers == ["3"]
+
+    own = "\n".join(f"value_{i} = 'own-{i}'" for i in range(14)) + "\n"
+    values = _recall_values(
+        own, ["x = '-'\n"], "def test_x():\n    assert d['snapshot_name']\n"
+    )
+    assert values["string"][0] == "'own-0'"  # head ordering preserved
+    assert "'snapshot_name'" in values["string"]  # reserve guarantees a slot
+    assert len(values["string"]) <= 12 + 4  # reserve extends, never displaces
+
+    instance = SkillInstance(
+        instance_id="metadata",
+        module_name="metadata_target",
+        source=(
+            "def metadata(name):\n"
+            "    return {'snapshot_path': name, 'origin': 'local'}\n"
+        ),
+        test_source=(
+            "from metadata_target import metadata\n\n"
+            "def test_metadata():\n"
+            "    result = metadata('repo')\n"
+            "    assert result.get('snapshot_name') == 'repo'\n"
+            "    assert 'snapshot_path' not in result\n"
+        ),
+    )
+    corpus = ["def clean(name):\n    return name.strip()\n"]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "anchored_edit"
+    assert "'snapshot_name': name" in result["proposal_line"]

@@ -347,3 +347,56 @@ dentro de compreensão/chamada) e recall de literais do teste que falha,
 medidos contra estes mesmos três alvos e orçamento — medido, não
 presumido. Nenhuma proposta errada foi emitida; o verificador continua
 sendo o único juiz.
+
+## Geração interna + recall do teste (2026-12-11, passo executado)
+
+O passo registrado acima foi executado, em três partes: (1) a composição
+também insere fragmento de atributo após slot `{name}` interno à
+expressão (elemento de compreensão, argumento, operando) — só no molde
+da própria linha-alvo, porque habilitar em todos os moldes-base do
+corpus inundou o slug no corpus real (63 → budget_exhausted, compostos
+254/300); (2) literais dos `assert` do oráculo entram no pool de recall
+com reserva limitada **além** do teto de 12, sem deslocar nada já
+medido — intercalar na cabeça custou +28 candidatos no fixture de
+demotion de tipo e reservar a cauda deslocou o `'-'` do slug (de novo
+budget_exhausted); (3) candidatos **ancorados** de uma edição editam a
+linha original no lugar — inserir fragmento sem slots após nome
+elegível ou substituir literal por literal de assert — preservando
+todos os outros tokens/valores, num tier de edição mínima. A âncora é
+necessária porque a instanciação de molde re-sorteia todos os slots:
+os valores originais de uma linha com vários slots são inalcançáveis
+dentro do teto de combinações por molde. Novo campo:
+`anchored_candidates_tried`; novo `proposal_kind`: `anchored_edit`.
+
+Medição, mesmo protocolo e orçamento de 300
+(`results-history-generation-2026-12-11.json`; baseline só com
+localização: 0/3):
+
+| Alvo | Status | Candidatos | Ancorados tentados |
+|---|---|---|---|
+| `_is_ignored` case-insensitive | **verified_proposal** | 69 | 6 |
+| `hunks` `check=False`→`True` | budget_exhausted (300) | 300 | 7 |
+| `snapshot_path`→`snapshot_name` | budget_exhausted (300) | 300 | 16 |
+
+A proposta verificada é exatamente a edição interna diagnosticada:
+`return any(part.lower() in IGNORED_DIRS for part in relative.parts)`.
+Sem regressão de status nos sintéticos com corpus real de 50 arquivos
+(`results-generation-real-corpus-2026-12-11.json`): clamp 21,
+calculator 22 (idênticos) e slug 69 (63 antes; +6 é o custo medido dos
+candidatos ancorados/de teste competindo no mesmo orçamento).
+
+Leitura honesta: **1/3 em defeitos reais** (era 0/3), n=3, sem alegação
+de generalização nem paridade. Os dois restantes expõem o próximo
+gargalo, ainda de geração/ranking: (1) `snapshot_name` exige **duas**
+edições coordenadas (chave `'snapshot_name'` **e** `str(root)` →
+`root.name`); a substituição ancorada alcança a chave e o literal está
+no pool, mas nenhuma edição única passa e o molde
+`{string}: {name}.name,` não é alcançado em 300 entre as 11 linhas
+localizadas; (2) `hunks` é uma troca de literal booleano
+(`check=False`→`True`), expressível por molde, mas o ranking entre as
+13 linhas localizadas não a alcança — edição ancorada de troca de
+booleano/operador é o vizinho de uma edição que falta. Próximo passo
+natural: vizinhos ancorados de troca (booleano, operador de comparação)
+e/ou composição de duas edições ancoradas, medidos contra estes mesmos
+três alvos e orçamento — medido, não presumido. Nenhuma proposta errada
+foi emitida; o verificador continua sendo o único juiz.
