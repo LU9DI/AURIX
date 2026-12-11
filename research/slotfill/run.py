@@ -74,6 +74,14 @@ def main() -> None:
         "of the hand-written corpus (same 300-candidate budget)",
     )
     parser.add_argument(
+        "--corpus-limit",
+        type=int,
+        default=50,
+        help="with --real-corpus, how many repository Python files to use "
+        "(1-200, default 50); the candidate budget stays 300, so a larger "
+        "corpus is measured, not assumed to help",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -81,10 +89,14 @@ def main() -> None:
         "(prior run outputs are kept unchanged)",
     )
     args = parser.parse_args()
+    if not 1 <= args.corpus_limit <= 200:
+        parser.error("--corpus-limit must be between 1 and 200")
+    if args.corpus_limit != 50 and not args.real_corpus:
+        parser.error("--corpus-limit only applies with --real-corpus")
     corpus = (
         corpus_from_workspace(
             Path(__file__).resolve().parents[2],
-            limit=50,
+            limit=args.corpus_limit,
             # The generator's own module is excluded: its docstring examples
             # must not teach the search the fragments being measured.
             exclude=["aurix/evaluation/slotfill.py"],
@@ -98,7 +110,10 @@ def main() -> None:
         "aurix_version": __version__,
         "generated_at": datetime.now(UTC).isoformat(),
         "corpus_modules": len(corpus),
-        "corpus_kind": "repository-50-files" if args.real_corpus else "hand-written",
+        "corpus_limit": args.corpus_limit if args.real_corpus else None,
+        "corpus_kind": (
+            f"repository-{len(corpus)}-files" if args.real_corpus else "hand-written"
+        ),
         "results": [
             {k: v for k, v in r.items() if k != "proposal"} for r in results
         ],
@@ -108,9 +123,11 @@ def main() -> None:
             "than that cannot be proposed.",
             "The slug oracle also asserts surrounding-space stripping "
             "(fixture parity), stricter than the earlier dated runs.",
-            "Hand-written corpus is three small modules; the --real-corpus "
-            "run uses 50 repository files (generator module excluded) under "
-            "the same candidate budget.",
+            "Hand-written corpus is three small modules; a --real-corpus "
+            f"run uses up to {args.corpus_limit} repository files (generator "
+            "module excluded) under the same 300-candidate budget; corpus "
+            "order is the deterministic workspace listing, so larger limits "
+            "extend, not reshuffle, the smaller corpus.",
             "A verified proposal is for review; nothing is applied.",
         ],
     }
