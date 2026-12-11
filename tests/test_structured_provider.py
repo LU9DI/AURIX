@@ -89,3 +89,56 @@ def test_structured_provider_reuse_across_runs_resets_search_state(tmp_path):
         )
         assert result.status == "completed"
         assert "src/billing.py:1" in result.message
+
+
+def test_structural_role_ranking_definition_import_call_mention():
+    # Backlog: research/cpu-only-agent/README.md step 1 / PR #8 (rank by
+    # structure, not only lexically). Regression: a comparison used to count
+    # as a definition and an import binding ranked below bare mentions.
+    from aurix.providers.structured import _is_definition, _rank_hits
+
+    term = ["calculate_invoice_total"]
+    hits = [
+        {"path": "src/mention.py", "line": 1,
+         "text": "# calculate_invoice_total is documented elsewhere"},
+        {"path": "src/check.py", "line": 1,
+         "text": "calculate_invoice_total == expected_total"},
+        {"path": "src/call.py", "line": 1,
+         "text": "total = calculate_invoice_total(items)"},
+        {"path": "src/use.py", "line": 1,
+         "text": "from billing import calculate_invoice_total"},
+        {"path": "src/billing.py", "line": 1,
+         "text": "def calculate_invoice_total(items):"},
+    ]
+    assert not _is_definition(hits[1], term)
+    assert [hit["path"] for hit in _rank_hits(hits, term)] == [
+        "src/billing.py",
+        "src/use.py",
+        "src/call.py",
+        "src/check.py",
+        "src/mention.py",
+    ]
+
+
+def test_annotated_assignment_is_definition_but_annotation_is_not():
+    from aurix.providers.structured import _is_definition
+
+    term = ["tax_rate"]
+    assert _is_definition(
+        {"path": "src/a.py", "text": "tax_rate: float = 0.1"}, term
+    )
+    assert not _is_definition(
+        {"path": "src/a.py", "text": "tax_rate: float"}, term
+    )
+
+
+def test_comparison_only_workspace_is_not_claimed_as_definition(tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "check.py").write_text(
+        "calculate_invoice_total == expected_total\n", encoding="utf-8"
+    )
+    result = Orchestrator(
+        StructuredProvider(), workspace=tmp_path, max_steps=6
+    ).run("Where is calculate_invoice_total defined?")
+    assert result.status == "needs_context"
+    assert "No definition evidence" in result.message

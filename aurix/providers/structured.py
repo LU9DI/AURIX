@@ -104,31 +104,59 @@ def _parse_hits(result: str) -> list[dict[str, object]]:
     ]
 
 
-def _is_definition(hit: dict[str, object], terms: list[str]) -> bool:
+def _structural_role(hit: dict[str, object], terms: list[str]) -> str:
+    """Classify a hit by structural role: definition > import > call > mention.
+
+    Backlog origin: research/cpu-only-agent/README.md next step 1 (evaluate
+    PR #8 REA-Symbolic so the structured provider ranks by structure/graph
+    instead of only lexically; PR #8 extracts symbols, import and call
+    references). This is the precursor inside the current provider: it does
+    not implement PR #8's AST graph. A comparison (``x == y``), a bare
+    annotation, or a keyword argument is not a definition.
+    """
     text = str(hit.get("text", ""))
-    return any(
-        re.match(
-            rf"\s*(?:async\s+def|def|class)\s+{re.escape(term)}\b", text
-        )
-        or re.match(rf"\s*{re.escape(term)}\s*[:=]", text)
-        for term in terms
-    )
+    for term in terms:
+        name = re.escape(term)
+        if re.match(rf"\s*(?:async\s+def|def|class)\s+{name}\b", text):
+            return "definition"
+        # Assignment / annotated assignment, but not ==, >=, <=, or !=.
+        if re.match(rf"\s*{name}\s*(?::[^=]+)?=(?!=)", text):
+            return "definition"
+    for term in terms:
+        name = re.escape(term)
+        if re.match(rf"\s*(?:from\s+\S+\s+import\b.*\b{name}\b"
+                    rf"|import\s+.*\b{name}\b)", text):
+            return "import"
+    for term in terms:
+        if re.search(rf"\b{re.escape(term)}\s*\(", text):
+            return "call"
+    return "mention"
+
+
+def _is_definition(hit: dict[str, object], terms: list[str]) -> bool:
+    return _structural_role(hit, terms) == "definition"
+
+
+_ROLE_SCORE = {"definition": 100, "import": 40, "call": 25, "mention": 0}
+_CODE_SUFFIXES = (".py", ".js", ".ts", ".tsx", ".rs", ".go", ".java")
 
 
 def _rank_hits(
     hits: list[dict[str, object]], terms: list[str]
 ) -> list[dict[str, object]]:
-    """Definitions in source outrank mentions in docs, tests, or research.
+    """Structural role first, then source over docs, tests, or research.
 
     A mention is not a definition: without this ranking, a benchmark case
-    file or a test naming a symbol would be cited as its location.
+    file or a test naming a symbol would be cited as its location. An import
+    binding or a call site is stronger evidence of where a symbol lives
+    than a bare mention, but weaker than its definition.
     """
 
     def score(hit: dict[str, object]) -> int:
         path = str(hit["path"])
-        value = 100 if _is_definition(hit, terms) else 0
-        if path.startswith("aurix/"):
-            value += 30
+        value = _ROLE_SCORE[_structural_role(hit, terms)]
+        if path.endswith(_CODE_SUFFIXES):
+            value += 20
         if path.startswith("tests/"):
             value -= 20
         if path.startswith("research/"):
