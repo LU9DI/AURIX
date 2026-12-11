@@ -80,6 +80,27 @@ Mechanism, deliberately narrow and auditable:
    line itself unexecuted — and any tracing failure falls back to the
    unlocalized ordering. With a single failing test the spectrum
    degenerates to that test's coverage, disclosed as such.
+8. **Internal generation + test-literal recall** (the bottleneck the
+   spectrum exposed: localization put all 300 candidates on the defective
+   ``_is_ignored`` line and generation still could not express
+   ``part.lower() in ...`` inside the comprehension, while the
+   ``'snapshot_name'`` literal existed only in the failing test):
+   composition also splices an attribute fragment after a ``{name}``
+   slot inside an expression (comprehension element, call argument,
+   operand), not only before/after an existing chain; literals appearing
+   in the oracle tests' ``assert`` statements are recalled into the slot
+   pools (bounded tail reserve, so a target with many literals
+   cannot crowd them out — the known
+   test-oracle setting of this benchmark, disclosed); and one-edit
+   *anchored* candidates edit the original line in place — insert a
+   no-slot donor fragment after an eligible name, or substitute a string
+   literal with an assert literal — preserving every other token and
+   value. Anchoring matters because mold instantiation re-rolls every
+   slot from the recall pools, so the exact original values of a
+   multi-slot line are unreachable within the per-mold combination cap;
+   a one-edit neighbour is a much stronger prior than a re-rolled mold,
+   so anchored candidates rank in a minimal-edit tier. The verifier
+   remains the only judge for all of them.
 
 This generates single-line repairs only. It does not plan, and composed
 structure is limited to one donor fragment spliced into one base mold; a
@@ -273,6 +294,9 @@ _INTENT_BONUS = 2  # docstring naming the donor operation outranks junk fragment
 # failing test covers and no passing test does (score 1) pays nothing.
 # Bounded so uncovered lines stay reachable inside the candidate budget.
 _LOCALIZATION_PENALTY = 32
+_MAX_TEST_LITERALS = 4  # assert literals reserved per type in the recall pool
+_MAX_ANCHORED_PER_LINE = 32  # one-edit neighbours rendered per eligible line
+_ANCHORED_RANK = 6  # minimal-edit tier: behind the best molds, ahead of re-rolls
 
 
 _SLOT_PARTS = frozenset({"{name}", "{number}", "{string}"})
@@ -392,26 +416,49 @@ def _mold_from_shape(shape: str) -> Mold:
 
 
 def _compose_molds(
-    base: Mold, fragments: Sequence[Fragment]
+    base: Mold, fragments: Sequence[Fragment], *, internal: bool = False
 ) -> list[tuple[Mold, Fragment]]:
     """Splice each donor fragment into a base mold at eligible points.
 
-    Attribute calls are inserted before an existing chain call or appended
-    to a chain/expression ending in ``)`` or a name slot; binary-operator
-    tails are appended to an expression ending in a slot or ``)``. A
-    fragment whose attribute already occurs in the base is skipped, so
-    composition never proposes ``.strip().strip()``.
+    Attribute calls are inserted before an existing chain call, appended
+    to a chain/expression ending in ``)`` or a name slot, or spliced
+    after a ``{name}`` slot inside an expression — a comprehension
+    element (``{name} in {name} for ...``), call argument or operand —
+    where the following text shows the name is a complete operand (an
+    operator/keyword, comma or closing bracket follows, not ``.`` or
+    ``(``). Binary-operator tails are appended to an expression ending
+    in a slot or ``)``. A fragment whose attribute already occurs in
+    the base is skipped, so composition never proposes
+    ``.strip().strip()``.
     """
     shape = "".join(base.parts)
     chain_positions = [
         match.start() for match in re.finditer(r"\.[A-Za-z_]\w*\(", shape)
+    ]
+    # Internal splices are opt-in per base: enabling them on every
+    # top-ranked corpus mold flooded the slug real-corpus budget
+    # (63 -> budget_exhausted, composed 254/300), because each base
+    # gained a fragment variant per internal name slot. The caller
+    # enables them only for the target line's own mold, where the
+    # anchored candidates also operate.
+    internal_positions = [
+        match.end()
+        for match in re.finditer(r"\{name\}", shape)
+        if match.end() < len(shape)
+        and re.match(
+            r"\s+(?:in|is|and|or|if|else|for)\b|\s*[,)\]}:]"
+            r"|\s*(?:==|!=|<=|>=|<|>|\+|-|\*|/|%|//|\*\*)",
+            shape[match.end() :],
+        )
     ]
     composed: dict[str, tuple[Mold, Fragment]] = {}
     for fragment in fragments:
         if fragment.kind == "attribute_call":
             if fragment.attribute and f".{fragment.attribute}(" in shape:
                 continue
-            positions = list(chain_positions)
+            positions = list(chain_positions) + (
+                internal_positions if internal else []
+            )
             if shape.endswith((")", "{name}")):
                 positions.append(len(shape))
         else:
@@ -425,14 +472,115 @@ def _compose_molds(
     return list(composed.values())
 
 
-def _recall_values(target: str, corpus: Sequence[str]) -> dict[str, list[str]]:
+def _anchored_candidates(
+    line: str,
+    fragments: Sequence[Fragment],
+    test_strings: Sequence[str],
+) -> list[str]:
+    """One-edit neighbours of the original line, values preserved.
+
+    Two edit kinds, both keeping every other token of the line verbatim:
+    substitute a string literal with an oracle-assert literal, and insert
+    a no-slot donor attribute fragment after an eligible name (operand,
+    comprehension element, call argument — not an attribute name, callee,
+    assignment/keyword target or ``for`` target). Slot-bearing fragments
+    are left to mold composition, which can instantiate their slots.
+    A fragment whose attribute already occurs in the line is skipped
+    (additive only, as in composition). Order: literal substitutions in
+    assert order, then insertions position-major (earliest operand
+    first) with fragments in the caller's ranked order. Bounded and
+    deterministic; the verifier decides, as for every candidate.
+    """
+    stripped = line.strip()
+    rendered: list[str] = []
+    seen: set[str] = set()
+
+    def add(candidate: str) -> None:
+        if candidate != stripped and candidate not in seen:
+            seen.add(candidate)
+            rendered.append(candidate)
+
+    for match in _TOKEN.finditer(stripped):
+        if match.lastgroup != "string":
+            continue
+        for value in test_strings[:_MAX_TEST_LITERALS]:
+            if value != match.group():
+                add(stripped[: match.start()] + value + stripped[match.end() :])
+    present_attributes = set(re.findall(r"\.([A-Za-z_]\w*)\s*\(", stripped))
+    usable = [
+        fragment
+        for fragment in fragments
+        if fragment.kind == "attribute_call"
+        and "{" not in fragment.shape
+        and fragment.attribute not in present_attributes
+    ]
+    positions: list[int] = []
+    for match in _TOKEN.finditer(stripped):
+        if match.lastgroup != "name" or keyword.iskeyword(match.group()):
+            continue
+        before = stripped[: match.start()].rstrip()
+        after = stripped[match.end() :]
+        if before.endswith(".") or re.search(r"\bfor$", before):
+            continue  # attribute name or for-target: not an operand
+        if after.startswith("(") or re.match(r"\s*=(?!=)", after):
+            continue  # callee or assignment/keyword target
+        positions.append(match.end())
+    for position in positions:
+        for fragment in usable:
+            add(stripped[:position] + fragment.shape + stripped[position:])
+            if len(rendered) >= _MAX_ANCHORED_PER_LINE:
+                return rendered
+    return rendered[:_MAX_ANCHORED_PER_LINE]
+
+
+def _assert_literals(test_source: str) -> tuple[list[str], list[str]]:
+    """String/number literals inside the oracle tests' ``assert`` statements.
+
+    Assertions state the expected behaviour, so their literals are the
+    strongest specification signal available in the known test-oracle
+    setting (a repair may need a literal that exists nowhere in the
+    target or corpus, e.g. an expected dict key). Literals elsewhere in
+    the test module (fixtures, fakes) are not recalled. Source order,
+    deduplicated, bounded by the caller.
+    """
+    strings: list[str] = []
+    numbers: list[str] = []
+    try:
+        tree = ast.parse(test_source)
+    except SyntaxError:
+        return strings, numbers
+    constants: list[ast.Constant] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assert):
+            constants.extend(
+                child
+                for child in ast.walk(node)
+                if isinstance(child, ast.Constant)
+            )
+    for node in sorted(constants, key=lambda n: (n.lineno, n.col_offset)):
+        if isinstance(node.value, str) and repr(node.value) not in strings:
+            strings.append(repr(node.value))
+        elif (
+            isinstance(node.value, (int, float))
+            and not isinstance(node.value, bool)
+            and repr(node.value) not in numbers
+        ):
+            numbers.append(repr(node.value))
+    return strings, numbers
+
+
+def _recall_values(
+    target: str, corpus: Sequence[str], test_source: str = ""
+) -> dict[str, list[str]]:
     """Slot values prioritised by target scope, then corpus frequency.
 
     Names and literals come from the AST, so docstring words never pollute
     the recall pools. Order is the priority: target parameters and in-scope
     names in source order (defined function/class names last), the target's
-    own literals in source order, then corpus literals by descending
-    frequency (shorter, then lexicographic, as deterministic tie-breaks).
+    own literals, a bounded beyond-cap reserve for the oracle asserts'
+    literals (expressible, without displacing the measured head), then
+    corpus literals by descending frequency (shorter, then lexicographic,
+    as deterministic tie-breaks).
     """
 
     def literals(source: str) -> tuple[list[str], list[str]]:
@@ -500,11 +648,37 @@ def _recall_values(target: str, corpus: Sequence[str]) -> dict[str, list[str]]:
         corpus_numbers.update(numbers)
 
     def pool(
-        own: list[str], frequent: Counter[str], *, reserve_single_char: bool = False
+        own: list[str],
+        frequent: Counter[str],
+        *,
+        reserve_single_char: bool = False,
+        test_values: list[str] | None = None,
     ) -> list[str]:
         ranked = sorted(frequent, key=lambda v: (-frequent[v], len(v), v))
+        # Oracle-assert literals get a bounded reserve appended beyond
+        # the pool cap: guaranteed expressible in mold instantiations
+        # even when the target's own literals fill the pool (the
+        # measured snapshot_name failure), without displacing anything
+        # already measured -- interleaving them at the head pushed the
+        # separator '-' down the slug pool (+28 candidates on the
+        # type-demotion fixture) and reserving the tail displaced '-'
+        # entirely (slug real-corpus 63 -> budget_exhausted). Early
+        # access to a test literal is the anchored substitution's job,
+        # not the pool's; the pool only guarantees expressibility.
+        test_reserve = [
+            value
+            for value in ordered_unique(test_values or [])
+            if value not in own
+        ][:_MAX_TEST_LITERALS]
+
+        def with_reserve(selected: list[str]) -> list[str]:
+            selected = ordered_unique(selected)[:_MAX_VALUES_PER_TYPE]
+            return selected + [
+                value for value in test_reserve if value not in selected
+            ]
+
         if not reserve_single_char:
-            return ordered_unique(own + ranked)[:_MAX_VALUES_PER_TYPE]
+            return with_reserve(own + ranked)
         # Stratified string recall: target literals, frequent literals up
         # to half the pool, then frequent single-character literals
         # (generic separators such as '-' or ':' transfer across modules,
@@ -534,14 +708,22 @@ def _recall_values(target: str, corpus: Sequence[str]) -> dict[str, list[str]]:
                 break
             if value not in selected:
                 selected.append(value)
-        return selected[:_MAX_VALUES_PER_TYPE]
+        return with_reserve(selected)
 
+    test_strings, test_numbers = _assert_literals(test_source)
     return {
         "name": names[:_MAX_VALUES_PER_TYPE],
         "string": pool(
-            ordered_unique(target_strings), corpus_strings, reserve_single_char=True
+            ordered_unique(target_strings),
+            corpus_strings,
+            reserve_single_char=True,
+            test_values=test_strings,
         ),
-        "number": pool(ordered_unique(target_numbers), corpus_numbers),
+        "number": pool(
+            ordered_unique(target_numbers),
+            corpus_numbers,
+            test_values=test_numbers,
+        ),
     }
 
 
@@ -902,6 +1084,7 @@ def propose_slotfill_repair(
         "candidates_skipped_invalid": 0,
         "candidates_skipped_equivalent": 0,
         "composed_candidates_tried": 0,
+        "anchored_candidates_tried": 0,
         "type_implausible_candidates_tried": 0,
         "spectrum_failing_tests": 0,
         "spectrum_passing_tests": 0,
@@ -922,7 +1105,8 @@ def propose_slotfill_repair(
     result["localized_lines"] = len(spectrum)
 
     molds = extract_molds(corpus)
-    values = _recall_values(instance.source, corpus)
+    values = _recall_values(instance.source, corpus, instance.test_source)
+    test_strings, _test_numbers = _assert_literals(instance.test_source)
     lines = instance.source.splitlines(keepends=True)
     tried_sources: set[str] = set()
     # Canonical keys already known to fail: every original line (the
@@ -1066,7 +1250,9 @@ def propose_slotfill_repair(
         target_attributes = set(re.findall(r"\.([A-Za-z_]\w*)\s*\(", line))
         composed: dict[str, tuple[Mold, Fragment]] = {}
         for base in bases:
-            for mold, fragment in _compose_molds(base, donor_fragments):
+            for mold, fragment in _compose_molds(
+                base, donor_fragments, internal=base == target_mold
+            ):
                 shape = "".join(mold.parts)
                 if shape in single_mold_shapes:
                     continue
@@ -1117,6 +1303,35 @@ def propose_slotfill_repair(
                     "mold_rank": mold_rank,
                     "kind": kind,
                     "rendered": _instantiations(mold, values),
+                    "next_combo": 0,
+                }
+            )
+        # Anchored one-edit neighbours of this line (internal fragment
+        # insertion / assert-literal substitution, values preserved).
+        # They rank in a minimal-edit tier rather than by mold ordinal:
+        # every other token is the original, unlike a mold instantiation
+        # that re-rolls all slots. Docstring-intent fragments first.
+        anchored_fragments = sorted(
+            donor_fragments,
+            key=lambda fragment: not fragment_intent(fragment),
+        )
+        anchored = _anchored_candidates(line, anchored_fragments, test_strings)
+        if anchored:
+            streams.append(
+                {
+                    "line_index": line_index,
+                    "line": line,
+                    "indent": indent,
+                    "priority": line_priority(line_index, line),
+                    "localization_penalty": round(
+                        (1.0 - spectrum.get(line_index, 0.0))
+                        * _LOCALIZATION_PENALTY
+                    )
+                    if spectrum
+                    else 0,
+                    "mold_rank": _ANCHORED_RANK,
+                    "kind": "anchored_edit",
+                    "rendered": anchored,
                     "next_combo": 0,
                 }
             )
@@ -1187,6 +1402,8 @@ def propose_slotfill_repair(
             result["type_implausible_candidates_tried"] += 1
         if stream["kind"] == "composed_molds":
             result["composed_candidates_tried"] += 1
+        if stream["kind"] == "anchored_edit":
+            result["anchored_candidates_tried"] += 1
         if _run_oracle(instance, candidate, timeout_seconds):
             result["proposal"] = candidate
             result["proposal_line"] = rendered
