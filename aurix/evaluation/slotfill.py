@@ -92,9 +92,11 @@ Mechanism, deliberately narrow and auditable:
    pools (bounded tail reserve, so a target with many literals
    cannot crowd them out — the known
    test-oracle setting of this benchmark, disclosed); and one-edit
-   *anchored* candidates edit the original line in place — insert a
-   no-slot donor fragment after an eligible name, or substitute a string
-   literal with an assert literal — preserving every other token and
+   *anchored* candidates edit the original line in place — flip a
+   boolean/comparison token (its own earlier tier: finite and
+   donor-free), insert a no-slot donor fragment after an eligible name,
+   or substitute a string literal with an assert literal — preserving
+   every other token and
    value. Anchoring matters because mold instantiation re-rolls every
    slot from the recall pools, so the exact original values of a
    multi-slot line are unreachable within the per-mold combination cap;
@@ -297,6 +299,23 @@ _LOCALIZATION_PENALTY = 32
 _MAX_TEST_LITERALS = 4  # assert literals reserved per type in the recall pool
 _MAX_ANCHORED_PER_LINE = 32  # one-edit neighbours rendered per eligible line
 _ANCHORED_RANK = 6  # minimal-edit tier: behind the best molds, ahead of re-rolls
+# Swap neighbours (boolean/comparison flip) are finite and donor-free,
+# the strongest one-edit prior; at the anchored rank the measured
+# check=False->True swap was never reached within 300 candidates
+# among 13 localized lines, so swaps rank in their own earlier tier.
+_SWAP_RANK = 2
+# Comparison operators eligible for anchored swap neighbours; the
+# lookarounds keep shifts (<<, >>), arrows (->) and augmented assignment
+# out. Complement first, then the boundary (off-by-one) neighbour.
+_COMPARISON = re.compile(r"(?<![<>=!+\-*/%&|^~])(==|!=|<=|>=|<|>)(?![<>=])")
+_COMPARISON_SWAPS = {
+    "==": ("!=",),
+    "!=": ("==",),
+    "<": (">=", "<="),
+    ">": ("<=", ">="),
+    "<=": (">", "<"),
+    ">=": ("<", ">"),
+}
 
 
 _SLOT_PARTS = frozenset({"{name}", "{number}", "{string}"})
@@ -472,24 +491,59 @@ def _compose_molds(
     return list(composed.values())
 
 
+def _swap_candidates(stripped: str) -> list[str]:
+    """Boolean/comparison one-token flips of a line, strings untouched.
+
+    Source position order; complement before boundary neighbour. Finite
+    and donor-free, unlike fragment insertions.
+    """
+    string_spans = [
+        (match.start(), match.end())
+        for match in _TOKEN.finditer(stripped)
+        if match.lastgroup == "string"
+    ]
+    swaps: list[tuple[int, int, str]] = []
+    for match in _TOKEN.finditer(stripped):
+        if match.lastgroup == "name" and match.group() in ("True", "False"):
+            flipped = "False" if match.group() == "True" else "True"
+            swaps.append((match.start(), match.end(), flipped))
+    for match in _COMPARISON.finditer(stripped):
+        if any(begin <= match.start() < end for begin, end in string_spans):
+            continue
+        for replacement in _COMPARISON_SWAPS[match.group()]:
+            swaps.append((match.start(), match.end(), replacement))
+    return [
+        stripped[:start] + replacement + stripped[end:]
+        for start, end, replacement in sorted(swaps)
+    ]
+
+
 def _anchored_candidates(
     line: str,
     fragments: Sequence[Fragment],
     test_strings: Sequence[str],
+    *,
+    swaps: bool = True,
 ) -> list[str]:
     """One-edit neighbours of the original line, values preserved.
 
-    Two edit kinds, both keeping every other token of the line verbatim:
+    Three edit kinds, all keeping every other token of the line verbatim:
+    swap a boolean literal or comparison operator for its complement
+    (plus the boundary neighbour for ``<``/``>``/``<=``/``>=``, the
+    off-by-one edit — the measured ``check=False`` -> ``True`` fix is
+    this neighbour, unreachable by mold ranking within budget),
     substitute a string literal with an oracle-assert literal, and insert
     a no-slot donor attribute fragment after an eligible name (operand,
     comprehension element, call argument — not an attribute name, callee,
     assignment/keyword target or ``for`` target). Slot-bearing fragments
     are left to mold composition, which can instantiate their slots.
     A fragment whose attribute already occurs in the line is skipped
-    (additive only, as in composition). Order: literal substitutions in
-    assert order, then insertions position-major (earliest operand
-    first) with fragments in the caller's ranked order. Bounded and
-    deterministic; the verifier decides, as for every candidate.
+    (additive only, as in composition). Swaps never rewrite inside a
+    string literal. Order: swaps in source position order, literal
+    substitutions in assert order, then insertions position-major
+    (earliest operand first) with fragments in the caller's ranked
+    order. Bounded and deterministic; the verifier decides, as for
+    every candidate.
     """
     stripped = line.strip()
     rendered: list[str] = []
@@ -499,6 +553,10 @@ def _anchored_candidates(
         if candidate != stripped and candidate not in seen:
             seen.add(candidate)
             rendered.append(candidate)
+
+    if swaps:
+        for candidate in _swap_candidates(stripped):
+            add(candidate)
 
     for match in _TOKEN.finditer(stripped):
         if match.lastgroup != "string":
@@ -1315,26 +1373,36 @@ def propose_slotfill_repair(
             donor_fragments,
             key=lambda fragment: not fragment_intent(fragment),
         )
-        anchored = _anchored_candidates(line, anchored_fragments, test_strings)
-        if anchored:
-            streams.append(
-                {
-                    "line_index": line_index,
-                    "line": line,
-                    "indent": indent,
-                    "priority": line_priority(line_index, line),
-                    "localization_penalty": round(
-                        (1.0 - spectrum.get(line_index, 0.0))
-                        * _LOCALIZATION_PENALTY
-                    )
-                    if spectrum
-                    else 0,
-                    "mold_rank": _ANCHORED_RANK,
-                    "kind": "anchored_edit",
-                    "rendered": anchored,
-                    "next_combo": 0,
-                }
-            )
+        # Swap neighbours rank earlier than the other anchored edits:
+        # finite, donor-free, single-token (see _SWAP_RANK).
+        for rendered, rank in (
+            (_swap_candidates(line.strip()), _SWAP_RANK),
+            (
+                _anchored_candidates(
+                    line, anchored_fragments, test_strings, swaps=False
+                ),
+                _ANCHORED_RANK,
+            ),
+        ):
+            if rendered:
+                streams.append(
+                    {
+                        "line_index": line_index,
+                        "line": line,
+                        "indent": indent,
+                        "priority": line_priority(line_index, line),
+                        "localization_penalty": round(
+                            (1.0 - spectrum.get(line_index, 0.0))
+                            * _LOCALIZATION_PENALTY
+                        )
+                        if spectrum
+                        else 0,
+                        "mold_rank": rank,
+                        "kind": "anchored_edit",
+                        "rendered": rendered,
+                        "next_combo": 0,
+                    }
+                )
 
     # Heap key: type-plausible candidates first (implausible ones are
     # demoted behind every plausible candidate, never excluded), then the
