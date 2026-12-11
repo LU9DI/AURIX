@@ -218,6 +218,59 @@ isto não é paridade com agentes de fronteira nem evidência em defeitos
 reais. Próximo passo natural continua sendo defeitos reais de histórico
 sem docstring-guia, medido contra o mesmo orçamento.
 
+## Deduplicação de candidatos equivalentes (2026-12-11, passo executado)
+
+O gargalo registrado acima foi atacado registrando os candidatos tentados:
+22 dos 86–106 candidatos do slug eram **equivalentes a um já tentado** —
+o mesmo reparo alcançado por moldes/fragmentos diferentes
+(`lower().strip().replace(...)`, `strip().lower().replace(...)` e
+`strip().replace(...).lower()` são um candidato só), caudas identidade
+(`replace(' ', ' ')`, `* 1`, `+ ''` em cadeia de texto) e uma cópia da
+linha original defeituosa com aspas trocadas. Correção, mesmo orçamento de
+300 e mesmo verificador: cada candidato é canonicalizado (dump da AST
+após reescritas que preservam o valor para `str`/`bytes`/número builtin —
+`replace(x, x)` identidade em cadeia de texto conhecida, `strip`/caixa
+idempotentes duplicados, comutação `strip`↔caixa sem argumento, caixa
+movida para dentro de `replace` com literais já invariantes à caixa,
+`* 1`, `+ ''` em texto conhecido; `+ 0` fica fora porque levanta para
+`str`) e duplicata canônica de candidato já tentado — ou da linha
+original, cujo baseline já falhou — é pulada sem consumir orçamento do
+oráculo, contada em `candidates_skipped_equivalent`. Fragmentos doadores
+já eram únicos por forma; a duplicação estava no candidato instanciado.
+
+Medição, mesmo protocolo (`PYTHONPATH=. python research/slotfill/run.py
+--real-corpus --corpus-limit N`; o corpus inclui o novo teste desta
+mudança, o módulo do gerador continua excluído):
+
+| Corpus | clamp | slug | calculator |
+|---|---|---|---|
+| 50 arquivos | 21 → 21 | 86 → **63** | 22 → 22 |
+| 100 arquivos | 20 → 20 | 106 → **83** | 16 → 16 |
+| 121 arquivos (limite 200) | 23 → 23 | 106 → **83** | 22 → 22 |
+
+Corpus escrito à mão: slug 6 → 4, clamp/calculator inalterados (18/3).
+Arquivos: `results-dedup-corpus50-2026-12-11.json`,
+`results-dedup-corpus100-2026-12-11.json`,
+`results-dedup-corpus200-2026-12-11.json`,
+`results-dedup-handwritten-2026-12-11.json`. Nos três corpora reais o
+slug pulou exatamente 23 equivalentes (22 duplicatas + a cópia da linha
+original) e nenhuma outra contagem mudou.
+
+Leitura honesta: ganho real mas limitado ao flood de cadeias de texto —
+clamp e calculator não tinham duplicatas canônicas antes da proposta
+(o único duplicata do calculator era via `+ 0`, excluído de propósito).
+A equivalência assume semântica builtin de `str`/`bytes`/número; uma
+classe customizada que distinga `strip().lower()` de `lower().strip()`
+teria o segundo candidato pulado, não apenas rebaixado — é o custo
+registrado da deduplicação, ao contrário do rebaixamento por tipo. São
+3 alvos de uma linha com docstring-guia; isto não é paridade com agentes
+de fronteira nem evidência em defeitos reais — esse passo foi executado
+em paralelo e está registrado na seção seguinte (0/3; o gargalo lá é
+localização da linha, que esta deduplicação não ataca: remedindo os três
+alvos de histórico com a deduplicação ativa, continuam 0/3
+`budget_exhausted` em 300, com 36/0/0 equivalentes pulados —
+`results-history-dedup-2026-12-11.json`).
+
 ## Defeitos reais de histórico, sem docstring-guia (2026-12-11, passo executado)
 
 O passo registrado acima foi executado (`run_history.py`,
