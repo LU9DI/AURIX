@@ -67,3 +67,39 @@ relação perto de 0,5), por isso **não** virou default universal: quem
 injeta um embedder calibra o próprio corte. Próximo passo continua sendo
 casos derivados de memórias reais do próprio repo, medidos contra estes
 números, antes de qualquer default mudar.
+
+## Casos reais do próprio repo + janela de candidatos (2026-12-11, passo executado)
+
+O passo registrado acima foi executado (`run_real.py`,
+`results-real-2026-12-11.json`): corpus de 129 parágrafos verbatim do
+`README.md` + `docs/ARCHITECTURE.md` + `docs/SAFETY.md` (90–600 chars, sem
+código/tabela/título, deduplicados, ordem de arquivo) como registros de
+memória, 21 queries de recall escritas à mão e ancoradas em frase verbatim
+única (assert em runtime), k=3, mais as 5 queries negativas do corte.
+
+Achado principal, anterior a qualquer ranking: `candidate_limit` documentado
+vai até 500 (`--memory-candidates` 1–500), mas SQLite e Postgres capavam
+`search(limit=...)` em 100 silenciosamente — `candidates500` era idêntico a
+`candidates100` (14/21, R@3/MRR 0,667 nos dois modos) porque os 29 registros
+mais antigos nunca entravam no ranking. Correção: cap dos dois backends
+100 → 500, alinhado ao contrato documentado, com teste de regressão
+(150 registros, fato mais antigo só alcançável com `candidate_limit=500`).
+
+| Config (k=3, 21 casos) | R@3 | MRR | Falsos positivos (negativas) |
+|---|---|---|---|
+| Lexical, candidatos 100 | 0,667 | 0,667 | 3/15 |
+| Lexical, candidatos 500 (pós-correção) | **1,0** | 0,976 | 3/15 |
+| Híbrido hashing, candidatos 100 | 0,667 | 0,667 | 15/15 |
+| Híbrido hashing, candidatos 500 | **1,0** | **1,0** | 15/15 |
+| Híbrido 500, `min_score=0,21` | **1,0** | **1,0** | **3/15** |
+| Híbrido 500, `min_score=0,30` | 1,0 | 1,0 | 3/15 |
+
+Leitura honesta: o gargalo aqui era a janela de candidatos, não o ranking —
+com a janela corrigida, lexical e híbrido acham 21/21 (queries com termos
+compartilhados, escritas contra fatos conhecidos; não é recall de usuário
+real nem paráfrase sem tokens). O corte 0,21 calibrado no sintético
+generalizou neste conjunto sem perder acerto e cortou falsos positivos de
+15/15 para 3/15 — mas não para 0/15 como no sintético, então continua
+opt-in, sem virar default. Próximo passo natural: queries sem tokens
+compartilhados sobre este mesmo corpus real (o regime onde o lexical é cego
+e o hashing só resolve morfologia), antes de qualquer default mudar.
