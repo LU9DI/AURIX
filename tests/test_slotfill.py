@@ -573,3 +573,48 @@ def test_test_assert_literal_recall_and_anchored_substitution():
     assert result["status"] == "verified_proposal"
     assert result["proposal_kind"] == "anchored_edit"
     assert "'snapshot_name': name" in result["proposal_line"]
+
+
+def test_anchored_swap_neighbours_boolean_and_comparison():
+    # Measured real-history bottleneck (research/slotfill): the hunks fix
+    # is a boolean-literal swap (check=False -> True) that mold ranking
+    # never reached in 300 among the localized lines. Anchored one-edit
+    # neighbours must include boolean flips and comparison complements,
+    # preserving every other token -- and must never rewrite the inside
+    # of a string literal that merely contains those characters.
+    from aurix.evaluation.slotfill import _anchored_candidates
+
+    anchored = _anchored_candidates(
+        "    out = run(cmd, check=False).stdout", [], []
+    )
+    assert anchored[0] == "out = run(cmd, check=True).stdout"
+
+    anchored = _anchored_candidates("    if count < limit:", [], [])
+    assert "if count >= limit:" in anchored
+    assert "if count <= limit:" in anchored  # boundary (off-by-one) neighbour
+
+    anchored = _anchored_candidates("    return label == 'True < False'", [], [])
+    assert "return label != 'True < False'" in anchored
+    assert not any("'False" in candidate for candidate in anchored)
+    assert not any("True >" in candidate for candidate in anchored)
+
+    instance = SkillInstance(
+        instance_id="loud",
+        module_name="loud_target",
+        source=(
+            "def run(check=False):\n"
+            "    return check\n\n\n"
+            "def fetch():\n"
+            "    return run(check=False)\n"
+        ),
+        test_source=(
+            "from loud_target import fetch\n\n"
+            "def test_fetch_fails_loudly():\n"
+            "    assert fetch() is True\n"
+        ),
+    )
+    corpus = ["def clean(name):\n    return name.strip()\n"]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "anchored_edit"
+    assert "check=True" in result["proposal_line"]

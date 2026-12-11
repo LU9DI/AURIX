@@ -400,3 +400,46 @@ natural: vizinhos ancorados de troca (booleano, operador de comparação)
 e/ou composição de duas edições ancoradas, medidos contra estes mesmos
 três alvos e orçamento — medido, não presumido. Nenhuma proposta errada
 foi emitida; o verificador continua sendo o único juiz.
+
+## Vizinhos ancorados de troca (2026-12-11, passo executado)
+
+O passo registrado acima foi executado na metade da troca: vizinhos
+ancorados de um token — booleano (`True`↔`False`) e operador de
+comparação (complemento primeiro, depois o vizinho de fronteira
+`<`→`<=` etc., o erro off-by-one) — preservando todos os outros
+tokens e sem reescrever dentro de literal string. A medição expôs um
+segundo gargalo, de ranking: com as trocas no mesmo tier ancorado
+(rank 6) das inserções/substituições, o `check=True` do `hunks`
+continuava inalcançável em 300 (só 7 ancorados tentados entre as 13
+linhas localizadas; a troca era o 3º ancorado da linha defeituosa e a
+diagonal molde×combinação das outras linhas consumia o orçamento).
+Como trocas são finitas e sem doador — o prior de uma edição mais
+forte — elas ganharam tier próprio mais cedo (rank 2); inserções e
+substituições seguem no rank 6. O rank foi escolhido medindo: rank 6
+global não alcança, rank 0 global custou +10/+6 nos sintéticos
+(clamp/slug), troca-sozinha em rank 2 custa +1 no clamp e nada nos
+outros dois.
+
+Medição, mesmo protocolo e orçamento de 300
+(`results-history-swap-2026-12-11.json`; baseline geração interna:
+1/3):
+
+| Alvo | Status | Candidatos | Ancorados tentados |
+|---|---|---|---|
+| `_is_ignored` case-insensitive | **verified_proposal** | 69 | 6 |
+| `hunks` `check=False`→`True` | **verified_proposal** | 128 | 3 |
+| `snapshot_path`→`snapshot_name` | budget_exhausted (300) | 300 | 17 |
+
+Sem regressão de status nos sintéticos com corpus real de 50 arquivos
+(`results-swap-real-corpus-2026-12-11.json`): clamp 22 (21 antes; +1 é
+o custo medido de uma troca tentada), slug 69 e calculator 22
+(idênticos).
+
+Leitura honesta: **2/3 em defeitos reais** (era 1/3), n=3, sem alegação
+de generalização nem paridade; o rank 2 foi calibrado nestes mesmos
+alvos, o que é ajuste ao benchmark divulgado, não evidência fora dele.
+O restante (`snapshot_name`) segue exigindo duas edições coordenadas
+(chave `'snapshot_name'` **e** `str(root)` → `root.name`); próximo
+passo natural: composição de duas edições ancoradas, medida contra
+estes mesmos três alvos e orçamento — medido, não presumido. Nenhuma
+proposta errada foi emitida; o verificador continua sendo o único juiz.
