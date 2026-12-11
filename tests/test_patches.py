@@ -2297,3 +2297,25 @@ def test_revert_does_not_finalize_when_target_has_external_edit(tmp_path):
     report = inspect_transactions(root)
     row = next(item for item in report["transactions"] if item["proposal_id"] == proposal_id)
     assert row["status"] == "manual_intervention_required"
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        ".kube/config",
+        ".docker/config.json",
+        ".aws/credentials",
+        "certs/server.pem",
+        "keys/signing.key",
+        "infra/main.tfstate",
+        "credentials.json",
+        ".env.production",
+        "id_ed25519",
+    ],
+)
+def test_validate_patch_refuses_sensitive_targets(tmp_path, target):
+    from aurix.tools.patches import _validate_patch
+
+    patch = f"--- a/{target}\n+++ b/{target}\n@@ -1 +1 @@\n-old\n+new\n"
+    with pytest.raises(PermissionError, match="sensitive files"):
+        _validate_patch(tmp_path, patch)

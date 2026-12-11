@@ -48,6 +48,13 @@ class SQLiteMemory:
         limit = max(1, min(int(limit), 100))
         terms = [t for t in query.lower().split() if len(t) > 1][:8]
         sql, params, clauses = "SELECT * FROM memories", [], []
+        # TTL (docs/ARCHITECTURE.md: provenance/timestamp/scope/deletion):
+        # expired records are invisible to search and removable via purge.
+        clauses.append(
+            "(json_extract(metadata, '$.ttl_seconds') IS NULL OR "
+            "datetime(created_at, '+' || json_extract(metadata, '$.ttl_seconds') "
+            "|| ' seconds') > datetime('now'))"
+        )
         if scope:
             clauses.append("scope = ?")
             params.append(scope)
@@ -70,6 +77,22 @@ class SQLiteMemory:
             }
             for r in rows
         ]
+
+    def purge_expired(self, *, scope: str | None = None) -> int:
+        """Delete records whose ttl_seconds has elapsed; return the count."""
+        condition = (
+            "json_extract(metadata, '$.ttl_seconds') IS NOT NULL AND "
+            "datetime(created_at, '+' || json_extract(metadata, '$.ttl_seconds') "
+            "|| ' seconds') <= datetime('now')"
+        )
+        with self._connect() as conn:
+            cursor = conn.execute(
+                f"DELETE FROM memories WHERE {condition}"
+                if scope is None
+                else f"DELETE FROM memories WHERE scope = ? AND {condition}",
+                () if scope is None else (scope,),
+            )
+            return int(cursor.rowcount)
 
     def delete(self, memory_id: int, *, scope: str | None = None) -> bool:
         if isinstance(memory_id, bool) or not isinstance(memory_id, int) or memory_id < 1:

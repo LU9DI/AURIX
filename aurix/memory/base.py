@@ -19,6 +19,10 @@ class MemoryStore(Protocol):
         """Return recent matching records, optionally constrained to a scope."""
         ...
 
+    def purge_expired(self, *, scope: str | None = None) -> int:
+        """Delete records whose metadata ttl_seconds has elapsed."""
+        ...
+
     def delete(self, memory_id: int, *, scope: str | None = None) -> bool:
         """Delete one record, optionally requiring that it belongs to a scope."""
         ...

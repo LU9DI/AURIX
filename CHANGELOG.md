@@ -1,3 +1,23 @@
+## Unreleased — Audit fixes and cpu-only-agent backlog steps 1-4 (2026-12-11)
+
+- Security: REA refuses option-like queries; knowledge indexing and patch
+  proposals refuse sensitive paths via the workspace policy; provider HTTP
+  responses are size-bounded, ignore proxy env, and Ollama base URLs are
+  validated (remote plain-HTTP Ollama is now refused).
+- Backlog step 1: structural-role ranking in the structured provider plus a
+  read-only Python AST index tool (`ast_index`: symbols, import graph,
+  cycles, ambiguous symbols, parse cache); definition tasks consult it first.
+- Backlog step 2: AURIX-IGE-01 minimal protocol executed — one verified
+  skill, transfer measured on unseen instances (research/ige01/).
+- Backlog step 3: test-oracle provider comparison under identical
+  tasks/budget (structured 0/3, ngram 0/3 measured honestly).
+- Backlog step 4: mold/slot candidate generation behind the test verifier;
+  only oracle-passing candidates become proposals (research/slotfill/).
+- Memory records support `ttl_seconds` expiry with purge and validated
+  `source` provenance; labelled retrieval-quality metrics harness added.
+- A bounded autonomous daemon now terminates under sustained low memory
+  instead of waiting forever for `max_cycles` to advance.
+
 ## 0.85.0 — Cross-process lock verification and directory durability
 
 - Added a real subprocess regression test proving a second process cannot enter a workspace while another AURIX process owns the operation lock.

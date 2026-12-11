@@ -1,0 +1,277 @@
+"""AURIX-IGE-01 minimal protocol: one verified skill, measured transfer.
+
+Backlog origin: research/cpu-only-agent/README.md, specified next step 2 —
+"Executar AURIX-IGE-01 (PR #19) em escala mínima: uma habilidade verificada,
+transferência medida em instâncias inéditas" (PR #19 itself is documentation
+only and is not copied here; this is an independent minimal execution).
+
+Protocol, deliberately strict so a "skill" cannot be claimed from one success:
+
+1. Acquisition: the skill transform is applied to one instance whose oracle
+   tests fail on the original source. The skill is *verified* only if the
+   transformed source passes those tests. A baseline that already passes
+   proves nothing and does not verify the skill.
+2. Promotion gate: if acquisition does not verify, transfer instances are
+   not run at all — an unverified skill is never exercised as if trusted.
+3. Transfer: verified skills are measured on unseen instances. "Unseen" is
+   enforced, not asserted: every transfer instance must have a distinct
+   content digest from the acquisition instance and from each other, so the
+   acquisition instance cannot be replayed to inflate the rate. Each
+   transfer instance is measured before and after the transform, including
+   negative controls where the correct behaviour is to change nothing.
+
+Instances are single-module Python sources with pytest oracle tests, run in
+a disposable temporary directory with a bounded timeout. This executes the
+supplied tests, so explicit confirmation is required, matching the other
+evaluation harnesses. It is not a sandbox.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from aurix import __version__
+
+_MAX_TRANSFER = 50
+_MAX_SOURCE_BYTES = 200_000
+
+
+@dataclass(frozen=True)
+class SkillInstance:
+    """One oracle instance: a module source plus its pytest tests."""
+
+    instance_id: str
+    module_name: str
+    source: str
+    test_source: str
+
+    @property
+    def digest(self) -> str:
+        payload = f"{self.module_name}\0{self.source}\0{self.test_source}"
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class Skill:
+    """A deterministic source transform claimed as a reusable skill.
+
+    ``transform`` returns the rewritten source, or ``None`` when the skill
+    does not apply. Returning the input unchanged is treated as not applied.
+    """
+
+    name: str
+    description: str
+    transform: Callable[[str], str | None]
+
+
+def _validate_instance(instance: SkillInstance) -> None:
+    if not isinstance(instance.instance_id, str) or not instance.instance_id.strip():
+        raise ValueError("instance_id must be a non-empty string")
+    if not instance.module_name.isidentifier():
+        raise ValueError(f"Instance {instance.instance_id}: module_name must be an identifier")
+    for label, text in (("source", instance.source), ("test_source", instance.test_source)):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"Instance {instance.instance_id}: {label} must be non-empty")
+        if len(text.encode("utf-8")) > _MAX_SOURCE_BYTES:
+            raise ValueError(f"Instance {instance.instance_id}: {label} exceeds size limit")
+
+
+def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int) -> bool:
+    """Run the instance tests against ``source`` in a disposable directory."""
+    with tempfile.TemporaryDirectory(prefix="aurix-ige01-") as tmp:
+        root = Path(tmp)
+        (root / f"{instance.module_name}.py").write_text(source, encoding="utf-8")
+        (root / f"test_{instance.module_name}.py").write_text(
+            instance.test_source, encoding="utf-8"
+        )
+        try:
+            completed = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                 f"test_{instance.module_name}.py"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return False
+        return completed.returncode == 0
+
+
+def _measure(skill: Skill, instance: SkillInstance, timeout_seconds: int) -> dict[str, Any]:
+    baseline_passed = _run_oracle(instance, instance.source, timeout_seconds)
+    candidate = skill.transform(instance.source)
+    applied = candidate is not None and candidate != instance.source
+    candidate_passed = (
+        _run_oracle(instance, candidate, timeout_seconds) if applied else baseline_passed
+    )
+    if not applied:
+        status = "not_applied"
+    elif candidate_passed and not baseline_passed:
+        status = "fixed"
+    elif candidate_passed and baseline_passed:
+        status = "already_passing"
+    elif baseline_passed:
+        status = "regressed"
+    else:
+        status = "still_failing"
+    return {
+        "instance_id": instance.instance_id,
+        "digest": instance.digest,
+        "baseline_passed": baseline_passed,
+        "applied": applied,
+        "candidate_passed": candidate_passed,
+        "status": status,
+    }
+
+
+def run_ige01(
+    skill: Skill,
+    acquisition: SkillInstance,
+    transfer: Sequence[SkillInstance],
+    *,
+    confirm: bool = False,
+    timeout_seconds: int = 30,
+) -> dict[str, Any]:
+    """Execute the minimal IGE-01 protocol for one skill. See module docstring."""
+    if not confirm:
+        raise PermissionError(
+            "Explicit confirmation is required to run IGE-01 because it "
+            "executes the supplied oracle tests"
+        )
+    if not isinstance(skill.name, str) or not skill.name.strip() or not callable(skill.transform):
+        raise ValueError("Skill requires a non-empty name and a callable transform")
+    if not transfer or len(transfer) > _MAX_TRANSFER:
+        raise ValueError(f"IGE-01 requires 1-{_MAX_TRANSFER} transfer instances")
+    if (
+        isinstance(timeout_seconds, bool)
+        or not isinstance(timeout_seconds, int)
+        or not 1 <= timeout_seconds <= 300
+    ):
+        raise ValueError("timeout_seconds must be an integer between 1 and 300")
+    _validate_instance(acquisition)
+    seen_ids = {acquisition.instance_id}
+    seen_digests = {acquisition.digest}
+    for instance in transfer:
+        _validate_instance(instance)
+        if instance.instance_id in seen_ids:
+            raise ValueError(f"Duplicate instance id: {instance.instance_id}")
+        seen_ids.add(instance.instance_id)
+        if instance.digest in seen_digests:
+            raise ValueError(
+                f"Transfer instance {instance.instance_id} is not unseen: "
+                "its digest duplicates the acquisition or another transfer instance"
+            )
+        seen_digests.add(instance.digest)
+
+    started = time.perf_counter()
+    acquisition_result = _measure(skill, acquisition, timeout_seconds)
+    verified = acquisition_result["status"] == "fixed"
+    transfer_results = (
+        [_measure(skill, instance, timeout_seconds) for instance in transfer]
+        if verified
+        else []
+    )
+    fixed = sum(1 for r in transfer_results if r["status"] == "fixed")
+    regressed = sum(1 for r in transfer_results if r["status"] == "regressed")
+    return {
+        "protocol": "AURIX-IGE-01-minimal",
+        "aurix_version": __version__,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "skill": {"name": skill.name, "description": skill.description},
+        "verified": verified,
+        "acquisition": acquisition_result,
+        "transfer": transfer_results,
+        "transfer_summary": {
+            "instances": len(transfer_results),
+            "fixed": fixed,
+            "regressed": regressed,
+            "candidate_passed": sum(1 for r in transfer_results if r["candidate_passed"]),
+            "baseline_passed": sum(1 for r in transfer_results if r["baseline_passed"]),
+        },
+        "duration_seconds": round(time.perf_counter() - started, 3),
+        "limitations": [
+            "One skill and a handful of instances: a transfer count, not a "
+            "generalisation rate for arbitrary code.",
+            "Oracle tests are supplied with the instances; passing them is "
+            "the only correctness criterion.",
+            "Transforms are deterministic source rewrites; no model is involved.",
+        ],
+    }
+
+
+# --- The one concrete skill exercised at minimal scale -----------------------
+#
+# Intent/operator mismatch: a function whose docstring declares an arithmetic
+# intent ("sum", "difference", "product") but whose single returned binary
+# operation uses a different operator. The skill rewrites only the operator,
+# located via AST node positions, and abstains (None) on anything ambiguous:
+# no docstring intent, multiple returns, non-binary return, or an operator
+# that already matches the intent. Abstention is what makes negative
+# controls pass unchanged instead of being "fixed" into regressions.
+
+_INTENT_OPERATORS: dict[str, tuple[type[ast.operator], str]] = {
+    "sum": (ast.Add, "+"),
+    "difference": (ast.Sub, "-"),
+    "product": (ast.Mult, "*"),
+}
+_ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div)
+
+
+def repair_intent_operator_mismatch(source: str) -> str | None:
+    """Rewrite a returned operator that contradicts the docstring intent."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    if len(functions) != 1:
+        return None
+    function = functions[0]
+    docstring = (ast.get_docstring(function) or "").lower()
+    intents = [word for word in _INTENT_OPERATORS if word in docstring]
+    if len(intents) != 1:
+        return None
+    expected_type, expected_symbol = _INTENT_OPERATORS[intents[0]]
+    returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+    if len(returns) != 1 or not isinstance(returns[0].value, ast.BinOp):
+        return None
+    binop = returns[0].value
+    if isinstance(binop.op, expected_type) or not isinstance(binop.op, _ARITHMETIC):
+        return None
+    # Replace only the operator token between the operands, preserving the
+    # rest of the source byte-for-byte.
+    lines = source.splitlines(keepends=True)
+    left_end_line = binop.left.end_lineno
+    if left_end_line is None or binop.right.lineno != left_end_line:
+        return None
+    line = lines[left_end_line - 1]
+    segment = line[binop.left.end_col_offset : binop.right.col_offset]
+    stripped = segment.strip()
+    if stripped not in {"+", "-", "*", "/"}:
+        return None
+    offset = segment.index(stripped)
+    start = binop.left.end_col_offset + offset
+    lines[left_end_line - 1] = line[:start] + expected_symbol + line[start + len(stripped) :]
+    return "".join(lines)
+
+
+INTENT_OPERATOR_SKILL = Skill(
+    name="repair-intent-operator-mismatch",
+    description=(
+        "Rewrite a single returned arithmetic operator that contradicts the "
+        "function docstring intent (sum/difference/product); abstain otherwise."
+    ),
+    transform=repair_intent_operator_mismatch,
+)

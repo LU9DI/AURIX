@@ -1,0 +1,605 @@
+{
+  "schema_version": 1,
+  "benchmark": "oracle-comparison-v1",
+  "metadata": {
+    "created_at": "2026-12-11T17:30:07.769676+00:00",
+    "aurix_version": "0.85.0",
+    "python_version": "3.12.3",
+    "suite_sha256": "79a33a1f3aa47a20d45432a9caf2fd0e97435f8a29f28694f8148a50176e8584",
+    "budget": {
+      "max_steps": 8,
+      "timeout_seconds": 60,
+      "repetitions": 1,
+      "isolation": "trusted",
+      "sandbox_image": null
+    }
+  },
+  "providers": {
+    "structured": {
+      "provider_class": "aurix.providers.structured.StructuredProvider",
+      "cases": 3,
+      "repetitions": 1,
+      "executions": 3,
+      "passed": 0,
+      "failed": 3,
+      "pass_rate": 0.0,
+      "demonstrated_fixes": 0,
+      "demonstrated_fix_rate": 0.0,
+      "status_counts": {
+        "no_unique_proposal": 3
+      },
+      "run_duration_median_ms": 4712.2,
+      "case_outcomes": [
+        {
+          "id": "autonomous-fix-add-subtraction-bug",
+          "repetition": 0,
+          "status": "no_unique_proposal",
+          "passed": false,
+          "demonstrated_fix": false
+        },
+        {
+          "id": "autonomous-fix-clamp-upper-bound",
+          "repetition": 0,
+          "status": "no_unique_proposal",
+          "passed": false,
+          "demonstrated_fix": false
+        },
+        {
+          "id": "autonomous-fix-slugify-case-and-separator",
+          "repetition": 0,
+          "status": "no_unique_proposal",
+          "passed": false,
+          "demonstrated_fix": false
+        }
+      ],
+      "runs": [
+        {
+          "schema_version": 1,
+          "benchmark": "autonomous-patch-v1",
+          "metadata": {
+            "created_at": "2026-12-11T17:30:02.035559+00:00",
+            "aurix_version": "0.85.0",
+            "python_version": "3.12.3",
+            "suite_sha256": "79a33a1f3aa47a20d45432a9caf2fd0e97435f8a29f28694f8148a50176e8584",
+            "isolation": "trusted",
+            "sandbox_image": null,
+            "provider_class": "aurix.providers.structured.StructuredProvider"
+          },
+          "cases": 3,
+          "passed": 0,
+          "failed": 3,
+          "pass_rate": 0.0,
+          "demonstrated_fixes": 0,
+          "duration_ms": 4712.2,
+          "results": [
+            {
+              "id": "autonomous-fix-add-subtraction-bug",
+              "status": "no_unique_proposal",
+              "passed": false,
+              "baseline": {
+                "suite": "pytest",
+                "isolation": "trusted",
+                "sandbox_image": null,
+                "sandbox_image_id": null,
+                "runtime_fingerprint": {
+                  "python_version": "3.12.3",
+                  "python_implementation": "CPython",
+                  "system": "Linux",
+                  "release": "7.0.0-56-generic",
+                  "machine": "x86_64"
+                },
+                "command": [
+                  "/tmp/aurix-venv/bin/python",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "--"
+                ],
+                "returncode": 1,
+                "passed": false,
+                "timed_out": false,
+                "duration_ms": 1501.45,
+                "stdout": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_____________________________ test_add_returns_sum _____________________________\n\n    def test_add_returns_sum():\n>       assert add(2, 3) == 5\nE       assert -1 == 5\nE        +  where -1 = add(2, 3)\n\ntest_calculator.py:5: AssertionError\n=========================== short test summary info ============================\nFAILED test_calculator.py::test_add_returns_sum - assert -1 == 5\n1 failed in 0.03s\n",
+                "stderr": "",
+                "output_truncated": false,
+                "security_note": "Trusted workspace only; this runner is not a sandbox."
+              },
+              "agent": {
+                "status": "needs_context",
+                "message": "No lexical evidence found for 'calculator.py', 'propose_patch', 'incorrectly'. The structured CPU-only provider cannot answer without workspace evidence; rephrase with an identifier, file name, or quoted term, or use a generation provider.",
+                "steps": 5,
+                "trace": [
+                  {
+                    "step": 1,
+                    "latency_ms": 1.32,
+                    "response_chars": 67,
+                    "estimated_input_tokens": 820,
+                    "estimated_output_tokens": 17,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "inspect_project",
+                    "tool_result_chars": 526,
+                    "tool_status": "completed"
+                  },
+                  {
+                    "step": 2,
+                    "latency_ms": 0.33,
+                    "response_chars": 101,
+                    "estimated_input_tokens": 984,
+                    "estimated_output_tokens": 26,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "search_text",
+                    "tool_result_chars": 2
+                  },
+                  {
+                    "step": 3,
+                    "latency_ms": 0.45,
+                    "response_chars": 101,
+                    "estimated_input_tokens": 1017,
+                    "estimated_output_tokens": 26,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "search_text",
+                    "tool_result_chars": 2
+                  },
+                  {
+                    "step": 4,
+                    "latency_ms": 0.33,
+                    "response_chars": 99,
+                    "estimated_input_tokens": 1050,
+                    "estimated_output_tokens": 25,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "search_text",
+                    "tool_result_chars": 2
+                  },
+                  {
+                    "step": 5,
+                    "latency_ms": 0.82,
+                    "response_chars": 280,
+                    "estimated_input_tokens": 1083,
+                    "estimated_output_tokens": 70,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "need_context"
+                  }
+                ]
+              },
+              "proposal_count": 0
+            },
+            {
+              "id": "autonomous-fix-clamp-upper-bound",
+              "status": "no_unique_proposal",
+              "passed": false,
+              "baseline": {
+                "suite": "pytest",
+                "isolation": "trusted",
+                "sandbox_image": null,
+                "sandbox_image_id": null,
+                "runtime_fingerprint": {
+                  "python_version": "3.12.3",
+                  "python_implementation": "CPython",
+                  "system": "Linux",
+                  "release": "7.0.0-56-generic",
+                  "machine": "x86_64"
+                },
+                "command": [
+                  "/tmp/aurix-venv/bin/python",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "--"
+                ],
+                "returncode": 1,
+                "passed": false,
+                "timed_out": false,
+                "duration_ms": 1675.29,
+                "stdout": "..F                                                                      [100%]\n=================================== FAILURES ===================================\n____________________________ test_clamp_above_range ____________________________\n\n    def test_clamp_above_range():\n>       assert clamp(99, 0, 10) == 10\nE       assert 0 == 10\nE        +  where 0 = clamp(99, 0, 10)\n\ntest_clamp.py:13: AssertionError\n=========================== short test summary info ============================\nFAILED test_clamp.py::test_clamp_above_range - assert 0 == 10\n1 failed, 2 passed in 0.09s\n",
+                "stderr": "",
+                "output_truncated": false,
+                "security_note": "Trusted workspace only; this runner is not a sandbox."
+              },
+              "agent": {
+                "status": "needs_context",
+                "message": "No lexical evidence found for 'clamp.py', 'propose_patch', 'reviewable'. The structured CPU-only provider cannot answer without workspace evidence; rephrase with an identifier, file name, or quoted term, or use a generation provider.",
+                "steps": 5,
+                "trace": [
+                  {
+                    "step": 1,
+                    "latency_ms": 0.27,
+                    "response_chars": 67,
+                    "estimated_input_tokens": 839,
+                    "estimated_output_tokens": 17,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "inspect_project",
+                    "tool_result_chars": 519,
+                    "tool_status": "completed"
+                  },
+                  {
+                    "step": 2,
+                    "latency_ms": 0.21,
+                    "response_chars": 96,
+                    "estimated_input_tokens": 1002,
+                    "estimated_output_tokens": 24,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "search_text",
+                    "tool_result_chars": 2
+                  },
+                  {
+                    "step": 3,
+                    "latency_ms": 0.21,
+                    "response_chars": 101,
+                    "estimated_input_tokens": 1035,
+                    "estimated_output_tokens": 26,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "search_text",
+                    "tool_result_chars": 2
+                  },
+                  {
+                    "step": 4,
+                    "latency_ms": 0.2,
+                    "response_chars": 98,
+                    "estimated_input_tokens": 1068,
+                    "estimated_output_tokens": 25,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "search_text",
+                    "tool_result_chars": 2
+                  },
+                  {
+                    "step": 5,
+                    "latency_ms": 0.29,
+                    "response_chars": 274,
+                    "estimated_input_tokens": 1101,
+                    "estimated_output_tokens": 69,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "need_context"
+                  }
+                ]
+              },
+              "proposal_count": 0
+            },
+            {
+              "id": "autonomous-fix-slugify-case-and-separator",
+              "status": "no_unique_proposal",
+              "passed": false,
+              "baseline": {
+                "suite": "pytest",
+                "isolation": "trusted",
+                "sandbox_image": null,
+                "sandbox_image_id": null,
+                "runtime_fingerprint": {
+                  "python_version": "3.12.3",
+                  "python_implementation": "CPython",
+                  "system": "Linux",
+                  "release": "7.0.0-56-generic",
+                  "machine": "x86_64"
+                },
+                "command": [
+                  "/tmp/aurix-venv/bin/python",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "--"
+                ],
+                "returncode": 1,
+                "passed": false,
+                "timed_out": false,
+                "duration_ms": 1487.7,
+                "stdout": "FF                                                                       [100%]\n=================================== FAILURES ===================================\n____________________ test_slugify_lowercases_and_hyphenates ____________________\n\n    def test_slugify_lowercases_and_hyphenates():\n>       assert slugify(\"Hello World\") == \"hello-world\"\nE       AssertionError: assert 'Hello_World' == 'hello-world'\nE         \nE         - hello-world\nE         + Hello_World\n\ntest_slug.py:5: AssertionError\n____________________ test_slugify_strips_surrounding_space _____________________\n\n    def test_slugify_strips_surrounding_space():\n>       assert slugify(\"  Aurix Agent  \") == \"aurix-agent\"\nE       AssertionError: assert 'Aurix_Agent' == 'aurix-agent'\nE         \nE         - aurix-agent\nE         + Aurix_Agent\n\ntest_slug.py:9: AssertionError\n=========================== short test summary info ============================\nFAILED test_slug.py::test_slugify_lowercases_and_hyphenates - AssertionError:...\nFAILED test_slug.py::test_slugify_strips_surrounding_space - AssertionError: ...\n2 failed in 0.03s\n",
+                "stderr": "",
+                "output_truncated": false,
+                "security_note": "Trusted workspace only; this runner is not a sandbox."
+              },
+              "agent": {
+                "status": "needs_context",
+                "message": "Evidence found by deterministic lexical search for 'Hello World':\n- test_slug.py:5 — assert slugify(\"Hello World\") == \"hello-world\"\nThe structured CPU-only provider does not generate code changes; use this evidence with a generation provider or edit manually, then verify with the test suite.",
+                "steps": 4,
+                "trace": [
+                  {
+                    "step": 1,
+                    "latency_ms": 0.32,
+                    "response_chars": 67,
+                    "estimated_input_tokens": 833,
+                    "estimated_output_tokens": 17,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "inspect_project",
+                    "tool_result_chars": 527,
+                    "tool_status": "completed"
+                  },
+                  {
+                    "step": 2,
+                    "latency_ms": 3.23,
+                    "response_chars": 99,
+                    "estimated_input_tokens": 998,
+                    "estimated_output_tokens": 25,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "search_text",
+                    "tool_result_chars": 103
+                  },
+                  {
+                    "step": 3,
+                    "latency_ms": 0.79,
+                    "response_chars": 116,
+                    "estimated_input_tokens": 1056,
+                    "estimated_output_tokens": 29,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "tool_call",
+                    "tool": "read_file",
+                    "tool_result_chars": 377
+                  },
+                  {
+                    "step": 4,
+                    "latency_ms": 0.34,
+                    "response_chars": 339,
+                    "estimated_input_tokens": 1183,
+                    "estimated_output_tokens": 85,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "action": "need_context"
+                  }
+                ]
+              },
+              "proposal_count": 0
+            }
+          ],
+          "limitations": [
+            "Model patch generation is autonomous only within the configured provider's response.",
+            "Passing tests prove only behavior covered by those tests.",
+            "Trusted execution is not an OS sandbox; use a reviewed local Docker image for untrusted code.",
+            "Each task is evaluated once; repeat runs to estimate variance."
+          ]
+        }
+      ]
+    },
+    "ngram": {
+      "provider_class": "aurix.providers.ngram.NgramProvider",
+      "cases": 3,
+      "repetitions": 1,
+      "executions": 3,
+      "passed": 0,
+      "failed": 3,
+      "pass_rate": 0.0,
+      "demonstrated_fixes": 0,
+      "demonstrated_fix_rate": 0.0,
+      "status_counts": {
+        "no_unique_proposal": 3
+      },
+      "run_duration_median_ms": 5730.85,
+      "case_outcomes": [
+        {
+          "id": "autonomous-fix-add-subtraction-bug",
+          "repetition": 0,
+          "status": "no_unique_proposal",
+          "passed": false,
+          "demonstrated_fix": false
+        },
+        {
+          "id": "autonomous-fix-clamp-upper-bound",
+          "repetition": 0,
+          "status": "no_unique_proposal",
+          "passed": false,
+          "demonstrated_fix": false
+        },
+        {
+          "id": "autonomous-fix-slugify-case-and-separator",
+          "repetition": 0,
+          "status": "no_unique_proposal",
+          "passed": false,
+          "demonstrated_fix": false
+        }
+      ],
+      "runs": [
+        {
+          "schema_version": 1,
+          "benchmark": "autonomous-patch-v1",
+          "metadata": {
+            "created_at": "2026-12-11T17:30:07.768204+00:00",
+            "aurix_version": "0.85.0",
+            "python_version": "3.12.3",
+            "suite_sha256": "79a33a1f3aa47a20d45432a9caf2fd0e97435f8a29f28694f8148a50176e8584",
+            "isolation": "trusted",
+            "sandbox_image": null,
+            "provider_class": "aurix.providers.ngram.NgramProvider"
+          },
+          "cases": 3,
+          "passed": 0,
+          "failed": 3,
+          "pass_rate": 0.0,
+          "demonstrated_fixes": 0,
+          "duration_ms": 5730.85,
+          "results": [
+            {
+              "id": "autonomous-fix-add-subtraction-bug",
+              "status": "no_unique_proposal",
+              "passed": false,
+              "baseline": {
+                "suite": "pytest",
+                "isolation": "trusted",
+                "sandbox_image": null,
+                "sandbox_image_id": null,
+                "runtime_fingerprint": {
+                  "python_version": "3.12.3",
+                  "python_implementation": "CPython",
+                  "system": "Linux",
+                  "release": "7.0.0-56-generic",
+                  "machine": "x86_64"
+                },
+                "command": [
+                  "/tmp/aurix-venv/bin/python",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "--"
+                ],
+                "returncode": 1,
+                "passed": false,
+                "timed_out": false,
+                "duration_ms": 1793.27,
+                "stdout": "F                                                                        [100%]\n=================================== FAILURES ===================================\n_____________________________ test_add_returns_sum _____________________________\n\n    def test_add_returns_sum():\n>       assert add(2, 3) == 5\nE       assert -1 == 5\nE        +  where -1 = add(2, 3)\n\ntest_calculator.py:5: AssertionError\n=========================== short test summary info ============================\nFAILED test_calculator.py::test_add_returns_sum - assert -1 == 5\n1 failed in 0.18s\n",
+                "stderr": "",
+                "output_truncated": false,
+                "security_note": "Trusted workspace only; this runner is not a sandbox."
+              },
+              "agent": {
+                "status": "invalid_response",
+                "message": "Model response was not valid JSON; no tool was executed.",
+                "steps": 1,
+                "trace": [
+                  {
+                    "step": 1,
+                    "latency_ms": 2134.25,
+                    "response_chars": 400,
+                    "estimated_input_tokens": 820,
+                    "estimated_output_tokens": 100,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "protocol_error": "invalid_json"
+                  }
+                ]
+              },
+              "proposal_count": 0
+            },
+            {
+              "id": "autonomous-fix-clamp-upper-bound",
+              "status": "no_unique_proposal",
+              "passed": false,
+              "baseline": {
+                "suite": "pytest",
+                "isolation": "trusted",
+                "sandbox_image": null,
+                "sandbox_image_id": null,
+                "runtime_fingerprint": {
+                  "python_version": "3.12.3",
+                  "python_implementation": "CPython",
+                  "system": "Linux",
+                  "release": "7.0.0-56-generic",
+                  "machine": "x86_64"
+                },
+                "command": [
+                  "/tmp/aurix-venv/bin/python",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "--"
+                ],
+                "returncode": 1,
+                "passed": false,
+                "timed_out": false,
+                "duration_ms": 801.64,
+                "stdout": "..F                                                                      [100%]\n=================================== FAILURES ===================================\n____________________________ test_clamp_above_range ____________________________\n\n    def test_clamp_above_range():\n>       assert clamp(99, 0, 10) == 10\nE       assert 0 == 10\nE        +  where 0 = clamp(99, 0, 10)\n\ntest_clamp.py:13: AssertionError\n=========================== short test summary info ============================\nFAILED test_clamp.py::test_clamp_above_range - assert 0 == 10\n1 failed, 2 passed in 0.03s\n",
+                "stderr": "",
+                "output_truncated": false,
+                "security_note": "Trusted workspace only; this runner is not a sandbox."
+              },
+              "agent": {
+                "status": "invalid_response",
+                "message": "Model response was not valid JSON; no tool was executed.",
+                "steps": 1,
+                "trace": [
+                  {
+                    "step": 1,
+                    "latency_ms": 155.61,
+                    "response_chars": 400,
+                    "estimated_input_tokens": 839,
+                    "estimated_output_tokens": 100,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "protocol_error": "invalid_json"
+                  }
+                ]
+              },
+              "proposal_count": 0
+            },
+            {
+              "id": "autonomous-fix-slugify-case-and-separator",
+              "status": "no_unique_proposal",
+              "passed": false,
+              "baseline": {
+                "suite": "pytest",
+                "isolation": "trusted",
+                "sandbox_image": null,
+                "sandbox_image_id": null,
+                "runtime_fingerprint": {
+                  "python_version": "3.12.3",
+                  "python_implementation": "CPython",
+                  "system": "Linux",
+                  "release": "7.0.0-56-generic",
+                  "machine": "x86_64"
+                },
+                "command": [
+                  "/tmp/aurix-venv/bin/python",
+                  "-m",
+                  "pytest",
+                  "-q",
+                  "--"
+                ],
+                "returncode": 1,
+                "passed": false,
+                "timed_out": false,
+                "duration_ms": 624.19,
+                "stdout": "FF                                                                       [100%]\n=================================== FAILURES ===================================\n____________________ test_slugify_lowercases_and_hyphenates ____________________\n\n    def test_slugify_lowercases_and_hyphenates():\n>       assert slugify(\"Hello World\") == \"hello-world\"\nE       AssertionError: assert 'Hello_World' == 'hello-world'\nE         \nE         - hello-world\nE         + Hello_World\n\ntest_slug.py:5: AssertionError\n____________________ test_slugify_strips_surrounding_space _____________________\n\n    def test_slugify_strips_surrounding_space():\n>       assert slugify(\"  Aurix Agent  \") == \"aurix-agent\"\nE       AssertionError: assert 'Aurix_Agent' == 'aurix-agent'\nE         \nE         - aurix-agent\nE         + Aurix_Agent\n\ntest_slug.py:9: AssertionError\n=========================== short test summary info ============================\nFAILED test_slug.py::test_slugify_lowercases_and_hyphenates - AssertionError:...\nFAILED test_slug.py::test_slugify_strips_surrounding_space - AssertionError: ...\n2 failed in 0.03s\n",
+                "stderr": "",
+                "output_truncated": false,
+                "security_note": "Trusted workspace only; this runner is not a sandbox."
+              },
+              "agent": {
+                "status": "invalid_response",
+                "message": "Model response was not valid JSON; no tool was executed.",
+                "steps": 1,
+                "trace": [
+                  {
+                    "step": 1,
+                    "latency_ms": 157.58,
+                    "response_chars": 400,
+                    "estimated_input_tokens": 833,
+                    "estimated_output_tokens": 100,
+                    "cache_hit": false,
+                    "context_compacted": false,
+                    "protocol_error": "invalid_json"
+                  }
+                ]
+              },
+              "proposal_count": 0
+            }
+          ],
+          "limitations": [
+            "Model patch generation is autonomous only within the configured provider's response.",
+            "Passing tests prove only behavior covered by those tests.",
+            "Trusted execution is not an OS sandbox; use a reviewed local Docker image for untrusted code.",
+            "Each task is evaluated once; repeat runs to estimate variance."
+          ]
+        }
+      ]
+    }
+  },
+  "duration_ms": 10448.16,
+  "limitations": [
+    "Cases are small authored known-defect fixtures, not real-repository tasks; they do not measure parity with frontier agents.",
+    "The structured provider does not generate patches, so zero is its expected score until a generation stage exists behind the verifier.",
+    "The n-gram provider is a completion engine, not an instruct model; its score measures protocol mismatch, not completion quality.",
+    "Same tasks and budget for every provider; compute per step is not normalized, so latency is reported, not equalized.",
+    "A demonstrated fix means the baseline fixture tests failed and the candidate tests passed; it proves only behavior covered by those tests.",
+    "Providers that do not generate patches score zero by design; that measures generation absence, not retrieval quality.",
+    "Trusted execution is not an OS sandbox; use a reviewed local Docker image for untrusted fixtures or providers.",
+    "Small authored suites measure these fixtures only; they do not establish parity or superiority against frontier agents."
+  ]
+}

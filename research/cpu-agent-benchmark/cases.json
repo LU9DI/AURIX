@@ -6,7 +6,7 @@
       "aurix/research.py"
     ],
     "required_tools": [
-      "search_text"
+      "ast_index"
     ],
     "task": "Where is fetch_authorized_public_url defined?"
   },
@@ -17,7 +17,7 @@
       "aurix/research.py"
     ],
     "required_tools": [
-      "search_text"
+      "ast_index"
     ],
     "task": "Where is PublicIPPinningTransport defined?"
   },
@@ -28,7 +28,7 @@
       "aurix/providers/ngram.py"
     ],
     "required_tools": [
-      "search_text"
+      "ast_index"
     ],
     "task": "Where is NgramProvider defined?"
   },
@@ -39,7 +39,7 @@
       "aurix/planning.py"
     ],
     "required_tools": [
-      "search_text"
+      "ast_index"
     ],
     "task": "Where is BoundedStudyPlanner defined?"
   },
@@ -50,7 +50,7 @@
       "aurix/research.py"
     ],
     "required_tools": [
-      "search_text"
+      "ast_index"
     ],
     "task": "Where is SearxResearchAdapter defined?"
   },
@@ -61,7 +61,7 @@
       "aurix/research.py"
     ],
     "required_tools": [
-      "search_text"
+      "ast_index"
     ],
     "task": "Where is clean_html defined?"
   },
@@ -72,7 +72,7 @@
       "aurix/knowledge.py"
     ],
     "required_tools": [
-      "search_text"
+      "ast_index"
     ],
     "task": "Where is KnowledgeIndex defined?"
   },
@@ -83,7 +83,7 @@
       "verify_proposal"
     ],
     "required_tools": [
-      "search_text"
+      "ast_index"
     ],
     "task": "Where is verify_proposal defined?"
   },

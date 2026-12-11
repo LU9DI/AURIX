@@ -189,6 +189,8 @@ class AutonomousKernel:
         max_interval_seconds: int = 7200,
         min_available_ram_percent: float = 12.0,
         max_cycles: int | None = None,
+        max_guard_waits: int = 3,
+        guard_wait_seconds: int | None = None,
         stop_file: str = ".aurix/STOP_AUTONOMY",
         research_adapter: Callable[[str], str] | None = None,
         random_source: random.Random | None = None,
@@ -208,6 +210,16 @@ class AutonomousKernel:
             raise ValueError("min_available_ram_percent must be between 0 and 100")
         self.min_available_ram_percent = min_available_ram_percent
         self.max_cycles = max_cycles if max_cycles is None else max(1, min(int(max_cycles), 10000))
+        if isinstance(max_guard_waits, bool) or not isinstance(max_guard_waits, int) or max_guard_waits < 1:
+            raise ValueError("max_guard_waits must be a positive integer")
+        self.max_guard_waits = max_guard_waits
+        if guard_wait_seconds is not None and (
+            isinstance(guard_wait_seconds, bool)
+            or not isinstance(guard_wait_seconds, int)
+            or not 0 <= guard_wait_seconds <= 3600
+        ):
+            raise ValueError("guard_wait_seconds must be an integer between 0 and 3600")
+        self.guard_wait_seconds = guard_wait_seconds
         self.stop_path = self.workspace / stop_file
         self.research_adapter = research_adapter
         self.random = random_source or random.SystemRandom()
@@ -386,6 +398,8 @@ class AutonomousKernel:
     async def run(self) -> dict[str, Any]:
         """Run until stopped, stop file appears, or max_cycles is reached."""
         cycles = 0
+        guard_waits = 0
+        stop_reason: str | None = None
         while not self._stop_event.is_set() and not self.stop_path.exists():
             if self.max_cycles is not None and cycles >= self.max_cycles:
                 break
@@ -399,8 +413,27 @@ class AutonomousKernel:
                         "at": _utc_now(),
                     },
                 )
-                await asyncio.sleep(min(600, self.min_interval_seconds))
+                guard_waits += 1
+                # A bounded run must terminate even under sustained low
+                # memory: max_cycles is a bound on the whole run, not only
+                # on completed cycles. An unbounded daemon keeps waiting.
+                if self.max_cycles is not None and guard_waits > self.max_guard_waits:
+                    stop_reason = "low_memory"
+                    break
+                wait = (
+                    self.guard_wait_seconds
+                    if self.guard_wait_seconds is not None
+                    else min(600, self.min_interval_seconds)
+                )
+                deadline = time.monotonic() + wait
+                while (
+                    time.monotonic() < deadline
+                    and not self._stop_event.is_set()
+                    and not self.stop_path.exists()
+                ):
+                    await asyncio.sleep(min(5, deadline - time.monotonic()))
                 continue
+            guard_waits = 0
             result = await asyncio.to_thread(self.study_once)
             cycles += 1
             self.queue.add_state(
@@ -419,5 +452,8 @@ class AutonomousKernel:
             ):
                 await asyncio.sleep(min(5, deadline - time.monotonic()))
         result = {"status": "stopped", "cycles": cycles, "stop_file": str(self.stop_path)}
+        if stop_reason is not None:
+            result["reason"] = stop_reason
+            result["guard_waits"] = guard_waits
         self.queue.add_state("daemon", {"running": False, **result, "at": _utc_now()})
         return result

@@ -107,6 +107,8 @@ aurix --autonomous-benchmark benchmarks/autonomous-smoke/suite.json \
 
 The command can incur model compute/API costs and executes fixture tests. The default `trusted` mode runs on the host and is not a sandbox; use `--test-isolation docker --sandbox-image IMAGE` with an already-present, operator-reviewed image for stronger isolation. Docker failures do not fall back to host execution. A benchmark pass means only that the configured tests and expectations passed; it is not a proof of semantic correctness. Unit tests use a simulated provider; live-model evaluation is not claimed.
 
+To compare providers on the same oracle suite under the same step/timeout budget (with repetitions and a fresh provider per repetition), use `aurix.evaluation.oracle_compare.run_oracle_comparison`; `research/cpu-agent-benchmark/oracle_run.py` runs structured vs. n-gram, plus an explicitly requested local Ollama model (`--ollama-model`). The structured provider does not generate patches, so its current oracle score is zero by design — see `research/cpu-agent-benchmark/README.md`.
+
 ### Functional patch benchmark (v0.37.0)
 
 A separate functional benchmark can test a supplied patch against a known-defect fixture. It runs the fixed pytest suite on a disposable baseline copy, applies the supplied diff to a second disposable copy, then runs the same suite. A demonstrated fix means the baseline fails and the candidate passes. This evaluates a supplied patch; it does not yet measure autonomous model-generated fixes.

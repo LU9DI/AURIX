@@ -71,7 +71,12 @@ def test_empty_queue_does_not_call_provider(tmp_path: Path):
     assert provider.calls == 0
 
 
-def test_daemon_stops_after_bounded_cycles(tmp_path: Path):
+def test_daemon_stops_after_bounded_cycles(tmp_path: Path, monkeypatch):
+    import aurix.autonomy as autonomy
+
+    # Deterministic regardless of host RAM: the low-memory guard has its
+    # own test below.
+    monkeypatch.setattr(autonomy, "memory_available_percent", lambda: 50.0)
     queue = StudyQueue(tmp_path / ".aurix" / "autonomy.db")
     queue.enqueue("Topic")
     kernel = AutonomousKernel(
@@ -151,3 +156,26 @@ def test_study_uses_reviewed_memory_and_falls_back_after_research_error(tmp_path
     assert len(calls) == 2
     assert "Operator-reviewed memory is prior context" in provider.last_prompt
     assert "SQLite WAL supports concurrent readers" in provider.last_prompt
+
+
+def test_bounded_daemon_terminates_under_sustained_low_memory(tmp_path: Path, monkeypatch):
+    import aurix.autonomy as autonomy
+
+    monkeypatch.setattr(autonomy, "memory_available_percent", lambda: 1.0)
+    queue = StudyQueue(tmp_path / ".aurix" / "autonomy.db")
+    queue.enqueue("Topic")
+    provider = FakeProvider()
+    kernel = AutonomousKernel(
+        provider,
+        tmp_path,
+        min_interval_seconds=60,
+        max_interval_seconds=60,
+        max_cycles=1,
+        max_guard_waits=2,
+        guard_wait_seconds=0,
+    )
+    result = asyncio.run(kernel.run())
+    assert result["status"] == "stopped"
+    assert result["reason"] == "low_memory"
+    assert result["cycles"] == 0
+    assert provider.calls == 0
