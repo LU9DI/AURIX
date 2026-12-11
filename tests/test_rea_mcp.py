@@ -723,6 +723,54 @@ def test_mcp_endless_unsolicited_flood_times_out_and_is_reaped():
     assert not client._reader.is_alive()
 
 
+def test_mcp_close_escalates_to_sigkill_when_server_ignores_sigterm(tmp_path):
+    # R-01/R-02 residual (termination race): close() must not hang or leak a
+    # server that ignores SIGTERM; it escalates to SIGKILL and reaps it.
+    import os
+    import subprocess
+    import sys
+    import time
+
+    if os.name != "posix":
+        pytest.skip("POSIX signal semantics are not available")
+
+    ready_file = tmp_path / "server-ready"
+    server_script = (
+        "import signal, time\n"
+        "from pathlib import Path\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        f"Path({str(ready_file)!r}).write_text('ready', encoding='utf-8')\n"
+        "while True: time.sleep(0.05)\n"
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-c", server_script],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    client = rea_mcp._StdioMCP(process, timeout=5)
+    try:
+        deadline = time.monotonic() + 5
+        while not ready_file.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert ready_file.exists(), "server did not install its SIGTERM handler"
+
+        started = time.monotonic()
+        client.close()
+        elapsed = time.monotonic() - started
+
+        assert process.poll() is not None, "SIGTERM-ignoring server was not reaped"
+        assert elapsed < 6
+        client._reader.join(timeout=3)
+        assert not client._reader.is_alive()
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=2)
+
+
 @pytest.mark.parametrize(
     "relative_path",
     [".env", ".ssh/id_rsa", ".git/config", ".aurix/transaction.json"],
