@@ -75,3 +75,16 @@ def test_ast_index_tool_is_read_only_and_role_gated(tmp_path):
         toolbox.execute("coder", "ast_index", {"path": "../etc"})
     with pytest.raises(PermissionError):
         toolbox.execute("unknown-role", "ast_index", {})
+
+
+def test_parse_cache_hits_and_invalidates_on_edit(tmp_path):
+    _write(tmp_path, "mod.py", "def alpha():\n    return 1\n")
+    first = index_workspace_python(tmp_path, query="alpha")
+    assert first["cache"]["misses"] >= 1
+    second = index_workspace_python(tmp_path, query="alpha")
+    assert second["cache"]["hits"] >= 1
+    assert second["matches"][0]["name"] == "alpha"
+    _write(tmp_path, "mod.py", "def beta_longer_name():\n    return 2\n")
+    third = index_workspace_python(tmp_path, query="beta")
+    assert third["cache"]["misses"] >= 1
+    assert third["matches"][0]["name"] == "beta_longer_name"

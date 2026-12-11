@@ -23,6 +23,11 @@ from aurix.tools.workspace import list_files, read_text
 
 _MAX_FILES = 500
 _MAX_SYMBOLS_PER_FILE = 500
+# In-process parse cache keyed by (path, mtime_ns, size): repeated queries
+# over an unchanged workspace skip re-parsing; any edit invalidates its own
+# entry. Bounded; not persisted, so it can never serve stale cross-run data.
+_PARSE_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
+_MAX_CACHE_ENTRIES = 1000
 
 
 def index_python_source(source: str) -> dict[str, Any]:
@@ -133,12 +138,27 @@ def index_workspace_python(
     paths = [p for p in list_files(root, ".", limit=1000) if p.endswith(".py")][:limit]
     modules: dict[str, dict[str, Any]] = {}
     symbol_locations: dict[str, list[str]] = {}
+    cache_hits = 0
+    cache_misses = 0
     for relative in paths:
         try:
-            source = read_text(root, relative, max_chars=200_000)
-        except (OSError, ValueError, PermissionError):
+            stat = (root / relative).stat()
+        except OSError:
             continue
-        index = index_python_source(source)
+        key = (str(root / relative), stat.st_mtime_ns, stat.st_size)
+        index = _PARSE_CACHE.get(key)
+        if index is not None:
+            cache_hits += 1
+        else:
+            cache_misses += 1
+            try:
+                source = read_text(root, relative, max_chars=200_000)
+            except (OSError, ValueError, PermissionError):
+                continue
+            index = index_python_source(source)
+            if len(_PARSE_CACHE) >= _MAX_CACHE_ENTRIES:
+                _PARSE_CACHE.clear()
+            _PARSE_CACHE[key] = index
         module = _module_name(relative)
         modules[module] = {"path": relative, **index}
         for symbol in index["symbols"]:
@@ -181,6 +201,7 @@ def index_workspace_python(
         "edges": edges,
         "cycles": _find_cycles(edges),
         "ambiguous_symbols": ambiguous,
+        "cache": {"hits": cache_hits, "misses": cache_misses},
         "parse_errors": {
             module: index["parse_error"]
             for module, index in modules.items()
