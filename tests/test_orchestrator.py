@@ -691,3 +691,34 @@ def test_prompt_injection_cannot_expand_the_web_allowlist(monkeypatch, tmp_path)
         "https://docs.example.org/guide",
         "https://attacker.example/steal",
     ]
+
+
+def test_orchestrator_memory_context_with_injected_embedder(tmp_path):
+    from aurix.memory import SQLiteMemory
+
+    store = SQLiteMemory(tmp_path / "memory.db")
+    store.add("repo:alpha", "memory records expire", {"kind": "fact"})
+    store.add("repo:alpha", "invoice total", {"kind": "fact"})
+
+    class FakeEmbedder:
+        def embed(self, text):
+            near = {"stale", "cleanup", "memory", "records", "expire"}
+            return (1.0, 0.0) if near & set(text.split()) else (0.0, 1.0)
+
+    provider = SequenceProvider(json.dumps({"status": "final", "message": "Done."}))
+    result = Orchestrator(
+        provider,
+        workspace=tmp_path,
+        memory_store=store,
+        memory_scope="repo:alpha",
+        memory_embedder=FakeEmbedder(),
+        memory_lexical_weight=0.05,
+        memory_limit=1,
+    ).run("stale cleanup")
+
+    assert "memory records expire" in provider.prompts[0]
+    assert result.memory_evidence[0]["retrieval_mode"] == "hybrid"
+    with pytest.raises(ValueError, match="memory_lexical_weight"):
+        Orchestrator(provider, memory_lexical_weight=1.0)
+    with pytest.raises(ValueError, match="memory_min_score"):
+        Orchestrator(provider, memory_min_score=-0.1)

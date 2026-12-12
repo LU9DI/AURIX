@@ -194,3 +194,21 @@ nesta máquina com cache (9,97 ms sem), carga ~1,3 s. Próximo passo natural:
 queries de recall mais realistas (menos adversariais que sinônimo-forçado) e
 chunking de registros longos antes de qualquer default; ou modelo estático
 maior/multilíngue medido no mesmo protocolo.
+
+## Integração opt-in no CLI/contexto (2026-12-11, passo executado)
+
+O embedder estático medido acima deixou de ser só API Python/script de
+pesquisa: `--memory-embedder-dir PATH` (com `--memory-lexical-weight` e
+`--memory-min-score` opcionais, que exigem o diretório para nunca serem
+ignorados em silêncio) liga o híbrido ao `--memory-search` e ao
+`--use-memory-context` da tarefa, reportando `semantic_search: true` e
+`retrieval: hybrid_static_embedding`. Nenhum default mudou: sem a flag o
+CLI segue lexical (`semantic_search: false`), nenhum peso é baixado ou
+embutido, e diretório ausente/corrompido falha com erro em vez de cair
+para lexical sem avisar. Smoke com o mesmo `potion-base-8M` local:
+query sem tokens compartilhados (`stale notes removed`) ranqueou o fato
+de expiração acima do de fatura (semântico 0,65 vs 0,51, peso lexical
+0,05) — smoke de integração, não nova medição de qualidade; os números
+que valem continuam os da tabela acima. Próximo passo segue sendo
+queries de recall mais realistas e chunking de registros longos antes de
+qualquer default, ou modelo estático maior/multilíngue no mesmo protocolo.

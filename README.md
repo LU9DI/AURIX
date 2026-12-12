@@ -455,7 +455,19 @@ A memory scope is a logical filter, not an authorization boundary. Do not share 
 
 ### Hybrid memory retrieval (v0.20.0)
 
-The Python API `retrieve_memories(..., embedder=adapter, lexical_weight=0.65)` can combine lexical overlap with an injected embedding adapter implementing `embed(text) -> sequence[float]`. No embedding provider or model is bundled or selected automatically; without an adapter, the CLI remains lexical-only and reports `semantic_search: false`. Embedding failures and vector dimension mismatches raise errors rather than silently falling back. Candidates are still bounded to recent records in the requested scope. `evaluate_retrieval` reports precision@k, recall@k and reciprocal rank against manually labeled record IDs; it is a measurement helper, not proof that semantic retrieval is better.
+The Python API `retrieve_memories(..., embedder=adapter, lexical_weight=0.65)` can combine lexical overlap with an injected embedding adapter implementing `embed(text) -> sequence[float]`. No embedding provider or model is bundled or selected automatically; without an adapter, the CLI remains lexical-only and reports `semantic_search: false`.
+
+The measured static-embedding runtime is also reachable from the CLI, strictly opt-in with an operator-supplied model directory (nothing is downloaded and no weights ship with AURIX; a missing or corrupt directory fails instead of silently falling back to lexical ranking):
+
+```bash
+aurix --workspace . --memory-search "stale notes removed" --memory-scope repo:my-project \
+  --memory-embedder-dir /path/to/potion-base-8M --memory-lexical-weight 0.05 --json
+# Same opt-in for task memory context:
+aurix --workspace . --use-memory-context --memory-scope repo:my-project \
+  --memory-embedder-dir /path/to/potion-base-8M --memory-lexical-weight 0.05 "Inspect ..."
+```
+
+`--memory-lexical-weight` (strictly between 0 and 1, default 0.65) and `--memory-min-score` (default 0, no cutoff) require `--memory-embedder-dir`, so they are never silently ignored. The 0.05 weight above is the configuration measured on the real repo corpus in `research/retrieval-quality/` (zero-shared-token paraphrases 9/21 vs 1/21 hashing, shared-token 21/21, false positives still 15/15 without a cutoff) — a recorded measurement on author-written queries, not a universal default; calibrate per model and corpus. Embedding failures and vector dimension mismatches raise errors rather than silently falling back. Candidates are still bounded to recent records in the requested scope. `evaluate_retrieval` reports precision@k, recall@k and reciprocal rank against manually labeled record IDs; it is a measurement helper, not proof that semantic retrieval is better.
 
 
 ### Memory evidence traceability (v0.22.0)
