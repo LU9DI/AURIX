@@ -91,6 +91,63 @@ def test_hybrid_retrieval_rejects_mismatched_embedding_dimensions(tmp_path):
         retrieve_memories(memory, "auth regression", scope="repo:demo", embedder=BadEmbedder())
 
 
+def test_chunked_embedding_scores_best_window_not_diluted_record(tmp_path):
+    from aurix.memory.retrieval import retrieve_memories
+
+    class WindowEmbedder:
+        # Relevant only when the window is mostly the needle sentence.
+        def embed(self, text):
+            return [1.0, 0.0] if text.count("needle") >= 2 and len(text) < 200 else [0.0, 1.0]
+
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    long_record = ("filler words about nothing relevant here. " * 30) + "needle needle fact"
+    memory.add("repo:demo", long_record)
+    memory.add("repo:demo", "short unrelated note")
+    whole = retrieve_memories(
+        memory, "needle needle", scope="repo:demo", embedder=WindowEmbedder(), lexical_weight=0.05
+    )
+    chunked = retrieve_memories(
+        memory,
+        "needle needle",
+        scope="repo:demo",
+        embedder=WindowEmbedder(),
+        lexical_weight=0.05,
+        embed_chunk_chars=100,
+    )
+    assert whole[0]["semantic_score"] == 0.5  # diluted: orthogonal whole record
+    assert chunked[0]["content"].startswith("filler")
+    assert chunked[0]["semantic_score"] == 1.0
+    assert chunked[0]["semantic_chunks"] > 1
+    assert "semantic_chunks" not in whole[0]
+
+
+def test_chunked_embedding_requires_embedder_and_bounds(tmp_path):
+    from aurix.memory.retrieval import retrieve_memories
+
+    class FakeEmbedder:
+        def embed(self, text):
+            return [1.0, 0.0]
+
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    memory.add("repo:demo", "some content here")
+    with pytest.raises(ValueError, match="requires an embedder"):
+        retrieve_memories(memory, "content", scope="repo:demo", embed_chunk_chars=100)
+    with pytest.raises(ValueError, match="between 50 and 20000"):
+        retrieve_memories(
+            memory, "content", scope="repo:demo", embedder=FakeEmbedder(), embed_chunk_chars=10
+        )
+
+
+def test_chunks_overlap_and_cap():
+    from aurix.memory.retrieval import _chunks
+
+    assert _chunks("short", 100) == ["short"]
+    windows = _chunks("word " * 400, 100)
+    assert 1 < len(windows) <= 64
+    assert all(len(window) <= 100 for window in windows)
+    assert len(_chunks("x" * 500_000, 50)) == 64
+
+
 def test_retrieval_evaluation_metrics(tmp_path):
     from aurix.memory.retrieval import evaluate_retrieval
 
