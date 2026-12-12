@@ -124,7 +124,7 @@ Extension was then restricted to outermost predicates (a term cannot
 mention the comprehension target, so the nested form is a
 near-duplicate), a calibration-side fix from that diagnosis, not from
 round 6; the re-measurement
-(``results-history-n24-helper-signature-2026-12-12.json``) is
+(``results-history-n21-condition-extension-2026-12-12.json``) is
 therefore a regression check for round 6, not a pristine held-out
 claim. Selection rule, declared
 before measuring: the remaining unused non-test production commits
@@ -181,6 +181,17 @@ measures that remaining pool, not general held-out defects:
   sustained low memory"); the guard-wait loop compacted in a
   disclosed minimal wrapper with a disclosed safety bound so the
   defective version terminates, the missing bound check as ``pass``.
+
+
+In-scope ingredient substitution was then declared as a general form
+in the README after held-out r7 (replace one anchored name/constant
+with a bound name, module constant or type-matched neutral, or two
+positions with the same neutral; targets/callees never substituted),
+before measuring it. The n=24 re-measurement
+(``results-history-n24-ingredient-2026-12-12.json``) is a regression /
+dilution check on the same 24, not a held-out claim: the real-history
+pool of this repository is exhausted (r7 used the last skipped
+commits), so no new held-out round exists under this protocol yet.
 
 The oracle tests are written from the fix semantics (that is the known
 test-oracle setting of this benchmark, disclosed, not hidden). The corpus
@@ -1257,7 +1268,7 @@ def main() -> None:
         ],
     }
     out = args.output or Path(__file__).with_name(
-        "results-history-n24-helper-signature-2026-12-12.json"
+        "results-history-n24-ingredient-2026-12-12.json"
     )
     out.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

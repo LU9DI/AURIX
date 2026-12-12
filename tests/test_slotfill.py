@@ -1044,3 +1044,51 @@ def test_helper_signature_candidates():
     assert result["status"] == "verified_proposal"
     assert result["proposal_kind"] == "helper_edit"
     assert "clean(command, query)" in result["proposal_line"]
+
+
+def test_ingredient_substitution_candidates():
+    # Declared general form (README after held-out r7): replace one
+    # anchored name/constant with an in-scope ingredient (bound name,
+    # module constant, type-matched neutral), or two positions with
+    # the same neutral. Targets/callees are never substituted.
+    from aurix.evaluation.slotfill import _ingredient_candidates
+
+    singles = _ingredient_candidates(
+        "return total + tax", ["RATES"], ["total", "tax", "discount"]
+    )
+    assert "return discount + tax" in singles
+    assert "return RATES + tax" in singles
+    assert "return '' + tax" in singles
+    assert len(singles) <= 32
+
+    pair = _ingredient_candidates("return (first, second)", [], ["first", "second"])
+    assert "return ('', '')" in pair
+
+    assert _ingredient_candidates("x = 1", [], ["x"]) == ["x = 0"]
+    assert _ingredient_candidates("return f(x)", [], ["x", "y"]) == [
+        "return f(y)",
+        "return f('')",
+        "return f(0)",
+        "return f(None)",
+    ]
+
+    instance = SkillInstance(
+        instance_id="ingredient-substitution",
+        module_name="ingredient_target",
+        source=(
+            "def price(total, discount):\n"
+            "    return total + total\n"
+        ),
+        test_source=(
+            "from ingredient_target import price\n\n"
+            "def test_discount_applied():\n"
+            "    assert price(100, 5) == 105\n"
+        ),
+    )
+    corpus = ["def label(name):\n    return name.strip()\n"]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_line"] in (
+        "return discount + total",
+        "return total + discount",
+    )
