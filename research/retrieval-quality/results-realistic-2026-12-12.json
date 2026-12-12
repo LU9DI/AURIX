@@ -1,0 +1,3569 @@
+{
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-12T09:20:58.941560+00:00",
+  "protocol": "131 verbatim paragraphs, 21 realistic natural-question recall queries on the same 21 anchors, k=3, candidate_limit=500, lexical vs hashing vs static hybrid on the previously recorded weight/min_score grid (held-out query set, no tuning on these queries), 5 realistic negatives",
+  "corpus_records": 131,
+  "model_files": {
+    "model.safetensors": {
+      "sha256": "f65d0f325faadc1e121c319e2faa41170d3fa07d8c89abd48ca5358d9a223de2",
+      "bytes": 30236760
+    },
+    "tokenizer.json": {
+      "sha256": "e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50",
+      "bytes": 683666
+    }
+  },
+  "shared_token_overlap": [
+    {
+      "anchor": "never auto-loads a `.env`",
+      "query": "can a file in the project folder give the agent permission to run commands?",
+      "query_tokens": 12,
+      "shared_tokens": 4,
+      "shared_fraction": 0.333
+    },
+    {
+      "anchor": "defaults to **Ollama on your own computer**",
+      "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+      "query_tokens": 16,
+      "shared_tokens": 6,
+      "shared_fraction": 0.375
+    },
+    {
+      "anchor": "Hosted compatible APIs are also possible, but are **opt-in**",
+      "query": "what happens if I want to use a cloud model instead of the local one?",
+      "query_tokens": 13,
+      "shared_tokens": 5,
+      "shared_fraction": 0.385
+    },
+    {
+      "anchor": "As a *generator* it is weak",
+      "query": "why does the local model repeat itself when it writes code?",
+      "query_tokens": 11,
+      "shared_tokens": 3,
+      "shared_fraction": 0.273
+    },
+    {
+      "anchor": "The autonomous benchmark asks the configured model",
+      "query": "how does it test itself on a broken project?",
+      "query_tokens": 8,
+      "shared_tokens": 0,
+      "shared_fraction": 0.0
+    },
+    {
+      "anchor": "read a specific public page through its built-in HTTP research adapter",
+      "query": "can it open a web page for me, and what do I need to allow first?",
+      "query_tokens": 14,
+      "shared_tokens": 5,
+      "shared_fraction": 0.357
+    },
+    {
+      "anchor": "The cache never stores tool-call responses",
+      "query": "what does the cache keep, and what does it refuse to store?",
+      "query_tokens": 10,
+      "shared_tokens": 4,
+      "shared_fraction": 0.4
+    },
+    {
+      "anchor": "fixed `pytest`/`ruff` commands inside an operator-selected Docker image",
+      "query": "how are tests run without network access?",
+      "query_tokens": 7,
+      "shared_tokens": 2,
+      "shared_fraction": 0.286
+    },
+    {
+      "anchor": "SQLite is the zero-setup default. Memory is opt-in",
+      "query": "does it remember my prompts automatically?",
+      "query_tokens": 6,
+      "shared_tokens": 3,
+      "shared_fraction": 0.5
+    },
+    {
+      "anchor": "prepare a unified diff using the `propose_patch` tool",
+      "query": "when it suggests a code change, does it apply it right away?",
+      "query_tokens": 9,
+      "shared_tokens": 3,
+      "shared_fraction": 0.333
+    },
+    {
+      "anchor": "fails closed when a provider returns malformed JSON",
+      "query": "what if the model answers with broken JSON?",
+      "query_tokens": 8,
+      "shared_tokens": 3,
+      "shared_fraction": 0.375
+    },
+    {
+      "anchor": "Memory search ranks recent records in the selected scope",
+      "query": "how does memory search decide which records come first?",
+      "query_tokens": 9,
+      "shared_tokens": 3,
+      "shared_fraction": 0.333
+    },
+    {
+      "anchor": "separates persistent memory from a reviewable learning queue",
+      "query": "do suggested lessons become facts on their own?",
+      "query_tokens": 8,
+      "shared_tokens": 0,
+      "shared_fraction": 0.0
+    },
+    {
+      "anchor": "local SQLite knowledge index for text and source-code files",
+      "query": "can it index my codebase so I can search it offline?",
+      "query_tokens": 8,
+      "shared_tokens": 3,
+      "shared_fraction": 0.375
+    },
+    {
+      "anchor": "persistent local queue of study topics",
+      "query": "where do the topics it studies on its own get kept?",
+      "query_tokens": 11,
+      "shared_tokens": 2,
+      "shared_fraction": 0.182
+    },
+    {
+      "anchor": "call `review_proposal` after creating a proposal",
+      "query": "what should I check before approving a suggested change?",
+      "query_tokens": 7,
+      "shared_tokens": 0,
+      "shared_fraction": 0.0
+    },
+    {
+      "anchor": "validates its immutable `sha256:` image ID",
+      "query": "how do I know the Docker image is the exact one I approved?",
+      "query_tokens": 10,
+      "shared_tokens": 5,
+      "shared_fraction": 0.5
+    },
+    {
+      "anchor": "writes a fsynced per-proposal journal before mutation",
+      "query": "what happens if it crashes in the middle of applying a patch?",
+      "query_tokens": 11,
+      "shared_tokens": 2,
+      "shared_fraction": 0.182
+    },
+    {
+      "anchor": "Store compact reusable facts and task outcomes",
+      "query": "what kind of things should I save to memory?",
+      "query_tokens": 8,
+      "shared_tokens": 1,
+      "shared_fraction": 0.125
+    },
+    {
+      "anchor": "Workspace tools enforce root-relative paths",
+      "query": "can the tools read files outside the project folder?",
+      "query_tokens": 8,
+      "shared_tokens": 2,
+      "shared_fraction": 0.25
+    },
+    {
+      "anchor": "does not automatically edit files or execute model-proposed commands",
+      "query": "will it edit my files or run commands without asking me?",
+      "query_tokens": 11,
+      "shared_tokens": 5,
+      "shared_fraction": 0.455
+    }
+  ],
+  "negative_queries": [
+    "what is the weather forecast for tomorrow?",
+    "how do I bake sourdough bread at home?",
+    "who won the football match last night?",
+    "best way to invest in dividend stocks",
+    "how tall is Mount Everest?"
+  ],
+  "results": {
+    "lexical": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.0476,
+      "recall_at_k": 0.1429,
+      "mrr": 0.1111,
+      "hit_rate_at_k": 0.1429,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            35,
+            1,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            16,
+            1,
+            131
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            66,
+            45,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            78,
+            77,
+            54
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            31,
+            18,
+            131
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            68,
+            73,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            131,
+            120,
+            107
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            68,
+            38
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            131,
+            108,
+            78
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            107,
+            41,
+            108
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            80,
+            57,
+            28
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            44,
+            78,
+            63
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            123,
+            118,
+            80
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            80,
+            107,
+            78
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            82,
+            77,
+            73
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            109,
+            31,
+            2
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            94,
+            16
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            103,
+            102,
+            68
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            62,
+            55,
+            35
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            35,
+            125,
+            114
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            90,
+            35
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "hashing_weight0.65": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.0952,
+      "recall_at_k": 0.2857,
+      "mrr": 0.2143,
+      "hit_rate_at_k": 0.2857,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            1,
+            35,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            1,
+            16,
+            73
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            66,
+            8,
+            16
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            33,
+            78,
+            77
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            31,
+            18,
+            71
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            68,
+            1,
+            73
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            120,
+            105,
+            18
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            68,
+            38
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            44,
+            108,
+            48
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            107,
+            41,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            28,
+            80,
+            57
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            44,
+            63,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            4,
+            118,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            80,
+            77,
+            107
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            16,
+            82,
+            73
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            2,
+            109,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            16,
+            94
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            102,
+            50,
+            58
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            62,
+            55,
+            35
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            35,
+            33,
+            110
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            35,
+            90
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "static_weight0.65": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.0952,
+      "recall_at_k": 0.2857,
+      "mrr": 0.2381,
+      "hit_rate_at_k": 0.2857,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            1,
+            35,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            1,
+            16,
+            73
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            8,
+            16,
+            66
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            54,
+            78,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            18,
+            31,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            68,
+            1,
+            73
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            120,
+            107,
+            105
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            68,
+            38
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            44,
+            48,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            107,
+            41,
+            108
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            80,
+            28,
+            57
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            44,
+            63,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            13,
+            123,
+            80
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            80,
+            77,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            82,
+            77,
+            13
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            2,
+            109,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            94,
+            16
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            103,
+            50,
+            58
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            26,
+            35,
+            62
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            35,
+            31,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            35,
+            90
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "static_weight0.35": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.1429,
+      "recall_at_k": 0.4286,
+      "mrr": 0.3571,
+      "hit_rate_at_k": 0.4286,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            1,
+            35,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            1,
+            73,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            8,
+            16,
+            100
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            54,
+            78,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            18,
+            16,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            68,
+            22,
+            23
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            120,
+            26,
+            107
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            68,
+            38
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            44,
+            48,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            107,
+            108,
+            41
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            54,
+            80,
+            28
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            44,
+            63,
+            67
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            13,
+            69,
+            123
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            77,
+            80,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            82,
+            77,
+            13
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            2,
+            48,
+            94
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            94,
+            16
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            103,
+            100,
+            50
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            26,
+            67,
+            35
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            35,
+            31,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            35,
+            51
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "static_weight0.15": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.1746,
+      "recall_at_k": 0.5238,
+      "mrr": 0.4444,
+      "hit_rate_at_k": 0.5238,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            1,
+            31,
+            35
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            4,
+            1,
+            73
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            100,
+            38,
+            8
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.3333,
+          "hit_at_k": true
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            54,
+            38,
+            100
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            18,
+            16,
+            19
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            23,
+            22,
+            68
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            26,
+            120,
+            35
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            68,
+            52
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            44,
+            48,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            107,
+            100,
+            108
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            54,
+            108,
+            80
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            63,
+            44,
+            67
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            13,
+            69,
+            75
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            77,
+            78,
+            107
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            86,
+            81,
+            82
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            2,
+            48,
+            69
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            35,
+            129
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            103,
+            109,
+            100
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            67,
+            63,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            35,
+            31,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            51,
+            35
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "static_weight0.05": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.1587,
+      "recall_at_k": 0.4762,
+      "mrr": 0.4286,
+      "hit_rate_at_k": 0.4762,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            31,
+            131,
+            1
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            4,
+            14,
+            73
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            100,
+            38,
+            107
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            38,
+            100,
+            54
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            19,
+            54,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            23,
+            22,
+            68
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            26,
+            120,
+            123
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            52,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            44,
+            74,
+            48
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            100,
+            107,
+            90
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            54,
+            108,
+            38
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            63,
+            67,
+            44
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            13,
+            75,
+            69
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            77,
+            78,
+            107
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            86,
+            81,
+            56
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            2,
+            48,
+            69
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            35,
+            129
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            109,
+            103,
+            100
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            67,
+            63,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            31,
+            35,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            51,
+            35
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "static_weight0.05_min0.30": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.1587,
+      "recall_at_k": 0.4762,
+      "mrr": 0.4286,
+      "hit_rate_at_k": 0.4762,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            31,
+            131,
+            1
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            4,
+            14,
+            73
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            100,
+            38,
+            107
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            38,
+            100,
+            54
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            19,
+            54,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            23,
+            22,
+            68
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            26,
+            120,
+            123
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            52,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            44,
+            74,
+            48
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            100,
+            107,
+            90
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            54,
+            108,
+            38
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            63,
+            67,
+            44
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            13,
+            75,
+            69
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            77,
+            78,
+            107
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            86,
+            81,
+            56
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            2,
+            48,
+            69
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            35,
+            129
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            109,
+            103,
+            100
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            67,
+            63,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            31,
+            35,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            51,
+            35
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "static_weight0.05_min0.40": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.1587,
+      "recall_at_k": 0.4762,
+      "mrr": 0.4286,
+      "hit_rate_at_k": 0.4762,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            31,
+            131,
+            1
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            4,
+            14,
+            73
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            100,
+            38,
+            107
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            38,
+            100,
+            54
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            19,
+            54,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            23,
+            22,
+            68
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            26,
+            120,
+            123
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            52,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            44,
+            74,
+            48
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            100,
+            107,
+            90
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            54,
+            108,
+            38
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            63,
+            67,
+            44
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            13,
+            75,
+            69
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            77,
+            78,
+            107
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            86,
+            81,
+            56
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            2,
+            48,
+            69
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            35,
+            129
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            109,
+            103,
+            100
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            67,
+            63,
+            26
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            31,
+            35,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            51,
+            35
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "static_weight0.35_min0.30": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.1429,
+      "recall_at_k": 0.4286,
+      "mrr": 0.3571,
+      "hit_rate_at_k": 0.4286,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            1,
+            35,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            1,
+            73,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            8,
+            16,
+            100
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            54,
+            78,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            18,
+            16,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            68,
+            22,
+            23
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            120,
+            26,
+            107
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            68,
+            38
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            44,
+            48,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            107,
+            108,
+            41
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            54,
+            80,
+            28
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            44,
+            63,
+            67
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            13,
+            69,
+            123
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            77,
+            80,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            82,
+            77,
+            13
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            2,
+            48,
+            94
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            94,
+            16
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            103,
+            100,
+            50
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            26,
+            67,
+            35
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            35,
+            31,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            35,
+            51
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "false_positives_total": 15
+      }
+    },
+    "static_weight0.35_min0.40": {
+      "k": 3,
+      "cases": 21,
+      "precision_at_k": 0.1429,
+      "recall_at_k": 0.4286,
+      "mrr": 0.3571,
+      "hit_rate_at_k": 0.4286,
+      "per_case": [
+        {
+          "query": "can a file in the project folder give the agent permission to run commands?",
+          "relevant": [
+            3
+          ],
+          "ranked": [
+            1,
+            35,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "do I need to pay for an API key to use it, or does it run on my machine?",
+          "relevant": [
+            4
+          ],
+          "ranked": [
+            1,
+            73,
+            16
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what happens if I want to use a cloud model instead of the local one?",
+          "relevant": [
+            8
+          ],
+          "ranked": [
+            8,
+            16,
+            100
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "why does the local model repeat itself when it writes code?",
+          "relevant": [
+            12
+          ],
+          "ranked": [
+            54,
+            78,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how does it test itself on a broken project?",
+          "relevant": [
+            15
+          ],
+          "ranked": [
+            18,
+            16,
+            31
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it open a web page for me, and what do I need to allow first?",
+          "relevant": [
+            22
+          ],
+          "ranked": [
+            68,
+            22,
+            23
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "what does the cache keep, and what does it refuse to store?",
+          "relevant": [
+            26
+          ],
+          "ranked": [
+            120,
+            26,
+            107
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "how are tests run without network access?",
+          "relevant": [
+            35
+          ],
+          "ranked": [
+            51,
+            68,
+            38
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "does it remember my prompts automatically?",
+          "relevant": [
+            44
+          ],
+          "ranked": [
+            44,
+            48,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "when it suggests a code change, does it apply it right away?",
+          "relevant": [
+            48
+          ],
+          "ranked": [
+            107,
+            108,
+            41
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what if the model answers with broken JSON?",
+          "relevant": [
+            54
+          ],
+          "ranked": [
+            54,
+            80,
+            28
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "how does memory search decide which records come first?",
+          "relevant": [
+            63
+          ],
+          "ranked": [
+            44,
+            63,
+            67
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 0.5,
+          "hit_at_k": true
+        },
+        {
+          "query": "do suggested lessons become facts on their own?",
+          "relevant": [
+            74
+          ],
+          "ranked": [
+            13,
+            69,
+            123
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can it index my codebase so I can search it offline?",
+          "relevant": [
+            77
+          ],
+          "ranked": [
+            77,
+            80,
+            78
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "where do the topics it studies on its own get kept?",
+          "relevant": [
+            81
+          ],
+          "ranked": [
+            82,
+            77,
+            13
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what should I check before approving a suggested change?",
+          "relevant": [
+            90
+          ],
+          "ranked": [
+            2,
+            48,
+            94
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "how do I know the Docker image is the exact one I approved?",
+          "relevant": [
+            96
+          ],
+          "ranked": [
+            96,
+            94,
+            16
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        },
+        {
+          "query": "what happens if it crashes in the middle of applying a patch?",
+          "relevant": [
+            106
+          ],
+          "ranked": [
+            103,
+            100,
+            50
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "what kind of things should I save to memory?",
+          "relevant": [
+            123
+          ],
+          "ranked": [
+            26,
+            67,
+            35
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "can the tools read files outside the project folder?",
+          "relevant": [
+            128
+          ],
+          "ranked": [
+            35,
+            31,
+            33
+          ],
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "hit_at_k": false
+        },
+        {
+          "query": "will it edit my files or run commands without asking me?",
+          "relevant": [
+            131
+          ],
+          "ranked": [
+            131,
+            35,
+            51
+          ],
+          "precision_at_k": 0.3333,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "hit_at_k": true
+        }
+      ],
+      "limitations": [
+        "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+      ],
+      "negative": {
+        "queries": 5,
+        "returned_per_query": [
+          3,
+          2,
+          3,
+          3,
+          2
+        ],
+        "false_positives_total": 13
+      }
+    }
+  },
+  "limitations": [
+    "Queries author-written against known facts; one relevant record per query; not sampled user recall.",
+    "English only; PT queries against EN records are the separate multilingual step.",
+    "Doc paragraphs are longer/cleaner than typical memory records."
+  ]
+}

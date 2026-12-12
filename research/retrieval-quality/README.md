@@ -243,3 +243,40 @@ confirmada. Consequência: o parâmetro fica opt-in na biblioteca, sem flag
 no CLI e sem virar default; o próximo passo que destrava é corpus de
 registros longos ou queries de recall mais realistas — não mais chunking
 neste corpus.
+
+## Queries de recall realistas (2026-12-12, passo executado)
+
+O próximo passo registrado acima foi executado (`run_realistic.py`,
+`results-realistic-2026-12-12.json`): mesmo corpus (131 parágrafos), mesmas
+21 âncoras, k=3, candidatos=500 e mesmo modelo estático pinado (SHA-256 no
+JSON), mas cada query é uma pergunta natural de recall ("does it remember
+my prompts automatically?", "can the tools read files outside the project
+folder?") — nem keyword-stuffed (R@3 1,0) nem sinônimo-forçado sem tokens
+(lexical 0/21, estático 9/21). Sobreposição medida: fração de tokens da
+query presentes no parágrafo relevante média 0,287, mediana 0,333, mín 0,
+máx 0,5. Nenhum parâmetro foi ajustado nestas queries: pesos/cortes são a
+grade já registrada, então este é um conjunto held-out para eles.
+
+| Config | R@3 | MRR | Falsos positivos |
+|---|---|---|---|
+| Lexical | 0,143 (3/21) | 0,111 | 15/15 |
+| Híbrido hashing 0,65 (controle) | 0,286 (6/21) | 0,214 | 15/15 |
+| Híbrido estático 0,65 | 0,286 (6/21) | 0,238 | 15/15 |
+| Híbrido estático 0,35 | 0,429 (9/21) | 0,357 | 15/15 |
+| Híbrido estático 0,15 | **0,524 (11/21)** | **0,444** | 15/15 |
+| Híbrido estático 0,05 | 0,476 (10/21) | 0,429 | 15/15 |
+| Estático 0,05, `min_score=0,30/0,40` | 0,476 / 0,476 | 0,429 | 15/15 |
+| Estático 0,35, `min_score=0,40` | 0,429 | 0,357 | 13/15 |
+
+Leitura honesta: no regime realista o lexical desaba (21/21 → 3/21) e o
+estático é o melhor sinal disponível, mas 11/21 está longe de resolvido —
+metade das perguntas naturais não traz o fato certo no top-3. O peso 0,15
+vence aqui e 0,05 vencia no regime cego; escolher entre eles por estas
+queries seria calibração, então nenhum default muda. Os falsos positivos
+seguem 15/15 nas negativas realistas e o `min_score` continua sem separar:
+corte que reduz FP (0,40 no peso 0,35: 13/15) mal move, e no peso 0,05 não
+move nada. Limites: queries escritas pelo autor contra fatos conhecidos,
+um relevante por query, só inglês (PT contra registros EN é o passo
+multilíngue separado). Próximo passo natural: modelo estático
+maior/multilíngue neste mesmo protocolo de queries realistas, ou corpus de
+registros longos — medido, não presumido.
