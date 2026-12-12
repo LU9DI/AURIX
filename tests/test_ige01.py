@@ -283,3 +283,9 @@ def test_negated_intent_declares_nothing():
     # Negation of one intent leaves the other declared.
     src3 = 'def f(a, b):\n    """Return the difference, not the sum."""\n    return a + b\n'
     assert repair_intent_operator_mismatch(src3) is not None
+    # Negation scope must not leak past a clause boundary onto the
+    # intent that IS declared.
+    src4 = 'def f(a, b):\n    """Not the sum, return the product."""\n    return a + b\n'
+    assert "a * b" in repair_intent_operator_mismatch(src4)
+    src5 = 'def f(a, b):\n    """Not the sum but the product."""\n    return a + b\n'
+    assert "a * b" in repair_intent_operator_mismatch(src5)
