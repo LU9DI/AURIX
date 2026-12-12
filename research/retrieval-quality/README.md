@@ -316,3 +316,34 @@ Limites: traduções do autor, um relevante por query, só PT→EN. Próximo
 passo natural: modelo estático multilíngue neste mesmo protocolo PT
 (medido contra estes 5/21), ou corpus de registros longos — sem presumir
 que o modelo maior resolve.
+
+## Expansão PT→EN determinística (2026-12-12, sem baixar modelo)
+
+Antes do modelo multilíngue, foi medido o interim de custo zero
+(`run_realistic_pt_dict.py`, `results-realistic-pt-dict-2026-12-12.json`):
+`pt_en_expansion=True` em `retrieve_memories` (opt-in, default desligado) —
+dicionário manual de vocabulário comum PT (geral + software) e regras de
+sufixo cognato (-ção→-tion, -dade→-ty, -mente→-ly, -vel→-ble) em
+`aurix/memory/pt_en.py`, sem modelo, rede ou tokens. Mesmo protocolo da
+rodada PT (131 parágrafos EN, 21 queries PT, k=3, candidatos=500, mesmo
+modelo estático pinado, mesma grade de pesos, 5 negativas PT); os controles
+sem expansão remedidos na mesma árvore reproduziram exatamente a rodada
+anterior (lexical 1/21; estático 0,65 = 5/21).
+
+| Config | R@3 | MRR | Falsos positivos |
+|---|---|---|---|
+| Lexical (controle) | 0,048 (1/21) | 0,048 | 6/15 |
+| Lexical + PT→EN | **0,571 (12/21)** | 0,484 | 8/15 |
+| Estático 0,65 (controle) | 0,238 (5/21) | 0,167 | 15/15 |
+| Estático 0,65 + PT→EN | 0,667 (14/21) | 0,548 | 15/15 |
+| Estático 0,35 + PT→EN | **0,714 (15/21)** | **0,579** | 15/15 |
+| Estático 0,15 + PT→EN | 0,667 (14/21) | 0,556 | 15/15 |
+
+Leitura honesta: neste conjunto a expansão fecha o gap cross-lingual e até
+passa o melhor EN (11/21) — mas o dicionário foi escrito pelo autor depois
+de ver as 21 queries da rodada anterior, então **não é estimativa held-out**:
+fraseado PT não visto vai pontuar menos, conforme a cobertura do dicionário.
+O que fica provado é o mecanismo (token PT casa via equivalente EN; query
+expandida alimenta o embedder inglês). Nenhum default muda: expansão segue
+opt-in até medir em queries PT novas/held-out ou comparar com modelo
+estático multilíngue neste mesmo protocolo — esse continua o próximo passo.
