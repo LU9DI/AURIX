@@ -326,6 +326,16 @@ _MAX_ANCHORED_PAIRS_PER_LINE = 64  # two-edit neighbours rendered per line
 # 11 localized lines, at rank 6 it is reached at 267. Calibrated on the
 # measured real-history targets, like _SWAP_RANK, and disclosed as such.
 _ANCHORED_PAIR_RANK = 6
+# Literal edits (escape variant, assert-number substitution, assert-literal
+# element insertion into a list/tuple/set) are finite and specification-led
+# like swaps, so they rank just behind swaps in their own stream instead of
+# flooding the fragment-insertion list. Calibrated on the three held-out
+# history defects that motivated them (declared calibration, research/
+# slotfill README); the assert-literal bound is wider than the recall-pool
+# reserve because an expected element can sit past the first four asserts.
+_LITERAL_RANK = 3
+_MAX_LITERAL_ASSERT_VALUES = 8
+_MAX_LITERAL_EDITS_PER_LINE = 32
 # Comparison operators eligible for anchored swap neighbours; the
 # lookarounds keep shifts (<<, >>), arrows (->) and augmented assignment
 # out. Complement first, then the boundary (off-by-one) neighbour.
@@ -546,6 +556,134 @@ def _swap_candidates(stripped: str) -> list[str]:
         stripped[:start] + replacement + stripped[end:]
         for start, end, replacement in _swap_edits(stripped)
     ]
+
+
+def _literal_edit_candidates(
+    stripped: str,
+    test_strings: Sequence[str],
+    test_numbers: Sequence[str],
+) -> list[str]:
+    """Anchored literal neighbours: escape, number and element edits.
+
+    Three finite kinds, every other token verbatim: (1) escape variant of
+    a string literal -- interpret one level of backslash escapes
+    (``"\\\\n"`` -> ``'\\n'``) or double them, the JSONL-newline shape;
+    (2) substitute a numeric literal with an oracle-assert number (the
+    candidate-cap ``100`` -> ``500`` shape; assert numbers are the same
+    disclosed specification signal as assert strings); (3) insert an
+    assert literal as a new element of a list/tuple/set literal on the
+    line, after each existing element then before the first (the missing
+    ``"-p"`` flag shape), skipping values already present on the line.
+    Order: escape variants, numeric substitutions value-major, element
+    insertions value-major. Bounded and deterministic; verifier decides.
+    """
+    edits: list[tuple[int, int, str]] = []
+    seen: set[tuple[int, int, str]] = set()
+
+    def add(start: int, end: int, replacement: str) -> None:
+        key = (start, end, replacement)
+        if key not in seen:
+            seen.add(key)
+            edits.append(key)
+
+    string_spans: list[tuple[int, int]] = []
+    for match in _TOKEN.finditer(stripped):
+        if match.lastgroup != "string":
+            continue
+        string_spans.append((match.start(), match.end()))
+        try:
+            value = ast.literal_eval(match.group())
+        except (SyntaxError, ValueError):
+            continue
+        if not isinstance(value, str):
+            continue
+        if re.search(r"\\[ntr\\'\"]", value):
+            try:
+                decoded = value.encode("utf-8").decode("unicode_escape")
+            except (UnicodeDecodeError, UnicodeEncodeError):
+                decoded = value
+            if decoded != value:
+                add(match.start(), match.end(), repr(decoded))
+        if re.search(r"[\n\t\r]", value):
+            doubled = value.encode("unicode_escape").decode("ascii")
+            add(match.start(), match.end(), repr(doubled))
+
+    numbers = [
+        match
+        for match in _TOKEN.finditer(stripped)
+        if match.lastgroup == "number"
+        and not any(begin <= match.start() < end for begin, end in string_spans)
+    ]
+    for value in test_numbers[:_MAX_LITERAL_ASSERT_VALUES]:
+        for match in numbers:
+            if value != match.group():
+                add(match.start(), match.end(), value)
+
+    try:
+        tree = ast.parse(stripped)
+    except SyntaxError:
+        tree = None
+    if tree is not None:
+        collections = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.List, ast.Tuple, ast.Set)) and node.elts
+        ]
+        present: set[object] = set()
+        for match in _TOKEN.finditer(stripped):
+            if match.lastgroup == "name":
+                present.add(match.group())
+            elif match.lastgroup in ("string", "number"):
+                try:
+                    present.add(ast.literal_eval(match.group()))
+                except (SyntaxError, ValueError):
+                    pass
+        values = []
+        for value in (
+            list(test_strings[:_MAX_LITERAL_ASSERT_VALUES])
+            + list(test_numbers[:_MAX_LITERAL_ASSERT_VALUES])
+        ):
+            try:
+                parsed = ast.literal_eval(value)
+            except (SyntaxError, ValueError):
+                continue
+            if parsed not in present:
+                values.append(value)
+        for value in values:
+            parsed = ast.literal_eval(value)
+            for node in collections:
+                # Type-plausible insertion only: a collection of string
+                # constants does not gain a numeric element (and vice
+                # versa); mixed/unknown collections accept either.
+                element_types = {
+                    type(element.value)
+                    for element in node.elts
+                    if isinstance(element, ast.Constant)
+                    and isinstance(element.value, (str, int, float))
+                    and not isinstance(element.value, bool)
+                }
+                if element_types and type(parsed) not in element_types:
+                    continue
+                for element in node.elts:
+                    if element.end_col_offset is not None:
+                        add(
+                            element.end_col_offset,
+                            element.end_col_offset,
+                            f", {value}",
+                        )
+                first = node.elts[0]
+                add(first.col_offset, first.col_offset, f"{value}, ")
+
+    rendered: list[str] = []
+    seen_lines: set[str] = set()
+    for start, end, replacement in edits:
+        candidate = stripped[:start] + replacement + stripped[end:]
+        if candidate != stripped and candidate not in seen_lines:
+            seen_lines.add(candidate)
+            rendered.append(candidate)
+            if len(rendered) >= _MAX_LITERAL_EDITS_PER_LINE:
+                break
+    return rendered
 
 
 # One anchored edit: (start, end, replacement, kind) in stripped-line
@@ -1276,7 +1414,7 @@ def propose_slotfill_repair(
 
     molds = extract_molds(corpus)
     values = _recall_values(instance.source, corpus, instance.test_source)
-    test_strings, _test_numbers = _assert_literals(instance.test_source)
+    test_strings, test_numbers = _assert_literals(instance.test_source)
     lines = instance.source.splitlines(keepends=True)
     tried_sources: set[str] = set()
     # Canonical keys already known to fail: every original line (the
@@ -1523,6 +1661,11 @@ def propose_slotfill_repair(
         # pairs rank behind the single edits (see _ANCHORED_PAIR_RANK).
         for rendered, rank, stream_kind in (
             (_swap_candidates(line.strip()), _SWAP_RANK, "anchored_edit"),
+            (
+                _literal_edit_candidates(line.strip(), test_strings, test_numbers),
+                _LITERAL_RANK,
+                "anchored_edit",
+            ),
             (
                 _anchored_candidates(
                     line, anchored_fragments, test_strings, swaps=False
