@@ -11,6 +11,11 @@
   harnesses; static embedder (model2vec) plus embedder CLI and chunking;
   IGE-01 comparison skill; AST suffix listing; workspace traversal and
   git-env security fixes. No parity claim with frontier models.
+- PR #64: slotfill spectrum runner survives `pytest.raises` oracles;
+  identity-key verified in 24 candidates; held-out r12 0/1 (1/29 total,
+  generalization remains the bottleneck, no parity claim).
+- PR #65: IGE-01 composition of operator+comparison skills, transfer
+  3/5 with 0 regressions (baseline 1/5 to 4/5 on the composition set).
 - Slotfill spectrum runner now survives oracles failing inside
   `pytest.raises` (`pytest.Failed` is a `BaseException`): localization
   was silently absent for those searches. Identity-key calibration
