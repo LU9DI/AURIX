@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import sqlite3
@@ -13,7 +14,7 @@ from typing import Any
 from aurix.collaboration import consult_other_ais
 from aurix.knowledge import KnowledgeIndex
 from aurix.memory.base import MemoryStore
-from aurix.memory.retrieval import retrieve_memories
+from aurix.memory.retrieval import TextEmbedder, retrieve_memories
 from aurix.providers.base import Provider
 from aurix.research import fetch_authorized_public_url
 from aurix.runtime import ContextBudget, ResponseCache, env_int
@@ -70,6 +71,9 @@ class Orchestrator:
         memory_store: MemoryStore | None = None,
         memory_scope: str = "default",
         memory_limit: int = 5,
+        memory_embedder: TextEmbedder | None = None,
+        memory_lexical_weight: float = 0.65,
+        memory_min_score: float = 0.0,
         allow_agent_verification: bool = False,
         verification_isolation: IsolationMode = "trusted",
         sandbox_image: str | None = None,
@@ -86,6 +90,16 @@ class Orchestrator:
             raise ValueError("memory_scope must not be empty")
         self.memory_scope = memory_scope
         self.memory_limit = max(1, min(int(memory_limit), 10))
+        # Opt-in semantic memory retrieval: no embedder is selected by
+        # default and a supplied one is used as-is (failures propagate
+        # rather than silently falling back to lexical ranking).
+        if not math.isfinite(memory_lexical_weight) or not 0.0 < memory_lexical_weight < 1.0:
+            raise ValueError("memory_lexical_weight must be strictly between 0 and 1")
+        if not math.isfinite(memory_min_score) or not 0.0 <= memory_min_score <= 1.25:
+            raise ValueError("memory_min_score must be between 0 and 1.25")
+        self.memory_embedder = memory_embedder
+        self.memory_lexical_weight = float(memory_lexical_weight)
+        self.memory_min_score = float(memory_min_score)
         if not isinstance(allow_agent_verification, bool):
             raise ValueError("allow_agent_verification must be a boolean")
         self.allow_agent_verification = allow_agent_verification
@@ -353,6 +367,9 @@ class Orchestrator:
                 limit=self.memory_limit,
                 candidate_limit=100,
                 max_content_chars=1200,
+                embedder=self.memory_embedder,
+                lexical_weight=self.memory_lexical_weight,
+                min_score=self.memory_min_score,
             )
             if memories:
                 evidence = []

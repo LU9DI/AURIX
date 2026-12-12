@@ -15,7 +15,7 @@ from aurix.evaluation.benchmark import compare_reports, load_cases, run_benchmar
 from aurix.evaluation.functional import run_functional_benchmark
 from aurix.knowledge import KnowledgeIndex
 from aurix.learning import LearningStore
-from aurix.memory import create_memory, retrieve_memories
+from aurix.memory import StaticEmbedder, create_memory, retrieve_memories
 from aurix.orchestrator import Orchestrator
 from aurix.providers.factory import create_provider
 from aurix.reports import attach_audit_to_run_report, verify_run_report, write_run_report
@@ -273,6 +273,28 @@ def main() -> None:
         type=int,
         default=4000,
         help="Maximum characters per returned memory (100-20000)",
+    )
+    parser.add_argument(
+        "--memory-embedder-dir",
+        metavar="PATH",
+        help=(
+            "Operator-supplied static-embedding model directory "
+            "(model.safetensors + tokenizer.json) for hybrid memory "
+            "retrieval; opt-in, nothing is downloaded, and a missing or "
+            "corrupt directory fails instead of falling back to lexical"
+        ),
+    )
+    parser.add_argument(
+        "--memory-lexical-weight",
+        type=float,
+        help="Lexical weight in hybrid memory retrieval, strictly between 0 and 1 "
+        "(default 0.65; requires --memory-embedder-dir)",
+    )
+    parser.add_argument(
+        "--memory-min-score",
+        type=float,
+        help="Minimum hybrid memory relevance score, 0 to 1.25 "
+        "(default 0 = no cutoff; requires --memory-embedder-dir)",
     )
     parser.add_argument(
         "--learning-add",
@@ -947,6 +969,21 @@ def main() -> None:
     if args.test_isolation == "docker" and not args.sandbox_image:
         parser.error("--test-isolation docker requires --sandbox-image")
 
+    if args.memory_embedder_dir and not (
+        args.memory_search is not None or args.use_memory_context
+    ):
+        parser.error("--memory-embedder-dir requires --memory-search or --use-memory-context")
+    if (
+        args.memory_lexical_weight is not None or args.memory_min_score is not None
+    ) and not args.memory_embedder_dir:
+        parser.error(
+            "--memory-lexical-weight/--memory-min-score require --memory-embedder-dir"
+        )
+    if args.memory_lexical_weight is not None and not 0.0 < args.memory_lexical_weight < 1.0:
+        parser.error("--memory-lexical-weight must be strictly between 0 and 1")
+    if args.memory_min_score is not None and not 0.0 <= args.memory_min_score <= 1.25:
+        parser.error("--memory-min-score must be between 0 and 1.25")
+
     if args.use_memory_context and (args.memory_add is not None or args.memory_search is not None):
         parser.error("--use-memory-context cannot be combined with --memory-add or --memory-search")
 
@@ -990,6 +1027,16 @@ def main() -> None:
                     "metadata": metadata,
                 }
             else:
+                embedder = (
+                    StaticEmbedder(args.memory_embedder_dir)
+                    if args.memory_embedder_dir
+                    else None
+                )
+                lexical_weight = (
+                    args.memory_lexical_weight
+                    if args.memory_lexical_weight is not None
+                    else 0.65
+                )
                 records = retrieve_memories(
                     store,
                     args.memory_search,
@@ -997,15 +1044,23 @@ def main() -> None:
                     limit=args.memory_limit,
                     candidate_limit=args.memory_candidates,
                     max_content_chars=args.memory_max_content_chars,
+                    embedder=embedder,
+                    lexical_weight=lexical_weight,
+                    min_score=args.memory_min_score or 0.0,
                 )
                 result = {
                     "status": "ok",
                     "scope": args.memory_scope,
                     "count": len(records),
                     "records": records,
-                    "retrieval": "lexical_overlap",
-                    "semantic_search": False,
+                    "retrieval": (
+                        "hybrid_static_embedding" if embedder else "lexical_overlap"
+                    ),
+                    "semantic_search": embedder is not None,
                 }
+                if embedder is not None:
+                    result["lexical_weight"] = lexical_weight
+                    result["min_score"] = args.memory_min_score or 0.0
         except (ValueError, PermissionError, OSError, RuntimeError) as exc:
             parser.exit(2, f"AURIX memory operation failed: {type(exc).__name__}: {exc}\n")
         print(
@@ -1506,6 +1561,12 @@ def main() -> None:
         or args.confirm_audit_verify
     ):
         parser.error("A confirmation flag requires its matching proposal operation")
+    memory_embedder = None
+    if args.use_memory_context and args.memory_embedder_dir:
+        try:
+            memory_embedder = StaticEmbedder(args.memory_embedder_dir)
+        except (ValueError, OSError) as exc:
+            parser.exit(2, f"AURIX memory embedder failed to load: {exc}\n")
     provider = create_provider()
     memory_store = (
         create_memory(args.memory_backend, workspace=args.workspace)
@@ -1519,6 +1580,11 @@ def main() -> None:
         memory_store=memory_store if args.use_memory_context else None,
         memory_scope=args.memory_scope,
         memory_limit=min(args.memory_limit, 10),
+        memory_embedder=memory_embedder,
+        memory_lexical_weight=(
+            args.memory_lexical_weight if args.memory_lexical_weight is not None else 0.65
+        ),
+        memory_min_score=args.memory_min_score or 0.0,
         allow_agent_verification=args.allow_agent_verification,
         verification_isolation=args.test_isolation,
         sandbox_image=args.sandbox_image,
@@ -1582,6 +1648,7 @@ def main() -> None:
                 "scope": args.memory_scope if args.use_memory_context else None,
                 "evidence_count": len(result.memory_evidence),
                 "evidence": result.memory_evidence,
+                "semantic_search": memory_embedder is not None,
             },
             "knowledge_context": {
                 "enabled": os.getenv("AURIX_RAG_ENABLED", "true").lower()
