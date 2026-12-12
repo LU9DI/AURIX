@@ -289,3 +289,10 @@ def test_negated_intent_declares_nothing():
     assert "a * b" in repair_intent_operator_mismatch(src4)
     src5 = 'def f(a, b):\n    """Not the sum but the product."""\n    return a + b\n'
     assert "a * b" in repair_intent_operator_mismatch(src5)
+
+
+def test_operator_rewrite_with_non_ascii_identifier():
+    # AST col offsets are byte offsets: a Greek identifier must not
+    # shift the operator span into abstention or corruption.
+    src = 'def f(\u03b1, b):\n    """Return the product."""\n    return \u03b1 + b\n'
+    assert "return \u03b1 * b" in repair_intent_operator_mismatch(src)

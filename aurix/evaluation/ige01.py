@@ -282,13 +282,20 @@ def repair_intent_operator_mismatch(source: str) -> str | None:
     if left_end_line is None or binop.right.lineno != left_end_line:
         return None
     line = lines[left_end_line - 1]
-    segment = line[binop.left.end_col_offset : binop.right.col_offset]
+    # AST column offsets are UTF-8 byte offsets; slice bytes, not str,
+    # so a non-ASCII identifier (e.g. "alpha" with a Greek letter) does
+    # not shift the operator span and force abstention.
+    raw = line.encode("utf-8")
+    segment = raw[binop.left.end_col_offset : binop.right.col_offset].decode("utf-8")
     stripped = segment.strip()
     if stripped not in {"+", "-", "*", "/"}:
         return None
     offset = segment.index(stripped)
-    start = binop.left.end_col_offset + offset
-    lines[left_end_line - 1] = line[:start] + expected_symbol + line[start + len(stripped) :]
+    start = binop.left.end_col_offset + len(segment[:offset].encode("utf-8"))
+    end = start + len(stripped.encode("utf-8"))
+    lines[left_end_line - 1] = (
+        raw[:start] + expected_symbol.encode("utf-8") + raw[end:]
+    ).decode("utf-8")
     return "".join(lines)
 
 
