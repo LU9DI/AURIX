@@ -1,0 +1,1933 @@
+{
+ "aurix_version": "0.85.0",
+ "generated_at": "2026-12-12T16:51:25.453086+00:00",
+ "protocol": "131 verbatim EN paragraphs, 15 NEW PT cases anchored outside the 36 previously used + 5 new PT negatives, frozen before measuring, k=3, candidate_limit=500, PT->EN expansion on, min_score [0.0, 0.2, 0.3, 0.4] for lexical and static 0.65; pre-registered rule: 0.3 confirmed if FP at least halved vs 0.0 and at most 1 hit lost; no default change",
+ "corpus_records": 131,
+ "model_files": {
+  "model.safetensors": {
+   "sha256": "f65d0f325faadc1e121c319e2faa41170d3fa07d8c89abd48ca5358d9a223de2",
+   "bytes": 30236760
+  },
+  "tokenizer.json": {
+   "sha256": "e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50",
+   "bytes": 683666
+  }
+ },
+ "cases": [
+  {
+   "anchor": "Autonomous changes should still be reviewed by a human",
+   "query": "mudança feita sozinho precisa de revisão humana antes de entrar?"
+  },
+  {
+   "anchor": "configure a local OpenAI-compatible server",
+   "query": "posso usar um servidor local compatível com OpenAI em vez do Ollama?"
+  },
+  {
+   "anchor": "code-continuation engine, not an instruction-following model",
+   "query": "o modelo n-gram segue instruções ou só continua código?"
+  },
+  {
+   "anchor": "default `trusted` mode runs on the host and is not a sandbox",
+   "query": "o modo trusted é um sandbox de verdade?"
+  },
+  {
+   "anchor": "authenticated sessions, or workflows requiring clicks",
+   "query": "site com login e cliques, ele navega sozinho?"
+  },
+  {
+   "anchor": "page references refer to source PDF pages",
+   "query": "a referência de página num PDF aponta pra página original?"
+  },
+  {
+   "anchor": "AURIX_MEMORY_BACKEND=postgres",
+   "query": "como uso Postgres ou Neon pra guardar a memória?"
+  },
+  {
+   "anchor": "Context retrieval is disabled by default",
+   "query": "a busca de contexto na memória já vem ligada por padrão?"
+  },
+  {
+   "anchor": "refuses additions/deletions, renames, binary patches",
+   "query": "aplicar proposta aceita arquivo novo, exclusão ou renomear?"
+  },
+  {
+   "anchor": "tamper-evident checksum, not a digital signature",
+   "query": "o digest do relatório é uma assinatura digital?"
+  },
+  {
+   "anchor": "optional numeric `confidence` from `0.0` to `1.0`",
+   "query": "registro de memória pode ter nível de confiança numérico?"
+  },
+  {
+   "anchor": "Training consent is separate from acceptance",
+   "query": "aceitar um registro já autoriza treinar com ele?"
+  },
+  {
+   "anchor": "does **not** autonomously crawl the Internet by default",
+   "query": "ele navega na internet sozinho pra estudar por padrão?"
+  },
+  {
+   "anchor": "not cryptographic proof or independent fact-checking",
+   "query": "revisão do operador prova que a descoberta é verdade?"
+  },
+  {
+   "anchor": "inspect the workspace operation lock without deleting",
+   "query": "como vejo o lock de operação sem apagar ele?"
+  }
+ ],
+ "negative_queries": [
+  "qual o preço do dólar hoje?",
+  "como faço pão de queijo mineiro?",
+  "quem ganhou a última Copa do Mundo?",
+  "como troco o pneu do carro na estrada?",
+  "qual a previsão do tempo pro fim de semana?"
+ ],
+ "results": {
+  "lexical_pt_en_min0.0": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.1333,
+   "recall_at_k": 0.4,
+   "mrr": 0.3667,
+   "hit_rate_at_k": 0.4,
+   "per_case": [
+    {
+     "query": "mudança feita sozinho precisa de revisão humana antes de entrar?",
+     "relevant": [
+      2
+     ],
+     "ranked": [
+      131,
+      48,
+      94
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso usar um servidor local compatível com OpenAI em vez do Ollama?",
+     "relevant": [
+      7
+     ],
+     "ranked": [
+      7,
+      73,
+      24
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modelo n-gram segue instruções ou só continua código?",
+     "relevant": [
+      10
+     ],
+     "ranked": [
+      129,
+      77,
+      51
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o modo trusted é um sandbox de verdade?",
+     "relevant": [
+      16
+     ],
+     "ranked": [
+      99,
+      97,
+      52
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "site com login e cliques, ele navega sozinho?",
+     "relevant": [
+      23
+     ],
+     "ranked": [
+      131,
+      127,
+      108
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a referência de página num PDF aponta pra página original?",
+     "relevant": [
+      30
+     ],
+     "ranked": [
+      30,
+      88,
+      87
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "como uso Postgres ou Neon pra guardar a memória?",
+     "relevant": [
+      45
+     ],
+     "ranked": [
+      45,
+      123,
+      88
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a busca de contexto na memória já vem ligada por padrão?",
+     "relevant": [
+      46
+     ],
+     "ranked": [
+      44,
+      123,
+      122
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aplicar proposta aceita arquivo novo, exclusão ou renomear?",
+     "relevant": [
+      50
+     ],
+     "ranked": [
+      108,
+      107,
+      96
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o digest do relatório é uma assinatura digital?",
+     "relevant": [
+      60
+     ],
+     "ranked": [
+      96,
+      60,
+      42
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "registro de memória pode ter nível de confiança numérico?",
+     "relevant": [
+      62
+     ],
+     "ranked": [
+      121,
+      86,
+      131
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aceitar um registro já autoriza treinar com ele?",
+     "relevant": [
+      75
+     ],
+     "ranked": [
+      121,
+      118,
+      95
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele navega na internet sozinho pra estudar por padrão?",
+     "relevant": [
+      83
+     ],
+     "ranked": [
+      83,
+      81,
+      44
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "revisão do operador prova que a descoberta é verdade?",
+     "relevant": [
+      87
+     ],
+     "ranked": [
+      83,
+      55,
+      131
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como vejo o lock de operação sem apagar ele?",
+     "relevant": [
+      120
+     ],
+     "ranked": [
+      120,
+      118,
+      117
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     0,
+     3,
+     3,
+     3
+    ],
+    "false_positives_total": 12
+   }
+  },
+  "lexical_pt_en_min0.2": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.1333,
+   "recall_at_k": 0.4,
+   "mrr": 0.3667,
+   "hit_rate_at_k": 0.4,
+   "per_case": [
+    {
+     "query": "mudança feita sozinho precisa de revisão humana antes de entrar?",
+     "relevant": [
+      2
+     ],
+     "ranked": [
+      131,
+      48,
+      94
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso usar um servidor local compatível com OpenAI em vez do Ollama?",
+     "relevant": [
+      7
+     ],
+     "ranked": [
+      7,
+      73,
+      24
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modelo n-gram segue instruções ou só continua código?",
+     "relevant": [
+      10
+     ],
+     "ranked": [
+      129,
+      77,
+      51
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o modo trusted é um sandbox de verdade?",
+     "relevant": [
+      16
+     ],
+     "ranked": [
+      99,
+      97,
+      52
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "site com login e cliques, ele navega sozinho?",
+     "relevant": [
+      23
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a referência de página num PDF aponta pra página original?",
+     "relevant": [
+      30
+     ],
+     "ranked": [
+      30
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "como uso Postgres ou Neon pra guardar a memória?",
+     "relevant": [
+      45
+     ],
+     "ranked": [
+      45,
+      123,
+      88
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a busca de contexto na memória já vem ligada por padrão?",
+     "relevant": [
+      46
+     ],
+     "ranked": [
+      44,
+      123,
+      122
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aplicar proposta aceita arquivo novo, exclusão ou renomear?",
+     "relevant": [
+      50
+     ],
+     "ranked": [
+      108,
+      107,
+      96
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o digest do relatório é uma assinatura digital?",
+     "relevant": [
+      60
+     ],
+     "ranked": [
+      96,
+      60,
+      42
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "registro de memória pode ter nível de confiança numérico?",
+     "relevant": [
+      62
+     ],
+     "ranked": [
+      121,
+      86
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aceitar um registro já autoriza treinar com ele?",
+     "relevant": [
+      75
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele navega na internet sozinho pra estudar por padrão?",
+     "relevant": [
+      83
+     ],
+     "ranked": [
+      83,
+      81,
+      44
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "revisão do operador prova que a descoberta é verdade?",
+     "relevant": [
+      87
+     ],
+     "ranked": [
+      83,
+      55
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como vejo o lock de operação sem apagar ele?",
+     "relevant": [
+      120
+     ],
+     "ranked": [
+      120,
+      118,
+      117
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 3
+   }
+  },
+  "lexical_pt_en_min0.3": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.0889,
+   "recall_at_k": 0.2667,
+   "mrr": 0.2333,
+   "hit_rate_at_k": 0.2667,
+   "per_case": [
+    {
+     "query": "mudança feita sozinho precisa de revisão humana antes de entrar?",
+     "relevant": [
+      2
+     ],
+     "ranked": [
+      131,
+      48,
+      94
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso usar um servidor local compatível com OpenAI em vez do Ollama?",
+     "relevant": [
+      7
+     ],
+     "ranked": [
+      7,
+      73,
+      24
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modelo n-gram segue instruções ou só continua código?",
+     "relevant": [
+      10
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o modo trusted é um sandbox de verdade?",
+     "relevant": [
+      16
+     ],
+     "ranked": [
+      99,
+      97,
+      52
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "site com login e cliques, ele navega sozinho?",
+     "relevant": [
+      23
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a referência de página num PDF aponta pra página original?",
+     "relevant": [
+      30
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como uso Postgres ou Neon pra guardar a memória?",
+     "relevant": [
+      45
+     ],
+     "ranked": [
+      45
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a busca de contexto na memória já vem ligada por padrão?",
+     "relevant": [
+      46
+     ],
+     "ranked": [
+      44
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aplicar proposta aceita arquivo novo, exclusão ou renomear?",
+     "relevant": [
+      50
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o digest do relatório é uma assinatura digital?",
+     "relevant": [
+      60
+     ],
+     "ranked": [
+      96,
+      60,
+      42
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "registro de memória pode ter nível de confiança numérico?",
+     "relevant": [
+      62
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aceitar um registro já autoriza treinar com ele?",
+     "relevant": [
+      75
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele navega na internet sozinho pra estudar por padrão?",
+     "relevant": [
+      83
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "revisão do operador prova que a descoberta é verdade?",
+     "relevant": [
+      87
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como vejo o lock de operação sem apagar ele?",
+     "relevant": [
+      120
+     ],
+     "ranked": [
+      120,
+      118
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 0
+   }
+  },
+  "lexical_pt_en_min0.4": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.0222,
+   "recall_at_k": 0.0667,
+   "mrr": 0.0667,
+   "hit_rate_at_k": 0.0667,
+   "per_case": [
+    {
+     "query": "mudança feita sozinho precisa de revisão humana antes de entrar?",
+     "relevant": [
+      2
+     ],
+     "ranked": [
+      131,
+      48
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso usar um servidor local compatível com OpenAI em vez do Ollama?",
+     "relevant": [
+      7
+     ],
+     "ranked": [
+      7
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modelo n-gram segue instruções ou só continua código?",
+     "relevant": [
+      10
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o modo trusted é um sandbox de verdade?",
+     "relevant": [
+      16
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "site com login e cliques, ele navega sozinho?",
+     "relevant": [
+      23
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a referência de página num PDF aponta pra página original?",
+     "relevant": [
+      30
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como uso Postgres ou Neon pra guardar a memória?",
+     "relevant": [
+      45
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a busca de contexto na memória já vem ligada por padrão?",
+     "relevant": [
+      46
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aplicar proposta aceita arquivo novo, exclusão ou renomear?",
+     "relevant": [
+      50
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o digest do relatório é uma assinatura digital?",
+     "relevant": [
+      60
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "registro de memória pode ter nível de confiança numérico?",
+     "relevant": [
+      62
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aceitar um registro já autoriza treinar com ele?",
+     "relevant": [
+      75
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele navega na internet sozinho pra estudar por padrão?",
+     "relevant": [
+      83
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "revisão do operador prova que a descoberta é verdade?",
+     "relevant": [
+      87
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como vejo o lock de operação sem apagar ele?",
+     "relevant": [
+      120
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 0
+   }
+  },
+  "static_weight0.65_pt_en_min0.0": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.1556,
+   "recall_at_k": 0.4667,
+   "mrr": 0.3111,
+   "hit_rate_at_k": 0.4667,
+   "per_case": [
+    {
+     "query": "mudança feita sozinho precisa de revisão humana antes de entrar?",
+     "relevant": [
+      2
+     ],
+     "ranked": [
+      48,
+      131,
+      94
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso usar um servidor local compatível com OpenAI em vez do Ollama?",
+     "relevant": [
+      7
+     ],
+     "ranked": [
+      7,
+      73,
+      24
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modelo n-gram segue instruções ou só continua código?",
+     "relevant": [
+      10
+     ],
+     "ranked": [
+      9,
+      51,
+      10
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modo trusted é um sandbox de verdade?",
+     "relevant": [
+      16
+     ],
+     "ranked": [
+      39,
+      97,
+      99
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "site com login e cliques, ele navega sozinho?",
+     "relevant": [
+      23
+     ],
+     "ranked": [
+      32,
+      44,
+      65
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a referência de página num PDF aponta pra página original?",
+     "relevant": [
+      30
+     ],
+     "ranked": [
+      30,
+      22,
+      27
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "como uso Postgres ou Neon pra guardar a memória?",
+     "relevant": [
+      45
+     ],
+     "ranked": [
+      45,
+      123,
+      67
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a busca de contexto na memória já vem ligada por padrão?",
+     "relevant": [
+      46
+     ],
+     "ranked": [
+      44,
+      63,
+      45
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aplicar proposta aceita arquivo novo, exclusão ou renomear?",
+     "relevant": [
+      50
+     ],
+     "ranked": [
+      48,
+      41,
+      52
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o digest do relatório é uma assinatura digital?",
+     "relevant": [
+      60
+     ],
+     "ranked": [
+      96,
+      42,
+      60
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "registro de memória pode ter nível de confiança numérico?",
+     "relevant": [
+      62
+     ],
+     "ranked": [
+      86,
+      121,
+      45
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aceitar um registro já autoriza treinar com ele?",
+     "relevant": [
+      75
+     ],
+     "ranked": [
+      32,
+      7,
+      5
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele navega na internet sozinho pra estudar por padrão?",
+     "relevant": [
+      83
+     ],
+     "ranked": [
+      44,
+      83,
+      81
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "revisão do operador prova que a descoberta é verdade?",
+     "relevant": [
+      87
+     ],
+     "ranked": [
+      83,
+      55,
+      41
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como vejo o lock de operação sem apagar ele?",
+     "relevant": [
+      120
+     ],
+     "ranked": [
+      118,
+      120,
+      117
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    "false_positives_total": 15
+   }
+  },
+  "static_weight0.65_pt_en_min0.2": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.1556,
+   "recall_at_k": 0.4667,
+   "mrr": 0.3111,
+   "hit_rate_at_k": 0.4667,
+   "per_case": [
+    {
+     "query": "mudança feita sozinho precisa de revisão humana antes de entrar?",
+     "relevant": [
+      2
+     ],
+     "ranked": [
+      48,
+      131,
+      94
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso usar um servidor local compatível com OpenAI em vez do Ollama?",
+     "relevant": [
+      7
+     ],
+     "ranked": [
+      7,
+      73,
+      24
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modelo n-gram segue instruções ou só continua código?",
+     "relevant": [
+      10
+     ],
+     "ranked": [
+      9,
+      51,
+      10
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modo trusted é um sandbox de verdade?",
+     "relevant": [
+      16
+     ],
+     "ranked": [
+      39,
+      97,
+      99
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "site com login e cliques, ele navega sozinho?",
+     "relevant": [
+      23
+     ],
+     "ranked": [
+      32,
+      44,
+      65
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a referência de página num PDF aponta pra página original?",
+     "relevant": [
+      30
+     ],
+     "ranked": [
+      30,
+      22,
+      27
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "como uso Postgres ou Neon pra guardar a memória?",
+     "relevant": [
+      45
+     ],
+     "ranked": [
+      45,
+      123,
+      67
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a busca de contexto na memória já vem ligada por padrão?",
+     "relevant": [
+      46
+     ],
+     "ranked": [
+      44,
+      63,
+      45
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aplicar proposta aceita arquivo novo, exclusão ou renomear?",
+     "relevant": [
+      50
+     ],
+     "ranked": [
+      48,
+      41,
+      52
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o digest do relatório é uma assinatura digital?",
+     "relevant": [
+      60
+     ],
+     "ranked": [
+      96,
+      42,
+      60
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "registro de memória pode ter nível de confiança numérico?",
+     "relevant": [
+      62
+     ],
+     "ranked": [
+      86,
+      121,
+      45
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aceitar um registro já autoriza treinar com ele?",
+     "relevant": [
+      75
+     ],
+     "ranked": [
+      32,
+      7,
+      5
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele navega na internet sozinho pra estudar por padrão?",
+     "relevant": [
+      83
+     ],
+     "ranked": [
+      44,
+      83,
+      81
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "revisão do operador prova que a descoberta é verdade?",
+     "relevant": [
+      87
+     ],
+     "ranked": [
+      83,
+      55,
+      41
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como vejo o lock de operação sem apagar ele?",
+     "relevant": [
+      120
+     ],
+     "ranked": [
+      118,
+      120,
+      117
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    "false_positives_total": 15
+   }
+  },
+  "static_weight0.65_pt_en_min0.3": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.1556,
+   "recall_at_k": 0.4667,
+   "mrr": 0.3111,
+   "hit_rate_at_k": 0.4667,
+   "per_case": [
+    {
+     "query": "mudança feita sozinho precisa de revisão humana antes de entrar?",
+     "relevant": [
+      2
+     ],
+     "ranked": [
+      48,
+      131,
+      94
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso usar um servidor local compatível com OpenAI em vez do Ollama?",
+     "relevant": [
+      7
+     ],
+     "ranked": [
+      7,
+      73,
+      24
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modelo n-gram segue instruções ou só continua código?",
+     "relevant": [
+      10
+     ],
+     "ranked": [
+      9,
+      51,
+      10
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modo trusted é um sandbox de verdade?",
+     "relevant": [
+      16
+     ],
+     "ranked": [
+      39,
+      97,
+      99
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "site com login e cliques, ele navega sozinho?",
+     "relevant": [
+      23
+     ],
+     "ranked": [
+      32,
+      44,
+      65
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a referência de página num PDF aponta pra página original?",
+     "relevant": [
+      30
+     ],
+     "ranked": [
+      30
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "como uso Postgres ou Neon pra guardar a memória?",
+     "relevant": [
+      45
+     ],
+     "ranked": [
+      45,
+      123,
+      67
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a busca de contexto na memória já vem ligada por padrão?",
+     "relevant": [
+      46
+     ],
+     "ranked": [
+      44,
+      63,
+      45
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aplicar proposta aceita arquivo novo, exclusão ou renomear?",
+     "relevant": [
+      50
+     ],
+     "ranked": [
+      48,
+      41,
+      52
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o digest do relatório é uma assinatura digital?",
+     "relevant": [
+      60
+     ],
+     "ranked": [
+      96,
+      42,
+      60
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "registro de memória pode ter nível de confiança numérico?",
+     "relevant": [
+      62
+     ],
+     "ranked": [
+      86,
+      121
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aceitar um registro já autoriza treinar com ele?",
+     "relevant": [
+      75
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele navega na internet sozinho pra estudar por padrão?",
+     "relevant": [
+      83
+     ],
+     "ranked": [
+      44,
+      83,
+      81
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "revisão do operador prova que a descoberta é verdade?",
+     "relevant": [
+      87
+     ],
+     "ranked": [
+      83,
+      55
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como vejo o lock de operação sem apagar ele?",
+     "relevant": [
+      120
+     ],
+     "ranked": [
+      118,
+      120,
+      117
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 3
+   }
+  },
+  "static_weight0.65_pt_en_min0.4": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.0667,
+   "recall_at_k": 0.2,
+   "mrr": 0.1667,
+   "hit_rate_at_k": 0.2,
+   "per_case": [
+    {
+     "query": "mudança feita sozinho precisa de revisão humana antes de entrar?",
+     "relevant": [
+      2
+     ],
+     "ranked": [
+      48,
+      131
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso usar um servidor local compatível com OpenAI em vez do Ollama?",
+     "relevant": [
+      7
+     ],
+     "ranked": [
+      7,
+      73,
+      24
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o modelo n-gram segue instruções ou só continua código?",
+     "relevant": [
+      10
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o modo trusted é um sandbox de verdade?",
+     "relevant": [
+      16
+     ],
+     "ranked": [
+      39,
+      97,
+      99
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "site com login e cliques, ele navega sozinho?",
+     "relevant": [
+      23
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a referência de página num PDF aponta pra página original?",
+     "relevant": [
+      30
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como uso Postgres ou Neon pra guardar a memória?",
+     "relevant": [
+      45
+     ],
+     "ranked": [
+      45
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a busca de contexto na memória já vem ligada por padrão?",
+     "relevant": [
+      46
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aplicar proposta aceita arquivo novo, exclusão ou renomear?",
+     "relevant": [
+      50
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o digest do relatório é uma assinatura digital?",
+     "relevant": [
+      60
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "registro de memória pode ter nível de confiança numérico?",
+     "relevant": [
+      62
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "aceitar um registro já autoriza treinar com ele?",
+     "relevant": [
+      75
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele navega na internet sozinho pra estudar por padrão?",
+     "relevant": [
+      83
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "revisão do operador prova que a descoberta é verdade?",
+     "relevant": [
+      87
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como vejo o lock de operação sem apagar ele?",
+     "relevant": [
+      120
+     ],
+     "ranked": [
+      118,
+      120
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 0
+   }
+  }
+ },
+ "decision": {
+  "fp_min0.0": 15,
+  "fp_min0.3": 3,
+  "hits_lost_at_0.3": 0,
+  "confirmed": true
+ },
+ "limitations": [
+  "Author-written queries against known facts; one relevant each.",
+  "15+5 cases only; small-sample noise is large."
+ ]
+}
