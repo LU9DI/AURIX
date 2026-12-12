@@ -230,7 +230,9 @@ _INTENT_OPERATORS: dict[str, tuple[type[ast.operator], str]] = {
 _ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div)
 
 
-_NEGATION = re.compile(r"\b(?:not|never|no|without|don'?t)\b[^.;:]{0,24}$")
+# Negation scope ends at a clause boundary: in "not the sum, return the
+# product" (or "...but the product") only "sum" is negated.
+_NEGATION = re.compile(r"\b(?:not|never|no|without|don'?t)\b(?:(?!\bbut\b)[^.;:,]){0,24}$")
 
 
 def _declared(docstring: str, phrase: str) -> bool:
