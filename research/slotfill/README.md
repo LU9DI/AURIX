@@ -1145,3 +1145,25 @@ está no pool de recall). Próximo destrave: forma de inserção de
 elemento em tupla de `except` com nomes de exceção do corpus/teste,
 declarada antes de medir, ou tradução de exceção para núcleo de
 duas linhas.
+
+## Inserção em tupla de except + held-out r11 (2026-12-12)
+
+Forma declarada antes de medir, calibração no diagnóstico da r9:
+`_except_tuple_candidates` (rank 3, cap 16) só em linha `except` —
+insere um nome de exceção (nomes `*Error`/`*Exception` do teste
+oráculo primeiro, depois builtins; genéricos nunca) na tupla.
+Remediar a r9 é calibração: espera-se a proposta precisa
+`+ RecursionError`. Held-out r11, sem calibrar, regra relaxada
+declarada (deleções 1–3, adições ≤20, não usados em r8–r10;
+exatamente um): `a13c7d4` pir_rpc (distinção de endpoints comparando
+host cru, alias do mesmo endereço passava;
+`_canonical_endpoint_address` do commit como scaffold sem docstring).
+
+Resultado medido: **r11 = 0/1** (`budget_exhausted` 300, proposta
+errada 0; `results-heldout-r11-aegis-2026-12-12.json`). **Acumulado
+held-out: 1/28.** Calibração da forma except: r9 remedida resolve em
+21 candidatos com a linha exata do fix (`except_edit`, tupla +
+`RecursionError`) — a sequência demoção→geração fechou o caso sem
+proposta overbroad. Próximo destrave: tradução de exceção/núcleo de
+duas linhas (query-mask, onion/identity-key) ou pool r12 com regra
+mais relaxada declarada.

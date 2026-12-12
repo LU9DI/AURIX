@@ -1143,3 +1143,16 @@ def test_degenerate_except_demoted_not_excluded():
     assert _degenerate("except BaseException:")
     assert not _degenerate("except (ValueError, RecursionError) as exc:")
     assert not _degenerate("return x + 1")
+
+
+def test_except_tuple_candidates():
+    from aurix.evaluation.slotfill import _except_tuple_candidates
+
+    pool = ["RecursionError", "ValueError", "Exception"]
+    assert _except_tuple_candidates(
+        "except (UnicodeError, ValueError) as exc:", pool
+    ) == ["except (UnicodeError, ValueError, RecursionError) as exc:"]
+    assert _except_tuple_candidates("except ValueError:", pool) == [
+        "except (ValueError, RecursionError):"
+    ]
+    assert _except_tuple_candidates("return x", pool) == []

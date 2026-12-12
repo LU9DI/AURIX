@@ -462,6 +462,18 @@ _MAX_INGREDIENT_NAMES = 6
 _GUARD_RANK = 5
 _MAX_GUARD_EDITS_PER_LINE = 32
 _MAX_GUARD_NAMES = 6
+# Except-tuple insertion (point 17): an ``except`` clause gains one
+# exception name from the oracle test / builtin pool. Finite and
+# anchored like literal edits, shares their tier; only except lines
+# qualify. Declared calibration on the r9 diagnosis (the precise
+# +RecursionError repair was never generated).
+_EXCEPT_RANK = 3
+_MAX_EXCEPT_EDITS_PER_LINE = 16
+_BUILTIN_EXCEPTIONS = (
+    "RecursionError", "ValueError", "TypeError", "KeyError", "IndexError",
+    "AttributeError", "RuntimeError", "OSError", "UnicodeError",
+    "OverflowError", "ZeroDivisionError", "StopIteration",
+)
 # Comparison operators eligible for anchored swap neighbours; the
 # lookarounds keep shifts (<<, >>), arrows (->) and augmented assignment
 # out. Complement first, then the boundary (off-by-one) neighbour.
@@ -1831,6 +1843,43 @@ def _guard_statement_candidates(
     return rendered
 
 
+def _except_tuple_candidates(
+    stripped: str, exception_names: Sequence[str]
+) -> list[str]:
+    """Except-clause neighbours adding one exception name.
+
+    ``except (A, B) as e:`` -> ``except (A, B, New) as e:`` and
+    ``except A:`` -> ``except (A, New):`` for each pool name not
+    already present (oracle-test names first, then builtins).
+    Degenerate generic names are never inserted. Only except lines
+    qualify; bounded and deterministic.
+    """
+    match = re.match(r"except\s+(.+?):\s*$", stripped)
+    if not match:
+        return []
+    body = match.group(1)
+    as_match = re.match(r"(.+?)\s+as\s+(\w+)$", body)
+    suffix = ""
+    if as_match:
+        body, suffix = as_match.group(1), f" as {as_match.group(2)}"
+    if body.startswith("(") and body.endswith(")"):
+        present = [part.strip() for part in body[1:-1].split(",") if part.strip()]
+    elif re.fullmatch(r"[\w.]+", body):
+        present = [body]
+    else:
+        return []
+    rendered: list[str] = []
+    for name in exception_names:
+        if name in present or name in ("Exception", "BaseException"):
+            continue
+        rendered.append(
+            "except (" + ", ".join(present + [name]) + ")" + suffix + ":"
+        )
+        if len(rendered) >= _MAX_EXCEPT_EDITS_PER_LINE:
+            break
+    return rendered
+
+
 # One anchored edit: (start, end, replacement, kind) in stripped-line
 # coordinates; an insertion has start == end.
 _AnchoredEdit = tuple[int, int, str, str]
@@ -2593,6 +2642,12 @@ def propose_slotfill_repair(
     molds = extract_molds(corpus)
     values = _recall_values(instance.source, corpus, instance.test_source)
     test_strings, test_numbers = _assert_literals(instance.test_source)
+    exception_names = list(
+        dict.fromkeys(
+            re.findall(r"\b([A-Z]\w*(?:Error|Exception))\b", instance.test_source)
+            + list(_BUILTIN_EXCEPTIONS)
+        )
+    )
     lines = instance.source.splitlines(keepends=True)
     tried_sources: set[str] = set()
     # Canonical keys already known to fail: every original line (the
@@ -2889,6 +2944,11 @@ def propose_slotfill_repair(
                 ),
                 _CONDITION_EXTENSION_RANK,
                 "condition_extension",
+            ),
+            (
+                _except_tuple_candidates(line.strip(), exception_names),
+                _EXCEPT_RANK,
+                "except_edit",
             ),
             (
                 _guard_statement_candidates(

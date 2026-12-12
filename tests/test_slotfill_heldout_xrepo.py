@@ -56,6 +56,10 @@ KNOWN_FIXES = {
         "        raise ValueError(\"relay identity public key must contain exactly 32 bytes\")\n",
         "    _validate_ed25519_public_key(identity_public_key, \"relay identity public key\")\n",
     ),
+    "aegis-endpoint-alias-a13c7d4": (
+        "if (a.host, a.port) == (b.host, b.port):",
+        "if _canonical_endpoint_address(a) == _canonical_endpoint_address(b):",
+    ),
 }
 
 
@@ -86,10 +90,10 @@ def _oracle_passes(tmp_path: Path, instance, source: str) -> bool:
     return proc.returncode == 0
 
 
-@pytest.mark.parametrize("index", range(6))
+@pytest.mark.parametrize("index", range(7))
 def test_xrepo_oracle_discriminates_without_docstring(tmp_path, index):
     module = _load()
-    instance = (module.INSTANCES + module.INSTANCES_R9 + module.INSTANCES_R10)[index]
+    instance = (module.INSTANCES + module.INSTANCES_R9 + module.INSTANCES_R10 + module.INSTANCES_R11)[index]
     assert '"""' not in instance.source  # no docstring guidance
     defective, fixed = KNOWN_FIXES[instance.instance_id]
     assert defective in instance.source
