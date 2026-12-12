@@ -136,20 +136,84 @@ def _is_sensitive(path: Path) -> bool:
     )
 
 
-def _iter_workspace_paths(root: Path, start: Path | None = None):
-    """Walk workspace entries while pruning ignored and symlinked directories."""
+def _name_is_sensitive(name: str) -> bool:
+    """The filename half of ``_is_sensitive`` (no ancestor component)."""
+    lowered = name.lower().split(":", 1)[0].rstrip(". ")
+    return lowered in SENSITIVE_NAMES or (
+        lowered.startswith((".env.", "id_")) and not lowered.endswith(".pub")
+    ) or lowered.endswith(
+        (".pem", ".key", ".p12", ".pfx", ".kdbx", ".secret", ".token",
+         ".tfstate", ".tfstate.backup", ".credentials")
+    )
+
+
+def _iter_workspace_entries(root: Path, start: Path | None = None):
+    """Yield ``(path, relative_posix, is_dir, ignored, sensitive)`` entries.
+
+    Same walk and pruning as before — ignored/sensitive/symlinked
+    directories are never descended into or yielded — but the relative
+    path and the ignored/sensitive verdicts are carried down the walk
+    instead of recomputed per entry with ``Path.relative_to`` (the
+    measured hot spot of repeated ``ast_index`` queries: ~half the
+    listing time on this repository). Ancestor verdicts are inherited:
+    a part that is ignored/sensitive at any depth stays so below it,
+    which is exactly what the per-entry checks computed.
+    """
     base = start or root
+    try:
+        base_parts = base.relative_to(root).parts
+    except ValueError:
+        base_parts = ()
+    base_rel = "/".join(base_parts)
+    base_ignored = any(part.casefold() in _IGNORED_DIRS_CASEFOLDED for part in base_parts)
+    base_sensitive_dir = any(
+        part.lower().split(":", 1)[0].rstrip(". ") in SENSITIVE_DIRS
+        for part in base_parts
+    )
+    # current directory string -> (relative posix, ignored, sensitive-dir)
+    prefixes: dict[str, tuple[str, bool, bool]] = {
+        str(base): (base_rel, base_ignored, base_sensitive_dir)
+    }
     for current, directories, files in os.walk(base, topdown=True, followlinks=False):
         current_path = Path(current)
-        directories[:] = sorted(
-            name
-            for name in directories
-            if not (current_path / name).is_symlink()
-            and not _is_ignored((current_path / name).relative_to(root))
-            and not _is_sensitive(current_path / name)
+        rel_prefix, prefix_ignored, prefix_sensitive_dir = prefixes.pop(
+            current, (base_rel, base_ignored, base_sensitive_dir)
         )
-        for name in sorted((*directories, *files)):
-            yield current_path / name
+        kept: list[str] = []
+        for name in sorted(directories):
+            ignored = prefix_ignored or name.casefold() in _IGNORED_DIRS_CASEFOLDED
+            sensitive = (
+                prefix_sensitive_dir
+                or _name_is_sensitive(name)
+                or name.lower().split(":", 1)[0].rstrip(". ") in SENSITIVE_DIRS
+            )
+            if ignored or sensitive or (current_path / name).is_symlink():
+                continue
+            kept.append(name)
+            rel = f"{rel_prefix}/{name}" if rel_prefix else name
+            prefixes[str(current_path / name)] = (
+                rel,
+                ignored,
+                prefix_sensitive_dir
+                or name.lower().split(":", 1)[0].rstrip(". ") in SENSITIVE_DIRS,
+            )
+        directories[:] = kept
+        dir_names = set(kept)
+        for name in sorted((*kept, *files)):
+            rel = f"{rel_prefix}/{name}" if rel_prefix else name
+            yield (
+                current_path / name,
+                rel,
+                name in dir_names,
+                prefix_ignored or name.casefold() in _IGNORED_DIRS_CASEFOLDED,
+                prefix_sensitive_dir or _name_is_sensitive(name),
+            )
+
+
+def _iter_workspace_paths(root: Path, start: Path | None = None):
+    """Walk workspace entries while pruning ignored and symlinked directories."""
+    for path, _rel, _is_dir, _ignored, _sensitive in _iter_workspace_entries(root, start):
+        yield path
 
 
 def list_files(
@@ -170,19 +234,18 @@ def list_files(
         raise NotADirectoryError(str(target))
     result: list[str] = []
     cap = max(1, min(int(limit), 1000))
-    for path in _iter_workspace_paths(root, target):
+    for path, relative, is_dir, ignored, sensitive in _iter_workspace_entries(root, target):
         if suffix is not None and not path.name.endswith(suffix):
             continue
-        relative = path.relative_to(root)
-        if _is_ignored(relative) or path.is_symlink() or _is_sensitive(path):
+        if ignored or sensitive or path.is_symlink():
             continue
-        if suffix is not None and path.is_dir():
+        if suffix is not None and is_dir:
             continue
-        try:
-            path.resolve().relative_to(root)
-        except ValueError:
-            continue
-        result.append(relative.as_posix() + ("/" if path.is_dir() else ""))
+        # No per-entry resolve(): the walk never descends into symlinked
+        # directories and symlinked entries are refused above, so every
+        # yielded path is lexically inside the resolved root by
+        # construction (the start target itself came from safe_path).
+        result.append(relative + ("/" if is_dir else ""))
         if len(result) >= cap:
             break
     return result

@@ -116,3 +116,29 @@ foi outra máquina/carga e anterior ao cache de parse, então a comparação
 controlada é o A/B de listagem, não o antes/depois do benchmark. O custo
 warm restante é a travessia do workspace a cada consulta; cache de
 travessia com invalidação segue trabalho futuro.
+
+## Atualização 2026-12-12 (travessia sem `relative_to`/`resolve` por entrada)
+
+O custo warm restante registrado acima era a travessia a cada consulta.
+Perfil da listagem por sufixo neste repositório: `Path.relative_to`
+(recomputado por entrada, inclusive na poda de diretórios) e
+`Path.resolve()` por arquivo casado dominavam. A travessia agora carrega
+o caminho relativo e os vereditos ignorado/sensível descendo a árvore
+(`_iter_workspace_entries` em `aurix/tools/workspace.py`): diretórios
+ignorados/sensíveis/symlink continuam podados e nunca listados, arquivos
+symlink continuam recusados, e sem symlink no caminho o `resolve()` por
+entrada era redundante. Equivalência conferida contra a implementação
+anterior neste repositório (listagem completa, por sufixo, com limite e
+de subdiretórios: saídas idênticas) e por teste novo de política
+(symlink de arquivo/diretório, `.env`, `.GIT`, listagem de subdiretório).
+
+Medição A/B intercalada nesta máquina (21 repetições, mediana, listagem
+`.py` deste repositório, 136 arquivos): antiga 59,1 ms → nova 7,7 ms
+(−87%); consulta warm do índice (cache 136/136 hits) mediana 19,4 ms.
+Nova rodada do benchmark (1 repetição,
+`results-ast-traversal-2026-12-12.json`): structured **10/10**, mediana
+1.602 ms/caso; ngram 0/10. Ressalva: a mediana do benchmark subiu vs.
+os 1.240 ms da rodada anterior sob carga paralela de outras tarefas na
+mesma máquina — a comparação controlada é o A/B de listagem, não o
+antes/depois do benchmark; o restante da latência por caso é busca
+literal e leitura, não a travessia.

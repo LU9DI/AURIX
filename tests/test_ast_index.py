@@ -112,3 +112,29 @@ def test_list_files_suffix_counts_only_matches(tmp_path):
     assert "a.txt" in list_files(tmp_path)
     with pytest.raises(ValueError, match="suffix"):
         list_files(tmp_path, suffix="py")
+
+
+def test_list_files_carried_relative_paths_keep_policy(tmp_path):
+    """Traversal carries relative paths/verdicts; policy must not change."""
+    from aurix.tools.workspace import list_files
+
+    _write(tmp_path, "pkg/mod.py", "x = 1\n")
+    _write(tmp_path, "pkg/.env", "SECRET=1\n")
+    _write(tmp_path, ".GIT/config", "x\n")
+    _write(tmp_path, "pkg/sub/deep.py", "y = 2\n")
+    try:
+        (tmp_path / "link.py").symlink_to(tmp_path / "pkg" / "mod.py")
+        (tmp_path / "linkdir").symlink_to(tmp_path / "pkg", target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pass
+    listed = list_files(tmp_path, limit=100)
+    assert "pkg/mod.py" in listed and "pkg/sub/deep.py" in listed
+    assert "pkg/" in listed and "pkg/sub/" in listed
+    assert not any(".env" in p or ".GIT" in p for p in listed)
+    assert "link.py" not in listed
+    assert not any(p.startswith("linkdir") for p in listed)
+    # Listing from a subdirectory still reports workspace-relative paths.
+    assert list_files(tmp_path, "pkg", suffix=".py") == [
+        "pkg/mod.py",
+        "pkg/sub/deep.py",
+    ]
