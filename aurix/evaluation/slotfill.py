@@ -184,6 +184,18 @@ Mechanism, deliberately narrow and auditable:
     and costs no budget. Declared as a general form from the
     accumulated diagnosis, not fitted to any one case; the verifier
     remains the only judge.
+15. **In-scope ingredient substitution** (next general form declared
+    in the README after held-out r7, before measuring it): one anchored
+    name/constant subexpression is replaced by an ingredient already
+    in scope -- a bound name (recency order), a module collection
+    constant, or a type-matched neutral literal (``''``/``0``/``None``)
+    -- and, as a pair, two positions take the same neutral literal.
+    Assignment targets, call callees and attribute names are never
+    substituted; every other token stays verbatim. Finite and bounded
+    per line; the dilution cost is measured on the history gate and
+    the synthetic corpus before any held-out claim (the real-history
+    pool of this repository is exhausted, so no held-out round is
+    claimed for this form yet).
 This generates single-line repairs only. It does not plan, and composed
 structure is limited to one donor fragment spliced into one base mold; a
 passing candidate is a proposal for review, not an applied change.
@@ -434,6 +446,13 @@ _MAX_CONDITION_EXTENSION_PER_LINE = 32
 _MAX_EXTENSION_TERMS = 24
 _MAX_EXTENSION_ARGS = 6
 _MAX_EXTENSION_CONSTANTS = 8
+# Ingredient substitution (point 15) is finite and anchored, but its
+# pool is wider than a toggle: at the deletion tier it cost the slug
+# synthetic +3 candidates (45->48, measured), so it ranks behind the
+# anchored tier instead; the per-line cap bounds the rest.
+_INGREDIENT_RANK = 7
+_MAX_INGREDIENT_EDITS_PER_LINE = 32
+_MAX_INGREDIENT_NAMES = 6
 # Comparison operators eligible for anchored swap neighbours; the
 # lookarounds keep shifts (<<, >>), arrows (->) and augmented assignment
 # out. Complement first, then the boundary (off-by-one) neighbour.
@@ -1642,6 +1661,104 @@ def _condition_extension_candidates(
                     return rendered
     return rendered
 
+def _ingredient_candidates(
+    stripped: str,
+    constants: Sequence[str],
+    scope_names: Sequence[str],
+) -> list[str]:
+    """Anchored in-scope ingredient-substitution neighbours of one line.
+
+    One name/constant subexpression is replaced by an ingredient in
+    scope: a bound name (recency order, bounded), a module collection
+    constant, or a type-matched neutral literal. A pair form replaces
+    two positions with the same neutral literal. Assignment targets,
+    call callees, keyword names and attribute names are excluded;
+    every other token stays verbatim. Singles compete in diagonal
+    order (position rank + ingredient rank), pairs behind singles.
+    """
+    try:
+        tree = ast.parse(stripped)
+    except SyntaxError:
+        return []
+    excluded: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            excluded.add(id(node.func))
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                for child in ast.walk(target):
+                    excluded.add(id(child))
+    positions: list[tuple[int, int, list[str]]] = []
+    names = [n for n in scope_names if n not in ("True", "False", "None")]
+    for node in ast.walk(tree):
+        if id(node) in excluded:
+            continue
+        start = getattr(node, "col_offset", None)
+        end = getattr(node, "end_col_offset", None)
+        if start is None or end is None or not 0 <= start < end <= len(stripped):
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            ingredients = [
+                n for n in names[:_MAX_INGREDIENT_NAMES] if n != node.id
+            ] + [c for c in constants if c != node.id] + ["''", "0", "None"]
+        elif isinstance(node, ast.Constant):
+            if isinstance(node.value, str):
+                ingredients = ["''"] if node.value else []
+            elif isinstance(node.value, bool):
+                ingredients = []
+            elif isinstance(node.value, (int, float)):
+                ingredients = ["0"] if node.value else []
+            elif node.value is None:
+                ingredients = ["''", "0"]
+            else:
+                ingredients = []
+        else:
+            continue
+        ingredients = [i for i in ingredients if i != stripped[start:end]]
+        if ingredients:
+            positions.append((start, end, ingredients))
+    positions.sort()
+    singles: list[tuple[int, int, int, str]] = []
+    for pos_rank, (start, end, ingredients) in enumerate(positions):
+        for ing_rank, ingredient in enumerate(ingredients):
+            singles.append(
+                (
+                    pos_rank + ing_rank,
+                    pos_rank,
+                    ing_rank,
+                    stripped[:start] + ingredient + stripped[end:],
+                )
+            )
+    rendered: list[str] = []
+    seen: set[str] = set()
+    for _cost, _pos, _ing, candidate in sorted(singles):
+        if candidate != stripped and candidate not in seen:
+            seen.add(candidate)
+            rendered.append(candidate)
+            if len(rendered) >= _MAX_INGREDIENT_EDITS_PER_LINE:
+                return rendered
+    # Pair form: two positions take the same neutral literal (the
+    # diagnosed empty-constants shape), behind every single.
+    for first in range(len(positions)):
+        for second in range(first + 1, len(positions)):
+            s1, e1, ing1 = positions[first]
+            s2, e2, ing2 = positions[second]
+            if e1 > s2:
+                continue
+            for neutral in ("''", "0", "None"):
+                if neutral not in ing1 or neutral not in ing2:
+                    continue
+                candidate = (
+                    stripped[:s1] + neutral + stripped[e1:s2] + neutral + stripped[e2:]
+                )
+                if candidate != stripped and candidate not in seen:
+                    seen.add(candidate)
+                    rendered.append(candidate)
+                    if len(rendered) >= _MAX_INGREDIENT_EDITS_PER_LINE:
+                        return rendered
+    return rendered
+
 
 # One anchored edit: (start, end, replacement, kind) in stripped-line
 # coordinates; an insertion has start == end.
@@ -2353,6 +2470,7 @@ def propose_slotfill_repair(
         "helper_candidates_tried": 0,
         "deletion_candidates_tried": 0,
         "condition_extension_candidates_tried": 0,
+        "ingredient_candidates_tried": 0,
         "type_implausible_candidates_tried": 0,
         "spectrum_failing_tests": 0,
         "spectrum_passing_tests": 0,
@@ -2673,6 +2791,13 @@ def propose_slotfill_repair(
                 "condition_extension",
             ),
             (
+                _ingredient_candidates(
+                    line.strip(), scope_constants, line_scope_names
+                ),
+                _INGREDIENT_RANK,
+                "ingredient_edit",
+            ),
+            (
                 _deletion_candidates(line.strip()),
                 _DELETION_RANK,
                 "deletion_edit",
@@ -2791,6 +2916,8 @@ def propose_slotfill_repair(
             result["deletion_candidates_tried"] += 1
         if stream["kind"] == "condition_extension":
             result["condition_extension_candidates_tried"] += 1
+        if stream["kind"] == "ingredient_edit":
+            result["ingredient_candidates_tried"] += 1
         if _run_oracle(instance, candidate, timeout_seconds):
             result["proposal"] = candidate
             result["proposal_line"] = rendered

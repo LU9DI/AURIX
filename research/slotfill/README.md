@@ -1000,3 +1000,33 @@ literal neutro, simples e em par) é a candidata que cobre mais formas
 diagnosticadas, com o custo de diluição medido antes de entrar no
 stream — e depois held-out r8, que vai precisar de pool novo (o de
 histórico real deste repositório esgotou).
+
+## Substituição por ingrediente em escopo (2026-12-12)
+
+Forma geral declarada no fim da seção anterior, implementada sem
+calibrar em nenhum caso novo: `_ingredient_candidates` (rank 7, cap
+32/linha, `proposal_kind`: `ingredient_edit`) substitui uma
+subexpressão nome/constante ancorada por ingrediente já em escopo —
+nome ligado (recência, até 6), constante de coleção do módulo ou
+literal neutro com tipo casado (`''`/`0`/`None`) — e, em par, duas
+posições pelo mesmo neutro. Alvos de atribuição, callee e nomes de
+atributo nunca são substituídos; resto verbatim.
+
+Diluição medida antes de qualquer claim: no tier de deleção (rank 5)
+o sintético slug custou 45→48 candidatos, então o stream entrou atrás
+do tier ancorado (rank 7). Nos cinco calibrados mais perto do
+orçamento, mesmo protocolo (corpus 50, orçamento 300): hunks-check
+130→130, snapshot-name 277→280, sensitive 236→248,
+knowledge-sensitive 278→282, allowlist 178→182 — nenhum caiu, custo
+de competição 0–12. Gate completo `test_slotfill.py` +
+`test_slotfill_history_run.py`: 53 passed, incluindo teste novo da
+forma (single, par de neutros, exclusões e instância resolvida pela
+substituição). A remedição integral dos 24
+(`results-history-n24-ingredient-2026-12-12.json`, saída padrão nova
+do `run_history.py`) não foi concluída nesta rodada — só os cinco
+acima foram remedidos; não afirmar 15/24 remedido. Sem held-out novo:
+o pool de histórico real deste repositório esgotou na r7, então
+generalização desta forma segue **não demonstrada** (acumulado
+0/21). Próximo destrave: pool held-out novo (outro repositório do
+usuário, mesmo protocolo, seleção declarada antes de medir) ou
+recall de retrieval (queries realistas 11/21, PR 47).
