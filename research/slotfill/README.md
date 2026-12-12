@@ -550,3 +550,35 @@ literais (inserir elemento de lista a partir de literal do teste;
 substituir literal numérico/string por literal do assert),
 medido nestes três como **calibração declarada** e depois em novos
 held-out — sem reapresentar estes como evidência fora da calibração.
+
+## Edição ancorada de literais: calibração declarada nos três held-out (2026-12-11)
+
+O passo acima foi executado: `_literal_edit_candidates` entra como stream
+próprio (rank 3, atrás das trocas rank 2), três formas finitas, resto da
+linha verbatim: (1) variante de escape de literal string (interpretar um
+nível de escapes ou dobrá-los); (2) substituir literal numérico por número
+de assert do oráculo; (3) inserir literal de assert como elemento novo de
+lista/tupla/set da linha (após cada elemento, depois antes do primeiro),
+pulando valores já presentes na linha em qualquer forma de token e só com
+tipo compatível com os elementos constantes da coleção. Limite de 8
+literais de assert por tipo e 32 candidatos por linha. Mesmo protocolo
+(corpus 50, orçamento 300; `results-history-literal-2026-12-11.json`):
+
+| Alvo | Status | Candidatos |
+|---|---|---|
+| `_is_ignored` | **verified_proposal** | 69 |
+| `hunks` `check` | **verified_proposal** | 130 (era 128; custo medido) |
+| `snapshot_name` | **verified_proposal** | 267 |
+| `hunks` sem `"-p"` | **verified_proposal** | 101 |
+| JSONL `"\\n"` literal | **verified_proposal** | 12 |
+| teto `100`→`500` | **verified_proposal** | 47 |
+
+Leitura honesta: **6/6, mas os três últimos são calibração declarada** —
+o mecanismo foi desenhado a partir deles, então isto não é evidência fora
+da calibração; o held-out 0/3 anterior continua sendo a medição válida de
+generalização. Sintéticos com corpus real 50
+(`results-literal-real-corpus-2026-12-11.json`): clamp 22 (igual), slug
+89 (era 79; +10 de competição do stream novo), calculator 16 (era 23).
+Nenhuma proposta errada emitida. Próximo passo natural: novos defeitos
+reais de histórico como held-out deste mecanismo, sem calibrar neles —
+só isso mede se 6/6 se sustenta.

@@ -697,3 +697,29 @@ def test_anchored_pair_two_coordinated_edits():
     assert result["proposal_kind"] == "anchored_pair"
     assert "'snapshot_name': str(root.name)" in result["proposal_line"]
     assert result["anchored_pair_candidates_tried"] >= 1
+
+
+def test_anchored_literal_edits_escape_number_and_element():
+    # Declared calibration on the three held-out history defects
+    # (research/slotfill README): missing list element from an assert
+    # literal, escaped-vs-real newline, numeric cap from an assert.
+    from aurix.evaluation.slotfill import _literal_edit_candidates
+
+    element = _literal_edit_candidates(
+        'cmd = ["git", "-C", repo, "log", "--no-merges"]',
+        ["'git'", "'-C'", "'repo'", "'log'", "'-p'"],
+        [],
+    )
+    assert 'cmd = ["git", "-C", repo, "log", \'-p\', "--no-merges"]' in element
+    assert not any(element.count("'git'") for element in element)  # present: skipped
+
+    escape = _literal_edit_candidates(
+        'stream.write(json.dumps(row) + "\\\\n")', [], []
+    )
+    assert escape == ["stream.write(json.dumps(row) + '\\n')"]
+
+    number = _literal_edit_candidates(
+        "limit = max(1, min(int(limit), 100))", [], ["10", "500", "999"]
+    )
+    assert "limit = max(1, min(int(limit), 500))" in number
+    assert len(number) <= 32
