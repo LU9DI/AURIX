@@ -582,3 +582,421 @@ generalização. Sintéticos com corpus real 50
 Nenhuma proposta errada emitida. Próximo passo natural: novos defeitos
 reais de histórico como held-out deste mecanismo, sem calibrar neles —
 só isso mede se 6/6 se sustenta.
+
+## Held-out rodada 2: três defeitos novos, sem calibrar (2026-12-11)
+
+O próximo passo acima foi executado sem tocar gerador, ranking ou
+orçamento (corpus 50, orçamento 300, mesmo protocolo;
+`results-history-n9-2026-12-11.json`). Seleção declarada: commits de
+fix reais ainda não usados, núcleo de uma linha, arquivos distintos:
+
+- `extension-case-5b1e9e4`: extensão case-sensitive (só a linha de
+  extensão do commit, wrapper mínimo declarado).
+- `sensitive-patch-c76b64c`: predicado de sensibilidade incompleto em
+  vez da política `_is_sensitive` (helper como scaffold declarado;
+  `patches.py` e `workspace.py` fora do corpus).
+- `origin-credentials-41742f6`: `origin_url` sem passar por
+  `safe_origin` (helper do próprio commit como scaffold; função
+  reduzida ao campo origin, `git` injetado).
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| 6 anteriores | calibrados | **verified_proposal** | 69/130/267/101/12/47 |
+| extensão case | held-out r2 | `budget_exhausted` | 300 |
+| sensível patch | held-out r2 | `budget_exhausted` | 300 |
+| origin credenciais | held-out r2 | `budget_exhausted` | 300 |
+
+Leitura honesta: **held-out rodada 2 = 0/3; total 6/9, held-out
+acumulado 0/6.** Os 6 calibrados reproduzem exatamente os contadores
+do PR de literais, sem deriva. Nenhuma proposta errada (abstenção por
+orçamento nos três). As formas que faltam agora são outras: envolver
+subexpressão em chamada de helper em escopo (`safe_origin(origin)`),
+substituir predicado booleano por chamada de helper
+(`_is_sensitive(Path(...))`) e normalizar caixa dos dois lados da
+comparação de extensão. Próximo passo natural: stream geral de
+"chamada de helper em escopo" (envolver/substituir), medido nestes
+três como **calibração declarada** e depois em held-out rodada 3 —
+sem reapresentar estes como evidência fora da calibração. O gate
+`tests/test_slotfill_history_run.py` cobre os 9 (defeituoso falha,
+correção conhecida passa, sem docstring-guia).
+
+## Helper em escopo: calibração declarada nos três held-out r2 (2026-12-12)
+
+O passo acima foi executado: `_helper_edit_candidates` entra como stream
+próprio (rank 4, atrás dos literais rank 3), três formas finitas, resto da
+linha verbatim: (1) envolver subexpressão em chamada de helper de um
+argumento definido no próprio alvo (`origin` → `safe_origin(origin)`,
+spans menores primeiro); (2) substituir predicado (`BoolOp`/`Compare`)
+ou a expressão inteira por chamada do helper sobre subexpressão contida
+(predicado incompleto → `_is_sensitive(Path(header_path))`); (3)
+normalizar caixa dos dois lados de `endswith`/`startswith`/membership
+(`name.lower().endswith(tuple(item.lower() for item in extensions))`,
+`lower` depois `casefold`). A função envolvente nunca é helper da
+própria linha (sem autorrecursão), callable importado não é chutado
+(aridade desconhecida) e o limite é 48 candidatos/linha, 8 helpers.
+Novo campo: `helper_candidates_tried`; novo `proposal_kind`:
+`helper_edit`. Mesmo protocolo (corpus 50, orçamento 300;
+`results-history-n12-2026-12-12.json`):
+
+| Alvo | Status | Candidatos | Helper tentados |
+|---|---|---|---|
+| 6 anteriores | **verified_proposal** | 10/130/273/101/12/47 | 1/0/6/0/0/0 |
+| extensão case | **verified_proposal** | 19 | 1 |
+| sensível patch | **verified_proposal** | 208 | 15 |
+| origin credenciais | **verified_proposal** | 18 | 1 |
+
+Leitura honesta: **9/9, mas os três últimos são calibração declarada** —
+o mecanismo foi desenhado a partir deles, então isto não é evidência
+fora da calibração; o held-out r2 0/3 anterior continua sendo a
+medição válida de generalização da rodada. Sintéticos com corpus real
+50 (`results-helper-real-corpus-2026-12-12.json`): clamp 22, slug 89,
+calculator 16 — idênticos à rodada de literais, sem regressão nem
+custo. Nos 6 anteriores, o stream novo encurtou o `_is_ignored`
+(69→10, normalização dos dois lados) e custou +6 no `snapshot_name`
+(267→273, competição medida); os demais idênticos. Nenhuma proposta errada emitida.
+Próximo passo natural: novos defeitos reais de histórico como held-out
+deste mecanismo, sem calibrar neles.
+
+## Held-out rodada 3: três defeitos novos, sem calibrar (2026-12-12)
+
+O próximo passo acima foi executado sem tocar gerador, ranking ou
+orçamento (corpus 50, orçamento 300, mesmo protocolo;
+`results-history-n12-2026-12-12.json`). Seleção declarada: commits de
+fix reais ainda não usados, núcleo de uma linha, arquivos distintos:
+
+- `origin-query-7c95611`: query/fragmento mantidos no `safe_origin`
+  (função verbatim sem docstring; oráculo cobre o núcleo da linha de
+  retorno com credenciais — o commit também removeu o early-return
+  sem credenciais, divulgado).
+- `ssrf-port-c1132dc`: `parsed.port or expected_port` reinterpreta
+  `:0` explícito como porta padrão (linha verbatim, wrapper mínimo
+  declarado).
+- `ollama-url-12958b3`: base URL sem passar por
+  `validate_provider_base_url` (helper do próprio commit como scaffold
+  verbatim sem docstring; linha defeituosa em wrapper mínimo
+  declarado; `ollama.py` e `_http.py` fora do corpus).
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| 9 anteriores | calibrados | **verified_proposal** | 10/130/273/101/12/47/19/208/18 |
+| origin query | held-out r3 | `budget_exhausted` | 300 |
+| ssrf port | held-out r3 | `budget_exhausted` | 300 |
+| ollama url | held-out r3 | `budget_exhausted` | 300 |
+
+Leitura honesta: **held-out rodada 3 = 0/3; total 9/12, held-out
+acumulado 0/9.** Os 9 calibrados reproduzem na mesma rodada
+(`results-history-n12-2026-12-12.json`). Nenhuma proposta errada
+(abstenção por orçamento nos três), n pequeno, sem alegação de
+paridade nem generalização. As formas que faltam agora são outras:
+substituir atributo por literal vazio na tupla de retorno
+(`parsed.query` → `''`), condicional `is None` no lugar de `or`, e
+helper com keyword obrigatória (`label='Ollama'` — aridade fora do
+stream de um argumento). Próximo passo natural: uma dessas formas
+como **calibração declarada** nestes três e depois held-out rodada 4 —
+sem reapresentar estes como evidência fora da calibração. O gate
+`tests/test_slotfill_history_run.py` cobre os 12 (defeituoso falha,
+correção conhecida passa, sem docstring-guia).
+
+## Diagnóstico do held-out 0/9: geração, não ranking/orçamento (2026-12-12)
+
+Sem calibrar: o stream completo dos três casos da rodada 3 foi
+enumerado com o oráculo stubado (só a ordem de consumo de orçamento;
+orçamento maior só como diagnóstico, não como claim):
+
+| Caso r3 | Stream enumerado | Candidato correto |
+|---|---|---|
+| `ssrf-port` | 46.999 (exaustão) | ausente — nenhum `port = ... is None ...` |
+| `origin-query` | 20.000 (66× o orçamento) | ausente — nenhum `urlunsplit((..., parsed.path, '', ''))`; candidatos `urlunsplit` começam na posição 34 |
+| `ollama-url` | 20.000 (66× o orçamento) | ausente — zero chamadas a `validate_provider_base_url` |
+
+Leitura honesta: **o gargalo do 0/9 acumulado é geração, não ranking
+nem orçamento.** Nas três rodadas, a forma da correção simplesmente
+não era produzida por nenhum stream (r1: literais ancorados; r2:
+helper em escopo; r3: as três formas abaixo); aumentar o orçamento
+não encontra o que não é gerado, e a linha defeituosa é alcançada
+cedo. As formas que faltam na r3 são heterogêneas: (a) toggle
+falsy-vs-`None` (`a or b` → `a if a is not None else b`); (b)
+substituição de subexpressão por constante vazia, em par
+(`parsed.query`/`parsed.fragment` → `''`); (c) helper com keyword
+obrigatória (`label=...`), cujo valor não é derivável do alvo.
+
+Só (a) foi implementada, como **calibração declarada em um caso**: é
+forma geral clássica do Python (falsy válido vs `None`), finita e sem
+doador — `_none_default_candidates`, rank 5, operando esquerdo sem
+chamada (nunca avalia chamada duas vezes), toggle nos dois sentidos,
+limite 8/linha. (b) e (c) foram diagnosticadas e deliberadamente não
+ajustadas: (c) exigiria inventar o valor da keyword e (b) um par de
+substituições por constante desenhado para este caso. Mesmo protocolo
+(corpus 50, orçamento 300;
+`results-history-n12-none-default-2026-12-12.json`):
+
+| Alvo | Status | Candidatos |
+|---|---|---|
+| 9 calibrados anteriores | **verified_proposal** | 10/130/273/101/12/47/19/208/18 (idênticos) |
+| `ssrf-port` | **verified_proposal** | 43 |
+| `origin-query` | `budget_exhausted` | 300 |
+| `ollama-url` | `budget_exhausted` | 300 |
+
+Total **10/12**; held-out acumulado continua **0/9** como medição de
+generalização (o `ssrf-port` agora é calibração declarada, não
+evidência fora dela). Sintéticos com corpus real 50
+(`results-none-default-real-corpus-2026-12-12.json`): clamp 22, slug
+89, calculator 16 — idênticos, sem custo. Nenhuma proposta errada
+(abstenção nos dois restantes). Próximo passo natural: held-out
+rodada 4 com defeitos novos, sem calibrar — e, se (b)/(c) forem
+atacadas um dia, como forma geral declarada antes de medir, não como
+ajuste a estes dois casos.
+
+## Held-out rodada 4: três defeitos novos, sem calibrar (2026-12-12)
+
+O próximo passo acima foi executado sem tocar gerador, ranking ou
+orçamento (hash de `slotfill.py` idêntico antes/depois; corpus 50,
+orçamento 300, mesmo protocolo;
+`results-history-n15-2026-12-12.json`). Seleção declarada, por regra
+e em ordem de commit, não por forma de reparo: commits de fix reais
+ainda não usados, núcleo de uma linha, arquivos distintos de todos
+os anteriores. Pulados pela regra: `e4eb0fb` (mesmo arquivo do
+`fa7bb5f`, `rea.py`) e `502ba2f` (contador/`break` adicionados, sem
+núcleo defeituoso de uma linha).
+
+- `rea-descendant-fa7bb5f`: guarda `process.poll() is None and (...)`
+  vazava descendentes quando o filho direto já tinha saído (linha
+  verbatim, wrapper mínimo declarado).
+- `knowledge-sensitive-ac7da5f`: indexação sem a política de
+  sensível/ignorado do workspace (linha de exclusão verbatim,
+  `policy_path` e helpers de política compactos como scaffold
+  declarado; correção conhecida combina a política na mesma linha
+  de condição — o commit a escreveu como `if` separado).
+- `command-allowlist-114c105`: allowlist por prefixo deixava passar
+  `ruff check --fix`/`pytest -p <plugin>` (linha e `DEFAULT_ALLOWED`
+  verbatim, wrapper mínimo declarado).
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| 10 calibrados | calibrados | **verified_proposal** | 10/130/273/101/12/47/19/208/18/43 (idênticos) |
+| `origin-query`, `ollama-url` | diagnosticados, não ajustados | `budget_exhausted` | 300/300 |
+| rea descendente | held-out r4 | `budget_exhausted` | 300 |
+| knowledge sensível | held-out r4 | `budget_exhausted` | 300 |
+| allowlist exata | held-out r4 | `budget_exhausted` | 300 |
+
+Leitura honesta: **held-out rodada 4 = 0/3; total 10/15, held-out
+acumulado 0/12.** Acerto 0, abstenção 3 (orçamento), proposta errada
+0. Os 10 calibrados reproduzem exatamente os contadores anteriores
+na mesma rodada, sem deriva.
+
+Diagnóstico de geração dos três (stream enumerado com oráculo
+stubado até 20.000 candidatos = 66× o orçamento, só como
+diagnóstico, não como claim): a correção conhecida — e variantes
+semânticas próximas — **não é gerada** em nenhum dos três, e a linha
+defeituosa é alcançada cedo (candidatos nela a partir das posições
+3/77/15; linhas localizadas 4/11/4). Não é ranking nem orçamento:
+
+| Caso r4 | Stream enumerado | Candidato correto |
+|---|---|---|
+| `rea-descendant` | 20.000 | ausente — nenhum remove o conjunto `process.poll() is None and`; 6.582 candidatos mantêm `poll()` |
+| `knowledge-sensitive` | 20.000 | ausente — zero `_is_sensitive(policy_path)`/`_is_ignored(policy_path)`; chamadas de helper existem (43/37), nunca como disjunto novo da condição existente |
+| `command-allowlist` | 20.000 | ausente — zero `tuple(argv)` exato e zero `not in allowed`; o `argv in allowed` presente é `for argv in allowed` de gerador |
+
+As três formas que faltam são de **deleção/simplificação e extensão
+de condição**, família que nenhum stream atual produz: (a) remover
+um conjunto da guarda (`A and B` → `B`); (b) acrescentar disjunto
+de chamada de helper a predicado existente (`P` → `P or helper(x)`,
+aqui em par); (c) simplificar `any(prefixo...)` para membership
+exata (`tuple(argv) not in allowed`). Nenhuma foi ajustada a estes
+casos. Próximo passo natural: uma dessas famílias como forma geral
+declarada **antes** de medir (deleção de subexpressão é a candidata
+mais finita e sem doador: cobre (a) e parte de (c)), calibrada
+declaradamente nestes três e depois held-out rodada 5 — sem
+reapresentar estes como evidência fora da calibração. O gate
+`tests/test_slotfill_history_run.py` cobre os 15 (defeituoso falha,
+correção conhecida passa, sem docstring-guia).
+
+## Deleção de subexpressão: calibração declarada na r4 + held-out r5 (2026-12-12)
+
+A forma geral foi declarada antes de medir, a partir do diagnóstico da
+r4: `_deletion_candidates` (rank 5, mesmo tier do none-default, cap
+32/linha, novo campo `deletion_candidates_tried`, `proposal_kind`:
+`deletion_edit`) deleta exatamente uma subexpressão e mantém o resto
+verbatim — operando de `BoolOp`/`BinOp`/comparação (`A and B` → `(B)`),
+operador unário, ramo de `IfExp`, argumento/keyword de chamada,
+wrapper de chamada de um argumento, elemento de coleção/entrada de
+dict, atributo ou subscrito (`argv[:n]` → `(argv)`). Deleções maiores
+primeiro (simplificação é o prior); finita, sem doador, atrás do
+verificador. Mesmo protocolo (corpus 50, orçamento 300;
+`results-history-n15-deletion-2026-12-12.json`):
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| 10 calibrados anteriores | calibrados | **verified_proposal** | 10/130/277/107/12/49/19/222/18/44 |
+| `origin-query`, `ollama-url` | diagnosticados, não ajustados | `budget_exhausted` | 300/300 |
+| rea descendente | calibração r4 | **verified_proposal** (`deletion_edit`) | 63 |
+| knowledge sensível | calibração r4 | `budget_exhausted` | 300 |
+| allowlist exata | calibração r4 | **verified_proposal** (`deletion_edit`) | 166 |
+
+Leitura honesta: **12/15; calibração r4 = 2/3.** A deleção cobre (a)
+remover o conjunto e (c) via deletar o slice (`tuple((argv)) == prefix`
+é membership exata); (b) extensão de condição (`knowledge-sensitive`,
+acrescentar disjunto de helper) continua fora — deleção não acrescenta.
+Custo de competição medido nos 10 anteriores: snapshot 273→277,
+hunks-patch 101→107, cap 47→49, sensível 208→222, ssrf 43→44, demais
+idênticos; nenhum caiu. Proposta errada 0, abstenção 3.
+
+Held-out rodada 5, sem calibrar (hash de `slotfill.py` idêntico
+antes/depois: `43cd8166…`; mesmo protocolo;
+`results-history-n18-deletion-2026-12-12.json`). Seleção declarada
+antes de medir: fix reais não usados com núcleo de uma linha
+extraível, em ordem de commit; o pool de arquivos distintos das
+rodadas anteriores esgotou, então arquivo pode repetir instância
+anterior (relaxamento declarado) e `502ba2f` segue pulado (sem núcleo
+de uma linha): `rea-query-e4eb0fb` (query option-like, helper do
+commit como scaffold), `deleted-path-3cf2d07` (arquivo deletado após
+modificado herdava o path anterior; parser pai verbatim sem
+comentários) e `brace-slot-ce6a781` (literal `{...}` confundido com
+slot; constante do commit como scaffold).
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| 12 calibrados | calibrados | **verified_proposal** | idênticos à rodada de calibração |
+| 3 diagnosticados/não ajustados | — | `budget_exhausted` | 300 |
+| rea query / deleted path / brace slot | held-out r5 | `budget_exhausted` | 300/300/300 |
+
+**Held-out r5 = 0/3; total 12/18, held-out acumulado 0/15.** Acerto 0,
+abstenção 3 (orçamento), proposta errada 0; os 12 calibrados reproduzem
+exatamente na mesma rodada, sem deriva. As formas da r5 são outras
+(envolver em helper com dois argumentos, atribuir `path = old_path` no
+lugar de `pass`, trocar predicado por membership em constante) —
+nenhuma ajustada. O gate `tests/test_slotfill_history_run.py` cobre os
+18 (defeituoso falha, correção conhecida passa, sem docstring-guia).
+
+## Extensão de condição: calibração declarada + held-out r6 (2026-12-12)
+
+A forma geral que faltava da r4 foi declarada antes de medir:
+`_condition_extension_candidates` (rank 5, mesmo tier da deleção, cap
+32/linha, novo campo `condition_extension_candidates_tried`,
+`proposal_kind`: `condition_extension`) acrescenta um disjunto/conjunto
+— ou um par sob o mesmo conectivo, em ordem diagonal (soma dos ranks
+dos termos) — a um predicado existente (`if`/`while`/teste condicional,
+`BoolOp`/comparação/`any`/`all` retornado ou atribuído, cláusula de
+compreensão). Termos só de material em escopo: helper de um argumento
+definido no alvo (`helper(x)`), membership em constante-coleção de
+módulo (`x in CONST`) e negações atrás dos positivos; `x` é nome em
+escopo na linha (mais recente primeiro) ou subexpressão do predicado;
+termo já presente não é readicionado. Finita, sem doador, resto
+verbatim, atrás do verificador. **Calibração declarada no
+`knowledge-sensitive`** (a forma em par), sem reapresentá-lo como
+evidência fora dela.
+
+Held-out rodada 6 foi selecionada e medida **antes** de qualquer
+ajuste neste mecanismo (hash `91af7682…`;
+`results-history-n21-2026-12-12.json`). Seleção declarada antes de
+medir: commits de produção não-teste restantes com núcleo defeituoso
+de uma linha modificada, em ordem de commit (pulados pela regra:
+test-only, `adf37b1` import, adições puras `39c5ef6`/`e4744d6` e
+`502ba2f` sem núcleo de uma linha). Sobreposição divulgada: o pool
+restante é de endurecimento de guardas, então duas das três formas
+se sobrepõem à família de extensão — a rodada mede esse pool, não
+defeitos held-out em geral: `revalidate-journal-e7d16e4` (guarda sem
+o conjunto de snapshot), `exact-applied-state-9bb2be4` (guarda sem
+staged/changed/alvos exatos) e `retain-deleted-hunks-ff1f2c0` (linha
+`+++` descartando o path capturado).
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| 12 calibrados anteriores | calibrados | **verified_proposal** | idênticos, exceto sensível 222→236 e allowlist 166→178 (competição) |
+| `knowledge-sensitive` | calibração declarada | `budget_exhausted` | 300 |
+| 5 diagnosticados/não ajustados | — | `budget_exhausted` | 300 |
+| revalidate / exact-state / retain-deleted | held-out r6 | `budget_exhausted` | 300/300/300 |
+
+**Held-out r6 = 0/3; held-out acumulado 0/18.** Acerto 0, abstenção 3
+(orçamento), proposta errada 0. E a calibração também falhou nessa
+primeira medição: diagnóstico por enumeração do stream (oráculo
+stubado) mostrou o par correto gerado, mas diluído — estender também
+o predicado aninhado dentro de `any(... for ...)` gerava
+quase-duplicatas (o termo acrescentado não pode mencionar o alvo da
+compreensão), empurrando o par para além do orçamento. Correção do
+lado da calibração, a partir desse diagnóstico e não da r6: extensão
+só do **predicado mais externo** de cada linha. Remedição completa
+(hash `56e9d78b…`;
+`results-history-n21-condition-extension-2026-12-12.json`):
+`knowledge-sensitive` **verified_proposal em 278**
+(`condition_extension`, o par de helpers), os 12 anteriores
+idênticos à primeira medição (sem deriva; custo de competição do
+stream novo já contado acima), r6 segue 0/3 — agora como checagem de
+regressão, não como claim held-out novo. **Total 13/21; calibrados
+13/18.** Sintéticos com corpus real 50
+(`results-condition-extension-real-corpus-2026-12-12.json`): clamp 22
+(idêntico), slug 89→93, calculator 16→17 — competição medida, nenhum
+caiu. Proposta errada 0, abstenção 8 no total. As formas da r6 seguem
+fora (conjunto com comparação a snapshot, quatro termos de uma vez,
+condicional aninhada no ramo `else`) — nenhuma ajustada. O gate
+`tests/test_slotfill_history_run.py` cobre os 21.
+
+## Helper com assinatura completa: forma geral declarada + held-out r7 (2026-12-12)
+
+Diagnóstico do held-out acumulado (r1–r6 = **0/18**, proposta errada
+0): em todas as rodadas o candidato correto estava **ausente do stream
+gerado**, não apenas além do orçamento — é geração, não ranking nem
+orçamento (streams enumerados com oráculo stubado nas rodadas 3–4;
+formas ausentes heterogêneas nas demais). Ranking novo não encontra o
+que não é gerado. Dos 8 não resolvidos, dois são uma só família: o
+helper que repara já está definido no alvo, mas precisa de dois
+argumentos ou de keyword obrigatória, e o stream de helper de um
+argumento o exclui por construção (`_validated_query(command, query)`,
+`validate_provider_base_url(..., label=...)`). Os outros seis seguem
+fora (par de constantes vazias, `pass` → atribuição, predicado →
+membership em constante, conjunto com comparação a snapshot, quatro
+termos de uma vez, condicional aninhada no `else`) — nenhum ajustado.
+
+A forma geral declarada antes de medir, a partir desse diagnóstico e
+não de um caso: `_helper_signature_candidates` (mesmo rank do stream
+de helper, cap 48/linha, `proposal_kind`: `helper_edit`) envolve uma
+subexpressão numa chamada ao helper em escopo preenchendo a assinatura
+dele de forma determinística — parâmetro cujo nome está ligado no
+escopo recebe esse nome, o primeiro parâmetro posicional restante
+recebe a subexpressão envolvida, keyword obrigatória sem nome em
+escopo recebe o neutro `''`. Um preenchimento por (helper,
+subexpressão); onde não há helper assim o stream é vazio e custa zero
+orçamento. Mesmo protocolo (corpus 50, orçamento 300;
+`results-history-n21-helper-signature-2026-12-12.json`, hash do
+gerador `fd2b0860…`):
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| 13 calibrados anteriores | calibrados | **verified_proposal** | idênticos à rodada anterior (competição zero) |
+| `ollama-url` | diagnóstico acumulado | **verified_proposal** (`helper_edit`, `label=''`) | 7 |
+| `rea-query` | diagnóstico acumulado | **verified_proposal** (`helper_edit`) | 46 |
+| 6 diagnosticados/não ajustados | — | `budget_exhausted` | 300 |
+
+**Total 15/21.** Acerto 2 nos diagnosticados, abstenção 6, proposta
+errada 0; nenhum calibrado caiu nem mudou de contador.
+
+Held-out rodada 7, sem calibrar (gerador congelado no hash acima
+antes de as instâncias existirem; mesmo protocolo;
+`results-history-r7-helper-signature-2026-12-12.json`). Seleção
+declarada antes de medir: o pool de núcleo de uma linha modificada
+esgotou, então a r7 são exatamente os três commits que as rodadas
+anteriores pularam pela regra como adições puras sem núcleo
+defeituoso modificado — `39c5ef6`/`e4744d6` (adições puras) e
+`502ba2f` (contador/`break` adicionados) — em ordem de commit, com a
+declaração ausente extraída como `pass` placeholder ou conjunto de
+guarda ausente, no precedente de `deleted-path`/`revalidate-journal`.
+Sobreposição divulgada: `e4744d6` é o mesmo padrão de rechecagem
+pós-journal do `revalidate-journal` em outra operação; a rodada mede
+esse pool restante, não defeitos held-out em geral.
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| audit lock fsync / recheck journal / guard waits | held-out r7 | `budget_exhausted` | 300/300/300 |
+
+**Held-out r7 = 0/3; total 15/24, held-out acumulado 0/21.** Acerto
+0, abstenção 3 (orçamento), proposta errada 0. As formas da r7 são
+outras (chamada de sincronização ausente no lugar de `pass`, conjunto
+de snapshot, `break` por limite de esperas) — nenhuma ajustada, e o
+gerador não mudou depois da medição. O gate
+`tests/test_slotfill_history_run.py` cobre os 24. Próximo passo
+natural: uma das famílias restantes como forma geral declarada antes
+de medir — substituição por ingrediente em escopo (nome/constante/
+literal neutro, simples e em par) é a candidata que cobre mais formas
+diagnosticadas, com o custo de diluição medido antes de entrar no
+stream — e depois held-out r8, que vai precisar de pool novo (o de
+histórico real deste repositório esgotou).
