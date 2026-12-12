@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from typing import Any, Protocol
 
 from aurix.memory.base import MemoryStore
+from aurix.memory.pt_en import expand_query_text, pt_en_equivalents
 
 _TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 
@@ -87,6 +88,7 @@ def retrieve_memories(
     lexical_weight: float = 0.65,
     min_score: float = 0.0,
     embed_chunk_chars: int | None = None,
+    pt_en_expansion: bool = False,
 ) -> list[dict[str, Any]]:
     """Rank recent scoped records using lexical overlap, optionally blended with embeddings.
 
@@ -113,6 +115,12 @@ def retrieve_memories(
     scores of unrelated long records (more windows, more chances to match),
     so measure against negative queries before enabling it — see
     ``research/retrieval-quality/run_chunking.py``.
+
+    ``pt_en_expansion`` (opt-in) matches each query token also against its
+    deterministic PT->EN equivalents (aurix.memory.pt_en) and embeds the
+    expanded query text, for Portuguese queries against English records.
+    Default ``False`` keeps historical behaviour; measure before enabling
+    (see ``research/retrieval-quality/run_realistic_pt_dict.py``).
 
     A scope is a query filter, not an authorization boundary. Candidate search
     is bounded to recent records returned by the backend.
@@ -143,14 +151,23 @@ def retrieve_memories(
     candidates = store.search("", scope=scope, limit=candidate_limit)
     query_set = set(query_tokens)
     query_phrase = " ".join(query_tokens)
-    query_vector = _vector(embedder.embed(query), label="query") if embedder else None
+    embed_query = expand_query_text(query, query_tokens) if pt_en_expansion else query
+    query_vector = _vector(embedder.embed(embed_query), label="query") if embedder else None
+    equivalents = (
+        {token: pt_en_equivalents(token) for token in query_tokens}
+        if pt_en_expansion else {}
+    )
     ranked: list[tuple[float, int, dict[str, Any]]] = []
 
     for record in candidates:
         content = str(record.get("content", ""))
         content_tokens = _tokens(content)
         content_set = set(content_tokens)
-        matched = [token for token in query_tokens if token in content_set]
+        matched = [
+            token for token in query_tokens
+            if token in content_set
+            or any(eq in content_set for eq in equivalents.get(token, ()))
+        ]
         lexical_score = len(set(matched)) / len(query_set)
         normalized_content = " ".join(content_tokens)
         if matched and query_phrase in normalized_content:
