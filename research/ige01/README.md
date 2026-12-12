@@ -40,3 +40,21 @@ Uma habilidade determinística e cinco instâncias sintéticas de módulo único
 para código arbitrário. Composição de habilidades e aquisição a partir de
 tarefas reais continuam em aberto; o próximo passo natural é rodar o mesmo
 protocolo com instâncias derivadas de commits reais e mais de uma habilidade.
+
+## Segunda habilidade (2026-12-12)
+
+`repair-intent-comparison-mismatch` (`run_comparison.py`,
+`results-comparison-2026-12-12.json`): docstring declara exatamente uma
+intenção de comparação ("at most", "at least", "less than", "greater than
+or equal to", "not equal to", ...; frase mais longa vence e o trecho é
+mascarado, então "less than or equal to" é uma intenção só) e o único
+`return` é uma comparação simples com outro operador — reescreve só o
+operador e se abstém em ambiguidade (zero/duas intenções, comparação
+encadeada, retorno não-comparação, `is`/`in`, já correto).
+
+Resultado medido, mesmo protocolo: aquisição `acq-at-most` verificada;
+transferência **3/5 corrigidas** (at least, less than, greater-or-equal),
+**0 regressões**, controle negativo intocado, sem intenção declarada =
+abstenção. Baseline 1/5 → 4/5. Mesmos limites: instâncias sintéticas de
+módulo único, contagem sob protocolo, não taxa de generalização.
+Instâncias derivadas de commits reais continuam em aberto.
