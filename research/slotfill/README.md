@@ -1189,3 +1189,31 @@ identity-key segue `budget_exhausted` (300) — a forma gera o
 candidato, mas o scaffold maior multiplica linhas/streams e ele não
 é alcançado no orçamento (ranking/localização, não geração).
 Acumulado held-out segue 1/28; estes são casos de calibração.
+
+## Espectro × pytest.raises (2026-12-12, calibração identity-key)
+
+Diagnóstico do `budget_exhausted` do identity-key: não era ranking do
+candidato — era localização ausente. O runner de espectro capturava só
+`Exception`, mas `pytest.Failed` (de `pytest.raises`/`pytest.fail`)
+deriva de `BaseException`: qualquer oráculo falhando dentro de
+`pytest.raises` matava o runner e a busca inteira rodava sem espectro,
+com os streams do scaffold inundando o orçamento. Correção: capturar
+`BaseException` (re-levantando `KeyboardInterrupt`/`SystemExit`), com
+regressão em `tests/test_slotfill.py`. Remedido: identity-key resolve
+em **24 candidatos** (`helper_edit`, condição substituída pela chamada
+validadora; `results-helper-identity-2026-12-12.json`) e onion-key em
+23 (antes 73). Calibração, não held-out: acumulado segue 1/28. Lição:
+oráculos com `pytest.raises` nunca tiveram localização — medições
+anteriores nesses casos subestimam o gerador.
+
+## Held-out r12 (2026-12-12)
+
+Regra mais relaxada declarada antes de medir (deleções 1–6, adições
+≤40, oldest-first distinto não usado em r8–r11; exatamente um):
+`a1ed52e` pir_rpc (flag legada `allow_unverified_remote` furava o
+guard fail-closed remoto; `_is_loopback_host` do commit como
+scaffold sem docstring). Resultado: **r12 = 0/1**
+(`budget_exhausted` 300, proposta errada 0;
+`results-heldout-r12-aegis-2026-12-12.json`). **Acumulado held-out:
+1/29** (o 1 é a proposta overbroad da r9). Sem calibração nesta
+rodada; generalização segue o gargalo.

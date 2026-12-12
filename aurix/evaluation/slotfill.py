@@ -292,7 +292,12 @@ for name in names:
     try:
         getattr(module, name)()
         passed = True
-    except Exception:
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException:
+        # pytest outcomes (Failed from pytest.raises/fail) derive from
+        # BaseException, not Exception; missing them killed the runner
+        # and silently dropped localization for the whole search.
         passed = False
     finally:
         sys.settrace(None)

@@ -322,12 +322,59 @@ INSTANCES_R11: list[SkillInstance] = [
     ),
 ]
 
+# Held-out round 12: rule further relaxed, declared before measuring
+# (deletions 1-6, additions at most 40, oldest-first distinct non-merge
+# not used in r8-r11; exactly one): ``aegis-remote-override-a1ed52e``,
+# pir_rpc.py (15+/5-); the legacy allow_unverified_remote flag bypassed
+# the fail-closed remote guard. The commit's _is_loopback_host is
+# scaffold verbatim without docstring; defective guard line is core.
+INSTANCES_R12: list[SkillInstance] = [
+    SkillInstance(
+        instance_id="aegis-remote-override-a1ed52e",
+        module_name="aegis_remote_target",
+        source=(
+            "import ipaddress\n"
+            "from dataclasses import dataclass\n\n\n"
+            "@dataclass\n"
+            "class PirRpcEndpoint:\n"
+            "    host: str\n"
+            "    port: int\n\n\n"
+            "class PirRpcProtocolError(Exception):\n"
+            "    pass\n\n\n"
+            "def _is_loopback_host(host):\n"
+            "    try:\n"
+            "        return ipaddress.ip_address(host).is_loopback\n"
+            "    except ValueError:\n"
+            "        return False\n\n\n"
+            "def check_remote(endpoints, allow_unverified_remote):\n"
+            "    if any(not ipaddress.ip_address(endpoint.host).is_loopback for endpoint in endpoints) and not allow_unverified_remote:\n"
+            "        raise PirRpcProtocolError(\"remote PIR disabled\")\n"
+            "    return True\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from aegis_remote_target import PirRpcEndpoint, PirRpcProtocolError, check_remote\n\n"
+            "def test_check_remote():\n"
+            "    local = [PirRpcEndpoint('127.0.0.1', 9000), PirRpcEndpoint('::1', 9001)]\n"
+            "    assert check_remote(local, False) is True\n"
+            "    remote = [PirRpcEndpoint('127.0.0.1', 9000), PirRpcEndpoint('203.0.113.7', 9001)]\n"
+            "    with pytest.raises(PirRpcProtocolError):\n"
+            "        check_remote(remote, False)\n"
+            "    with pytest.raises(PirRpcProtocolError):\n"
+            "        check_remote(remote, True)\n"
+            "    named = [PirRpcEndpoint('127.0.0.1', 9000), PirRpcEndpoint('example.com', 9001)]\n"
+            "    with pytest.raises(PirRpcProtocolError):\n"
+            "        check_remote(named, True)\n"
+        ),
+    ),
+]
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus-limit", type=int, default=50)
     parser.add_argument("--output", type=Path, default=None)
-    parser.add_argument("--round", type=int, choices=(8, 9, 10, 11), default=11)
+    parser.add_argument("--round", type=int, choices=(8, 9, 10, 11, 12), default=12)
     parser.add_argument("--only", default=None, help="instance_id substring filter")
     args = parser.parse_args()
     if not 1 <= args.corpus_limit <= 200:
@@ -337,7 +384,7 @@ def main() -> None:
         root, limit=args.corpus_limit, exclude=["aurix/evaluation/slotfill.py"]
     )
     results = []
-    pool = {8: INSTANCES, 9: INSTANCES_R9, 10: INSTANCES_R10, 11: INSTANCES_R11}[args.round]
+    pool = {8: INSTANCES, 9: INSTANCES_R9, 10: INSTANCES_R10, 11: INSTANCES_R11, 12: INSTANCES_R12}[args.round]
     if args.only:
         pool = [i for i in pool if args.only in i.instance_id]
     for instance in pool:
@@ -375,7 +422,7 @@ def main() -> None:
         ],
     }
     out = args.output or Path(__file__).with_name(
-        {8: "results-heldout-xrepo-aegis-2026-12-12.json", 9: "results-heldout-r9-aegis-2026-12-12.json", 10: "results-heldout-r10-aegis-2026-12-12.json", 11: "results-heldout-r11-aegis-2026-12-12.json"}[args.round]
+        {8: "results-heldout-xrepo-aegis-2026-12-12.json", 9: "results-heldout-r9-aegis-2026-12-12.json", 10: "results-heldout-r10-aegis-2026-12-12.json", 11: "results-heldout-r11-aegis-2026-12-12.json", 12: "results-heldout-r12-aegis-2026-12-12.json"}[args.round]
     )
     out.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

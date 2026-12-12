@@ -1,0 +1,37 @@
+{
+  "protocol": "slotfill-heldout-xrepo-aegis-no-docstring-guide",
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-12T18:53:23.176379+00:00",
+  "corpus_limit": 50,
+  "candidate_budget": 300,
+  "round": 12,
+  "results": [
+    {
+      "instance_id": "aegis-remote-override-a1ed52e",
+      "baseline_passed": false,
+      "candidates_tried": 300,
+      "candidates_skipped_invalid": 92,
+      "candidates_skipped_equivalent": 0,
+      "composed_candidates_tried": 71,
+      "anchored_candidates_tried": 11,
+      "anchored_pair_candidates_tried": 0,
+      "helper_candidates_tried": 9,
+      "deletion_candidates_tried": 8,
+      "condition_extension_candidates_tried": 3,
+      "ingredient_candidates_tried": 7,
+      "type_implausible_candidates_tried": 0,
+      "spectrum_failing_tests": 0,
+      "spectrum_passing_tests": 0,
+      "localized_lines": 0,
+      "proposal_kind": null,
+      "proposal_line": null,
+      "status": "budget_exhausted",
+      "corpus_modules": 50
+    }
+  ],
+  "limitations": [
+    "Three AEGIS fix commits selected by a statistics-only rule declared before measuring; no generator/ranking/budget change and no calibration on them.",
+    "All three are guard/validation hardening in one security codebase; this measures that pool, not general held-out defects.",
+    "Oracle tests written from the fix semantics (known test-oracle setting, disclosed). A verified proposal is for review; nothing is applied."
+  ]
+}

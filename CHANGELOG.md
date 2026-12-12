@@ -1,5 +1,21 @@
 ## Unreleased — Audit fixes and cpu-only-agent backlog steps 1-4 (2026-12-11)
 
+- PRs #26-#63 (2026-12-12, previously unrecorded): slotfill generation
+  forms and ranking (structural/type-plausible ranking, composition,
+  anchored swaps/pairs/literals, helper-signature and helper-condition
+  forms, guard statements, except-tuple insertion, ingredient
+  substitution, degenerate demotion, fault localization, equivalent
+  dedup) with held-out pools r8-r11 (accumulated 1/28 precise);
+  retrieval PT->EN expansion, min-score cutoff confirmed on new PT
+  queries and exposed opt-in on the CLI, realistic/hard paraphrase
+  harnesses; static embedder (model2vec) plus embedder CLI and chunking;
+  IGE-01 comparison skill; AST suffix listing; workspace traversal and
+  git-env security fixes. No parity claim with frontier models.
+- Slotfill spectrum runner now survives oracles failing inside
+  `pytest.raises` (`pytest.Failed` is a `BaseException`): localization
+  was silently absent for those searches. Identity-key calibration
+  goes from budget-exhausted to a verified proposal in 24 candidates.
+
 - Security: REA refuses option-like queries; knowledge indexing and patch
   proposals refuse sensitive paths via the workspace policy; provider HTTP
   responses are size-bounded, ignore proxy env, and Ollama base URLs are
