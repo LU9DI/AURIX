@@ -39,6 +39,95 @@ KNOWN_FIXES = {
         "limit = max(1, min(int(limit), 100))",
         "limit = max(1, min(int(limit), 500))",
     ),
+    "extension-case-5b1e9e4": (
+        "return name.endswith(extensions) and not path.is_symlink()",
+        "return path.suffix.lower() in {ext.lower() for ext in extensions} "
+        "and not path.is_symlink()",
+    ),
+    "sensitive-patch-c76b64c": (
+        "return Path(header_path).name.lower() in SENSITIVE_NAMES or "
+        "Path(header_path).name.lower().startswith('.env.')",
+        "return _is_sensitive(Path(header_path))",
+    ),
+    "origin-credentials-41742f6": (
+        "return {'origin_url': origin}",
+        "return {'origin_url': safe_origin(origin)}",
+    ),
+    "origin-query-7c95611": (
+        "return urlunsplit((parsed.scheme, host, parsed.path, "
+        "parsed.query, parsed.fragment))",
+        "return urlunsplit((parsed.scheme, host, parsed.path, '', ''))",
+    ),
+    "ssrf-port-c1132dc": (
+        "port = parsed.port or expected_port",
+        "port = expected_port if parsed.port is None else parsed.port",
+    ),
+    "ollama-url-12958b3": (
+        "return (value or 'http://localhost:11434').rstrip('/')",
+        "return validate_provider_base_url("
+        "value or 'http://localhost:11434', label='Ollama')",
+    ),
+    "rea-descendant-fa7bb5f": (
+        "if process.poll() is None and (exceeded.is_set() or timed_out):",
+        "if exceeded.is_set() or timed_out:",
+    ),
+    "knowledge-sensitive-ac7da5f": (
+        "if any(part in EXCLUDED_PARTS for part in rel_parts):",
+        (
+            "if any(part in EXCLUDED_PARTS for part in rel_parts) "
+            "or _is_ignored(policy_path) or _is_sensitive(policy_path):"
+        ),
+    ),
+    "command-allowlist-114c105": (
+        "if not any(tuple(argv[: len(prefix)]) == prefix for prefix in allowed):",
+        "if tuple(argv) not in allowed:",
+    ),
+    "rea-query-e4eb0fb": (
+        "argv_tail.append(query.strip())",
+        "argv_tail.append(_validated_query(command, query))",
+    ),
+    "deleted-path-3cf2d07": (
+        "                pass\n",
+        "                path = old_path\n",
+    ),
+    "brace-slot-ce6a781": (
+        "if not part.startswith('{')",
+        "if part not in _SLOT_PARTS",
+    ),
+    "revalidate-journal-e7d16e4": (
+        "if _git_head(root) != initial_head or "
+        "_tracked_status(root) != before_status:",
+        "if _git_head(root) != initial_head or "
+        "_tracked_status(root) != before_status or "
+        "_target_state_snapshot(root, targets) != baseline_target_state:",
+    ),
+    "exact-applied-state-9bb2be4": (
+        "if status.returncode != 0 or not status.stdout.strip():",
+        "if status.returncode != 0 or not status.stdout.strip() or "
+        "staged.returncode != 0 or staged.stdout.strip() or "
+        "changed.returncode != 0 or "
+        "actual_targets != sorted(set(targets)):",
+    ),
+    "retain-deleted-hunks-ff1f2c0": (
+        "path = line[6:] if line.startswith('+++ b/') else None",
+        "path = line[6:] if line.startswith('+++ b/') else "
+        "path if line == '+++ /dev/null' else None",
+    ),
+    "audit-lock-fsync-39c5ef6": (
+        "    pass\n",
+        "    _fsync_directory(metadata)\n",
+    ),
+    "recheck-journal-e4744d6": (
+        "if _git_head(root) != initial_head or "
+        "_tracked_status(root) != before_status:",
+        "if _git_head(root) != initial_head or "
+        "_tracked_status(root) != before_status or "
+        "_target_state_snapshot(root, targets) != baseline_target_state:",
+    ),
+    "guard-waits-502ba2f": (
+        "            pass\n",
+        "            if guard_waits > max_guard_waits: break\n",
+    ),
 }
 
 
@@ -72,7 +161,7 @@ def _oracle_passes(tmp_path: Path, instance, source: str) -> bool:
     return proc.returncode == 0
 
 
-@pytest.mark.parametrize("index", range(6))
+@pytest.mark.parametrize("index", range(24))
 def test_history_oracle_discriminates_without_docstring(tmp_path, index):
     instance, target_file = _load().INSTANCES[index]
     assert '"""' not in instance.source  # no docstring guidance

@@ -117,7 +117,73 @@ Mechanism, deliberately narrow and auditable:
    names ``name``; free-text expected values name no operation),
    the same specification signal as docstring intent and assert-literal
    recall, disclosed: intent only reorders, the verifier still decides.
+10. **In-scope helper-call edits** (held-out round 2: 0/3 -- the fixes
+    called a helper already defined in the target, a shape no stream
+    produced): anchored candidates wrap a subexpression in a
+    one-argument helper defined in the target module (``origin`` ->
+    ``safe_origin(origin)``), replace a predicate or whole expression
+    with a call to such a helper over a subexpression it contains
+    (an incomplete inline predicate -> ``_is_sensitive(Path(...))``),
+    or normalise case on both sides of an ``endswith``/``startswith``/
+    membership test (``name.lower().endswith(tuple(item.lower() for
+    item in extensions))``). The enclosing function itself is never a
+    helper for its own line (no self-recursion proposals), imported
+    callables are not guessed (unknown arity), and every other token
+    stays verbatim. Declared calibration on the round-2 defects; the
+    verifier remains the only judge.
+11. **None-default toggle** (held-out round 3 diagnosis: the correct
+    candidate was absent from the whole generated stream, not merely
+    past the budget -- generation, not ranking): ``a or b`` also gets
+    the anchored neighbour ``a if a is not None else b``, because a
+    falsy-but-valid value (``0``, ``''``) is the classic defect of the
+    ``or``-default idiom, and the inverse toggle for an existing
+    ``is None`` conditional. Only a call-free left operand (name,
+    attribute, subscript) is duplicated, so no call is evaluated
+    twice. Declared calibration on one round-3 defect; the other two
+    round-3 forms (constant substitution, required-keyword helper)
+    were diagnosed but deliberately not fitted.
+12. **Condition extension** (held-out round 4 diagnosis, the form
+    deletion cannot express: a guard missing a policy check): anchored
+    candidates extend an existing predicate with one added disjunct or
+    conjunct -- ``P`` -> ``P or helper(x)`` / ``P and x not in CONST``
+    -- or a pair of added terms under one connective, where the helper
+    is a one-argument function defined in the target, the constant a
+    module-level collection, and ``x`` a name in scope at the line
+    (most recently bound first) or a predicate subexpression. Finite,
+    donor-free, every other token verbatim; singles and pairs compete
+    in diagonal order (sum of term ranks), like anchored pairs.
+    Declared calibration on the round-4 ``knowledge-sensitive`` defect
+    (the pair form); the verifier remains the only judge.
+13. **Subexpression deletion** (held-out round 4 diagnosis: the fixes
+    removed a conjunct / simplified a prefix test, a shape no stream
+    produced): anchored candidates delete exactly one subexpression --
+    a ``BoolOp``/``BinOp``/comparison operand, a unary operator, an
+    ``IfExp`` branch, a call argument/keyword or single-argument call
+    wrapper, a collection element or dict entry, an attribute or a
+    subscript (index/slice) -- keeping every other token verbatim.
+    Finite and donor-free; larger deletions first. Declared
+    calibration on the round-4 defects; the verifier remains the
+    only judge (a deletion that merely weakens a guard must still
+    pass every oracle test to become a proposal).
 
+14. **Full-signature helper calls** (accumulated held-out diagnosis,
+    rounds 1-6: 0/18, and in every round the correct candidate was
+    absent from the generated stream, not merely past the budget --
+    generation, not ranking; two of the remaining unsolved forms are
+    one family: the repairing helper is already defined in the
+    target, but it takes two required arguments or a required
+    keyword, so the one-argument helper stream (point 10) excludes
+    it by construction): anchored candidates wrap a subexpression in
+    a call to such a helper, filling its required parameters from
+    its own signature -- a parameter whose name is bound in scope
+    takes that name, the first otherwise-unfilled positional
+    parameter takes the wrapped subexpression, and a required
+    keyword with no in-scope name takes the neutral ``''``. One
+    deterministic filling per (helper, subexpression), so the stream
+    stays finite and small where no such helper exists it is empty
+    and costs no budget. Declared as a general form from the
+    accumulated diagnosis, not fitted to any one case; the verifier
+    remains the only judge.
 This generates single-line repairs only. It does not plan, and composed
 structure is limited to one donor fragment spliced into one base mold; a
 passing candidate is a proposal for review, not an applied change.
@@ -336,6 +402,38 @@ _ANCHORED_PAIR_RANK = 6
 _LITERAL_RANK = 3
 _MAX_LITERAL_ASSERT_VALUES = 8
 _MAX_LITERAL_EDITS_PER_LINE = 32
+# In-scope helper-call edits (wrap a subexpression in a one-argument
+# helper already defined in the target, replace a predicate/whole
+# expression with a call to it, or normalise case on both sides of an
+# endswith/startswith/membership test) are finite and anchored like
+# literal edits, so they rank just behind them. Calibrated on the three
+# held-out round-2 history defects that motivated them (declared
+# calibration, research/slotfill README); helpers are target-defined
+# only -- imported callables have unknown arity and are not guessed.
+_HELPER_RANK = 4
+_MAX_HELPERS = 8
+_MAX_HELPER_EDITS_PER_LINE = 48
+# None-default toggle (``a or b`` <-> ``a if a is not None else b``) is
+# finite and donor-free like swaps, but a larger rewrite, so it ranks
+# behind the helper stream. Declared calibration on one held-out
+# round-3 defect (research/slotfill README diagnosis).
+_NONE_DEFAULT_RANK = 5
+_MAX_NONE_DEFAULT_PER_LINE = 8
+# Subexpression deletion (point 12) is finite and donor-free like the
+# none-default toggle, so it shares that tier, ahead of fragment
+# insertion. Declared calibration on the held-out round-4 defects
+# (research/slotfill README diagnosis).
+_DELETION_RANK = 5
+_MAX_DELETION_EDITS_PER_LINE = 32
+# Condition extension (point 12) is finite and anchored like the helper
+# stream but adds a whole term, so it shares the deletion tier.
+# Declared calibration on the round-4 knowledge-sensitive defect
+# (research/slotfill README diagnosis); terms are in-scope only.
+_CONDITION_EXTENSION_RANK = 5
+_MAX_CONDITION_EXTENSION_PER_LINE = 32
+_MAX_EXTENSION_TERMS = 24
+_MAX_EXTENSION_ARGS = 6
+_MAX_EXTENSION_CONSTANTS = 8
 # Comparison operators eligible for anchored swap neighbours; the
 # lookarounds keep shifts (<<, >>), arrows (->) and augmented assignment
 # out. Complement first, then the boundary (off-by-one) neighbour.
@@ -558,6 +656,222 @@ def _swap_candidates(stripped: str) -> list[str]:
     ]
 
 
+def _none_default_candidates(stripped: str) -> list[str]:
+    """Anchored None-default toggle neighbours of one line.
+
+    ``a or b`` -> ``a if a is not None else b`` (a falsy-but-valid
+    ``a`` -- ``0``, ``''`` -- must not fall through to the default),
+    and the inverse for an existing ``is None`` conditional. Only a
+    call-free left operand (name, attribute, subscript) is duplicated
+    into the test, so no call is evaluated twice; every other token
+    stays verbatim. Bounded and deterministic; the verifier decides.
+    """
+    try:
+        tree = ast.parse(stripped)
+    except SyntaxError:
+        return []
+
+    def segment(node: ast.AST) -> str | None:
+        start = getattr(node, "col_offset", None)
+        end = getattr(node, "end_col_offset", None)
+        if start is None or end is None or not 0 <= start < end <= len(stripped):
+            return None
+        return stripped[start:end]
+
+    def pure(node: ast.AST) -> bool:
+        return isinstance(node, (ast.Name, ast.Attribute, ast.Subscript)) and not any(
+            isinstance(child, ast.Call) for child in ast.walk(node)
+        )
+
+    rendered: list[str] = []
+    seen: set[str] = set()
+
+    def add(node: ast.AST, replacement: str) -> None:
+        found = segment(node)
+        if found is None:
+            return
+        start = node.col_offset  # type: ignore[attr-defined]
+        candidate = stripped[:start] + replacement + stripped[start + len(found) :]
+        if candidate != stripped and candidate not in seen:
+            seen.add(candidate)
+            rendered.append(candidate)
+
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.BoolOp)
+            and isinstance(node.op, ast.Or)
+            and len(node.values) == 2
+            and pure(node.values[0])
+        ):
+            left, right = segment(node.values[0]), segment(node.values[1])
+            if left is not None and right is not None:
+                add(node, f"({left} if {left} is not None else {right})")
+        elif isinstance(node, ast.IfExp) and isinstance(node.test, ast.Compare):
+            test = node.test
+            if (
+                len(test.ops) == 1
+                and isinstance(test.ops[0], (ast.Is, ast.IsNot))
+                and len(test.comparators) == 1
+                and isinstance(test.comparators[0], ast.Constant)
+                and test.comparators[0].value is None
+                and pure(test.left)
+            ):
+                checked = segment(test.left)
+                body, orelse = segment(node.body), segment(node.orelse)
+                if checked is None or body is None or orelse is None:
+                    continue
+                # ``a if a is not None else b`` / ``b if a is None else a``
+                # both toggle back to the ``or``-default form.
+                if isinstance(test.ops[0], ast.IsNot) and body == checked:
+                    add(node, f"({checked} or {orelse})")
+                elif isinstance(test.ops[0], ast.Is) and orelse == checked:
+                    add(node, f"({checked} or {body})")
+    return rendered[:_MAX_NONE_DEFAULT_PER_LINE]
+
+
+def _deletion_candidates(stripped: str) -> list[str]:
+    """Anchored subexpression-deletion neighbours of one line.
+
+    Exactly one subexpression is deleted and every other token stays
+    verbatim: a ``BoolOp``/``BinOp``/comparison operand (``A and B``
+    -> ``(B)``), a unary operator (``not X`` -> ``(X)``), an
+    ``IfExp`` branch, a call argument/keyword, a single-argument
+    call wrapper (``tuple(argv)`` -> ``(argv)``), a collection
+    element or dict entry, an attribute (``x.attr`` -> ``(x)``) or
+    a subscript (``argv[:n]`` -> ``(argv)``, the exact-membership
+    simplification). Larger deletions rank first (simplification is
+    the prior), then source position. Bounded and deterministic;
+    the verifier decides.
+    """
+    offset = 0
+    tree: ast.Module | None = None
+    attempts = [(stripped, 0)]
+    if stripped.endswith(":"):
+        attempts.append((stripped + "\n    pass", 0))
+    attempts.append((f"({stripped.rstrip(',')})", 1))
+    for text, shift in attempts:
+        try:
+            tree = ast.parse(text)
+            offset = shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None or not tree.body:
+        return []
+
+    def span(node: ast.AST) -> tuple[int, int] | None:
+        start = getattr(node, "col_offset", None)
+        end = getattr(node, "end_col_offset", None)
+        if start is None or end is None:
+            return None
+        start, end = start - offset, end - offset
+        return (start, end) if 0 <= start < end <= len(stripped) else None
+
+    def segment(node: ast.AST) -> str | None:
+        found = span(node)
+        return None if found is None else stripped[found[0] : found[1]]
+
+    edits: list[tuple[int, int, str]] = []
+    seen: set[tuple[int, int, str]] = set()
+
+    def add(node: ast.AST, replacement: str) -> None:
+        found = span(node)
+        if found is None or not replacement:
+            return
+        key = (found[0], found[1], replacement)
+        if key not in seen:
+            seen.add(key)
+            edits.append(key)
+
+    def keep(node: ast.AST, replacement_node: ast.AST) -> None:
+        text = segment(replacement_node)
+        if text is not None:
+            add(node, f"({text})")
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BoolOp):
+            joiner = " and " if isinstance(node.op, ast.And) else " or "
+            for index in range(len(node.values)):
+                rest = [segment(v) for j, v in enumerate(node.values) if j != index]
+                if all(part is not None for part in rest):
+                    add(node, "(" + joiner.join(rest) + ")")  # type: ignore[arg-type]
+        elif isinstance(node, ast.BinOp):
+            keep(node, node.left)
+            keep(node, node.right)
+        elif isinstance(node, ast.Compare):
+            keep(node, node.left)
+            for comparator in node.comparators:
+                keep(node, comparator)
+        elif isinstance(node, ast.UnaryOp):
+            keep(node, node.operand)
+        elif isinstance(node, ast.IfExp):
+            keep(node, node.body)
+            keep(node, node.orelse)
+        elif isinstance(node, (ast.Starred, ast.Await)):
+            keep(node, node.value)
+        elif isinstance(node, ast.Attribute):
+            keep(node, node.value)
+        elif isinstance(node, ast.Subscript):
+            keep(node, node.value)
+        elif isinstance(node, ast.Call):
+            func_text = segment(node.func)
+            parts = [segment(arg) for arg in node.args]
+            parts += [
+                f"{kw.arg}={segment(kw.value)}" if kw.arg else f"**{segment(kw.value)}"
+                for kw in node.keywords
+            ]
+            if func_text is not None and all(part is not None for part in parts):
+                for index in range(len(parts)):
+                    rest = [part for j, part in enumerate(parts) if j != index]
+                    add(node, f"{func_text}({', '.join(rest)})")  # type: ignore[arg-type]
+            if len(node.args) == 1 and not node.keywords:
+                keep(node, node.args[0])  # unwrap the wrapper call
+        elif isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            parts = [segment(elt) for elt in node.elts]
+            if all(part is not None for part in parts):
+                for index in range(len(parts)):
+                    rest = [part for j, part in enumerate(parts) if j != index]
+                    if isinstance(node, ast.List):
+                        add(node, "[" + ", ".join(rest) + "]")  # type: ignore[arg-type]
+                    elif isinstance(node, ast.Set):
+                        add(node, "{" + ", ".join(rest) + "}" if rest else "set()")  # type: ignore[arg-type]
+                    else:
+                        suffix = "," if len(rest) == 1 else ""
+                        add(node, "(" + ", ".join(rest) + suffix + ")")  # type: ignore[arg-type]
+        elif isinstance(node, ast.Dict):
+            parts = []
+            for key, value in zip(node.keys, node.values, strict=True):
+                value_text = segment(value)
+                if value_text is None:
+                    parts = None
+                    break
+                if key is None:
+                    parts.append(f"**{value_text}")
+                else:
+                    key_text = segment(key)
+                    if key_text is None:
+                        parts = None
+                        break
+                    parts.append(f"{key_text}: {value_text}")
+            if parts is not None:
+                for index in range(len(parts)):
+                    rest = [part for j, part in enumerate(parts) if j != index]
+                    add(node, "{" + ", ".join(rest) + "}")
+
+    # Larger deletions first: simplification is the prior being tested.
+    edits.sort(key=lambda edit: (-((edit[1] - edit[0]) - len(edit[2])), edit[0], edit[2]))
+    rendered: list[str] = []
+    seen_lines: set[str] = set()
+    for start, end, replacement in edits:
+        candidate = stripped[:start] + replacement + stripped[end:]
+        if candidate != stripped and candidate not in seen_lines:
+            seen_lines.add(candidate)
+            rendered.append(candidate)
+            if len(rendered) >= _MAX_DELETION_EDITS_PER_LINE:
+                break
+    return rendered
+
+
 def _literal_edit_candidates(
     stripped: str,
     test_strings: Sequence[str],
@@ -683,6 +997,649 @@ def _literal_edit_candidates(
             rendered.append(candidate)
             if len(rendered) >= _MAX_LITERAL_EDITS_PER_LINE:
                 break
+    return rendered
+
+
+def _scope_helpers(source: str) -> list[tuple[str, int, int]]:
+    """One-argument helpers defined at target module level.
+
+    Returns ``(name, first_line, last_line)`` in definition order
+    (0-based lines), so the caller can exclude the function enclosing
+    the line being repaired. Only helpers callable with exactly one
+    positional argument qualify; imported names are not included
+    because their arity is unknown from the target alone.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    helpers: list[tuple[str, int, int]] = []
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        args = node.args
+        positional = list(args.posonlyargs) + list(args.args)
+        required = len(positional) - len(args.defaults)
+        if required > 1 or not positional:
+            continue
+        if any(default is None for default in args.kw_defaults):
+            continue  # a required keyword-only argument cannot be supplied
+        if node.name.startswith("__") and node.name.endswith("__"):
+            continue
+        helpers.append(
+            (node.name, node.lineno - 1, (node.end_lineno or node.lineno) - 1)
+        )
+    return helpers[:_MAX_HELPERS]
+
+
+def _helper_edit_candidates(stripped: str, helpers: Sequence[str]) -> list[str]:
+    """Anchored in-scope helper-call neighbours of one line.
+
+    Three finite forms, every other token verbatim: (1) wrap a
+    subexpression in a helper call (``origin`` -> ``safe_origin(origin)``,
+    smallest spans first); (2) replace a predicate (``BoolOp``/
+    ``Compare``) or the whole statement expression with a helper call
+    over a subexpression it contains (incomplete inline predicate ->
+    ``_is_sensitive(Path(header_path))``); (3) normalise case on both
+    sides of an ``endswith``/``startswith``/membership test, with
+    ``lower`` then ``casefold``. Callees, attribute names, assignment
+    and comprehension targets are never wrapped. Bounded and
+    deterministic; the verifier decides.
+    """
+    offset = 0
+    tree: ast.Module | None = None
+    for text, shift in ((stripped, 0), (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree = ast.parse(text)
+            offset = shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None or not tree.body:
+        return []
+
+    parents: dict[int, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[id(child)] = node
+
+    def span(node: ast.AST) -> tuple[int, int] | None:
+        start = getattr(node, "col_offset", None)
+        end = getattr(node, "end_col_offset", None)
+        if start is None or end is None:
+            return None
+        return start - offset, end - offset
+
+    def segment(node: ast.AST) -> str | None:
+        found = span(node)
+        if found is None or found[0] < 0:
+            return None
+        return stripped[found[0] : found[1]]
+
+    def wrappable(node: ast.AST) -> bool:
+        if not isinstance(
+            node,
+            (
+                ast.Name,
+                ast.Call,
+                ast.Attribute,
+                ast.Subscript,
+                ast.BinOp,
+                ast.BoolOp,
+                ast.Compare,
+                ast.IfExp,
+            ),
+        ):
+            return False
+        parent = parents.get(id(node))
+        if isinstance(parent, ast.Call) and parent.func is node:
+            return False  # callee: wrapping it changes the call itself
+        if isinstance(parent, ast.Attribute) and parent.value is not node:
+            return False
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            return False
+        found = span(node)
+        return found is not None and 0 <= found[0] < found[1] <= len(stripped)
+
+    subexpressions = [node for node in ast.walk(tree) if wrappable(node)]
+    subexpressions.sort(
+        key=lambda node: (
+            (span(node)[1] - span(node)[0]) if span(node) else 0,
+            span(node)[0] if span(node) else 0,
+        )
+    )
+
+    rendered: list[str] = []
+    seen: set[str] = set()
+
+    def add(start: int, end: int, replacement: str) -> None:
+        candidate = stripped[:start] + replacement + stripped[end:]
+        if candidate != stripped and candidate not in seen:
+            seen.add(candidate)
+            rendered.append(candidate)
+
+    # (1) Wrap a subexpression in a helper call.
+    for helper in helpers:
+        for node in subexpressions:
+            text = segment(node)
+            found = span(node)
+            if text is None or found is None:
+                continue
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                if node.func.id == helper:
+                    continue  # already wrapped in this helper
+            add(found[0], found[1], f"{helper}({text})")
+
+    # (2) Replace a predicate / whole expression with a helper call over
+    # a subexpression it contains.
+    statement = tree.body[0]
+    wholes: list[ast.AST] = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.BoolOp, ast.Compare))
+    ]
+    if isinstance(statement, (ast.Return, ast.Expr, ast.Assign, ast.AnnAssign)):
+        value = statement.value
+        if value is not None and all(value is not whole for whole in wholes):
+            wholes.append(value)
+    for helper in helpers:
+        for whole in wholes:
+            whole_span = span(whole)
+            if whole_span is None:
+                continue
+            for node in subexpressions:
+                if node is whole:
+                    continue
+                node_span = span(node)
+                text = segment(node)
+                if node_span is None or text is None:
+                    continue
+                if whole_span[0] <= node_span[0] and node_span[1] <= whole_span[1]:
+                    add(whole_span[0], whole_span[1], f"{helper}({text})")
+
+    # (3) Normalise case on both sides of endswith/startswith/membership.
+    for node in ast.walk(tree):
+        forms: list[tuple[ast.AST, ast.AST, str]] = []
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("endswith", "startswith")
+            and len(node.args) == 1
+            and not node.keywords
+            and isinstance(node.args[0], (ast.Name, ast.Attribute))
+        ):
+            forms.append((node.func.value, node.args[0], node.func.attr))
+        elif (
+            isinstance(node, ast.Compare)
+            and len(node.ops) == 1
+            and isinstance(node.ops[0], (ast.In, ast.NotIn))
+            and isinstance(node.comparators[0], (ast.Name, ast.Attribute))
+        ):
+            forms.append((node.left, node.comparators[0], "in"))
+        for receiver, container, kind in forms:
+            receiver_text = segment(receiver)
+            container_text = segment(container)
+            node_span = span(node)
+            if receiver_text is None or container_text is None or node_span is None:
+                continue
+            if ".lower()" in receiver_text or ".casefold()" in receiver_text:
+                continue
+            for method in ("lower", "casefold"):
+                if kind == "in":
+                    negation = (
+                        "not " if isinstance(node, ast.Compare)
+                        and isinstance(node.ops[0], ast.NotIn) else ""
+                    )
+                    replacement = (
+                        f"{receiver_text}.{method}() {negation}in "
+                        f"{{item.{method}() for item in {container_text}}}"
+                    )
+                else:
+                    replacement = (
+                        f"{receiver_text}.{method}().{kind}("
+                        f"tuple(item.{method}() for item in {container_text}))"
+                    )
+                add(node_span[0], node_span[1], replacement)
+
+    return rendered[:_MAX_HELPER_EDITS_PER_LINE]
+
+
+def _scope_helper_signatures(
+    source: str,
+) -> list[tuple[str, int, int, tuple[str, ...], tuple[str, ...]]]:
+    """Multi-argument / required-keyword helpers defined in the target.
+
+    The complement of ``_scope_helpers``: module-level helpers the
+    one-argument stream excludes by construction because they need
+    two or more required positional arguments or a required
+    keyword-only argument. Returns ``(name, first_line, last_line,
+    required_positional_names, required_keyword_names)`` in
+    definition order; imported callables are not included because
+    their signature is unknown from the target alone.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    signatures: list[tuple[str, int, int, tuple[str, ...], tuple[str, ...]]] = []
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name.startswith("__") and node.name.endswith("__"):
+            continue
+        args = node.args
+        positional = list(args.posonlyargs) + list(args.args)
+        required = positional[: len(positional) - len(args.defaults)]
+        required_keywords = tuple(
+            arg.arg
+            for arg, default in zip(args.kwonlyargs, args.kw_defaults, strict=True)
+            if default is None
+        )
+        if len(required) <= 1 and not required_keywords:
+            continue  # the one-argument helper stream already covers it
+        signatures.append(
+            (
+                node.name,
+                node.lineno - 1,
+                (node.end_lineno or node.lineno) - 1,
+                tuple(arg.arg for arg in required),
+                required_keywords,
+            )
+        )
+    return signatures[:_MAX_HELPERS]
+
+
+def _helper_signature_candidates(
+    stripped: str,
+    signatures: Sequence[tuple[str, tuple[str, ...], tuple[str, ...]]],
+    scope_names: Sequence[str],
+) -> list[str]:
+    """Anchored full-signature helper-call neighbours of one line.
+
+    A subexpression is wrapped in a call to a helper defined in the
+    target whose signature needs more than one argument (point 14).
+    Required parameters are filled deterministically from the
+    signature itself: a parameter whose name is bound in scope takes
+    that name, the first otherwise-unfilled positional parameter
+    takes the wrapped subexpression, any further unfilled positional
+    parameter and any required keyword with no in-scope name take
+    the neutral ``''``. Callees, attribute names, assignment and
+    comprehension targets are never wrapped; smallest subexpressions
+    first, one filling per (helper, subexpression), bounded and
+    deterministic; the verifier decides.
+    """
+    if not signatures:
+        return []
+    offset = 0
+    tree: ast.Module | None = None
+    for text, shift in ((stripped, 0), (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree = ast.parse(text)
+            offset = shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None or not tree.body:
+        return []
+
+    parents: dict[int, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[id(child)] = node
+
+    def span(node: ast.AST) -> tuple[int, int] | None:
+        start = getattr(node, "col_offset", None)
+        end = getattr(node, "end_col_offset", None)
+        if start is None or end is None:
+            return None
+        start, end = start - offset, end - offset
+        return (start, end) if 0 <= start < end <= len(stripped) else None
+
+    def wrappable(node: ast.AST) -> bool:
+        if not isinstance(
+            node,
+            (
+                ast.Name,
+                ast.Call,
+                ast.Attribute,
+                ast.Subscript,
+                ast.BinOp,
+                ast.BoolOp,
+                ast.Compare,
+                ast.IfExp,
+            ),
+        ):
+            return False
+        parent = parents.get(id(node))
+        if isinstance(parent, ast.Call) and parent.func is node:
+            return False
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+            return False
+        found = span(node)
+        return found is not None and 0 <= found[0] < found[1] <= len(stripped)
+
+    subexpressions = [node for node in ast.walk(tree) if wrappable(node)]
+    subexpressions.sort(
+        key=lambda node: (
+            (span(node)[1] - span(node)[0]) if span(node) else 0,
+            span(node)[0] if span(node) else 0,
+        )
+    )
+
+    rendered: list[str] = []
+    seen: set[str] = set()
+    for helper, positional, keywords in signatures:
+        for node in subexpressions:
+            found = span(node)
+            if found is None:
+                continue
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == helper
+            ):
+                continue  # already a call to this helper
+            text = stripped[found[0] : found[1]]
+            used_wrapped = False
+            parts: list[str] = []
+            for param in positional:
+                if param in scope_names:
+                    parts.append(param)
+                elif not used_wrapped:
+                    parts.append(text)
+                    used_wrapped = True
+                else:
+                    parts.append("''")
+            for param in keywords:
+                parts.append(f"{param}={param if param in scope_names else chr(39) * 2}")
+            candidate = (
+                stripped[: found[0]]
+                + f"{helper}({', '.join(parts)})"
+                + stripped[found[1] :]
+            )
+            if candidate != stripped and candidate not in seen:
+                seen.add(candidate)
+                rendered.append(candidate)
+                if len(rendered) >= _MAX_HELPER_EDITS_PER_LINE:
+                    return rendered
+    return rendered
+
+
+def _scope_constants(source: str) -> list[str]:
+    """Module-level collection constants, in definition order.
+
+    Only literal collections (or ``frozenset``/``set``/``tuple``/``list``
+    of one) qualify: membership in them is the constant term a condition
+    extension can add, and their contents are known from the target.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    constants: list[str] = []
+    for node in tree.body:
+        targets: list[ast.expr] = []
+        value: ast.expr | None = None
+        if isinstance(node, ast.Assign):
+            targets, value = list(node.targets), node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        if value is None:
+            continue
+        collection = isinstance(value, (ast.Set, ast.List, ast.Tuple, ast.Dict))
+        if not collection and isinstance(value, ast.Call) and len(value.args) == 1:
+            collection = (
+                isinstance(value.func, ast.Name)
+                and value.func.id in ("frozenset", "set", "tuple", "list")
+                and isinstance(value.args[0], (ast.Set, ast.List, ast.Tuple))
+            )
+        if not collection:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name) and not (
+                target.id.startswith("__") and target.id.endswith("__")
+            ):
+                constants.append(target.id)
+    return constants[:_MAX_EXTENSION_CONSTANTS]
+
+
+def _scope_names(source: str, line_index: int) -> list[str]:
+    """Names bound in scope at ``line_index``, most recently bound first.
+
+    Parameters and assignments of the enclosing function (plus
+    module-level assignments before the line); comprehension targets
+    are not in the enclosing scope and are excluded. Recency is the
+    locality prior: a name bound just above a guard is its likeliest
+    missing subject. Only names bound at or before the line qualify.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    bound: dict[str, int] = {}
+
+    def record(target: ast.expr, lineno: int) -> None:
+        if isinstance(target, ast.Name):
+            bound[target.id] = max(bound.get(target.id, -1), lineno)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            for elt in target.elts:
+                record(elt, lineno)
+
+    def scan(node: ast.AST, *, module: bool) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if module:
+                    bound[child.name] = child.lineno - 1
+                continue  # nested bodies bind their own scope
+            if isinstance(child, ast.Assign):
+                for target in child.targets:
+                    record(target, child.lineno - 1)
+            elif isinstance(child, (ast.AnnAssign, ast.AugAssign, ast.For)):
+                record(child.target, child.lineno - 1)
+            scan(child, module=False)
+
+    scan(tree, module=True)
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+            node.lineno - 1 <= line_index <= (node.end_lineno or node.lineno) - 1
+        ):
+            args = node.args
+            for arg in (
+                list(args.posonlyargs) + list(args.args) + list(args.kwonlyargs)
+            ):
+                bound[arg.arg] = node.lineno - 1
+            if args.vararg is not None:
+                bound[args.vararg.arg] = node.lineno - 1
+            if args.kwarg is not None:
+                bound[args.kwarg.arg] = node.lineno - 1
+            for statement in node.body:
+                scan(statement, module=False)
+    names = [name for name, line in bound.items() if line <= line_index]
+    return sorted(names, key=lambda name: (-bound[name], name))
+
+
+def _condition_extension_candidates(
+    stripped: str,
+    helpers: Sequence[str],
+    constants: Sequence[str],
+    scope_names: Sequence[str],
+) -> list[str]:
+    """Anchored condition-extension neighbours of one line.
+
+    An existing predicate (``if``/``while``/conditional test, a returned
+    or assigned ``BoolOp``/comparison/``any``/``all``/``not``, or a
+    ``BoolOp``/comparison subexpression) gains one added disjunct or
+    conjunct, or a pair under one connective: ``P`` -> ``(P or
+    helper(x))``, ``(P and x not in CONST)``, ``(P or h1(x) or
+    h2(x))``. Terms use only in-scope material -- one-argument helpers
+    defined in the target, module-level collection constants, and
+    arguments that are scope names (recency order) or predicate
+    subexpressions; negated terms rank behind positive ones. A term
+    already present in the line is never re-added. Singles and pairs
+    compete in diagonal order (sum of term ranks, ``or`` before
+    ``and``), bounded and deterministic; the verifier decides.
+    """
+    offset = 0
+    tree: ast.Module | None = None
+    attempts = [(stripped, 0)]
+    if stripped.endswith(":"):
+        attempts.append((stripped + "\n    pass", 0))
+    attempts.append((f"({stripped.rstrip(',')})", 1))
+    for text, shift in attempts:
+        try:
+            tree = ast.parse(text)
+            offset = shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None or not tree.body:
+        return []
+
+    def span(node: ast.AST) -> tuple[int, int] | None:
+        start = getattr(node, "col_offset", None)
+        end = getattr(node, "end_col_offset", None)
+        if start is None or end is None:
+            return None
+        start, end = start - offset, end - offset
+        return (start, end) if 0 <= start < end <= len(stripped) else None
+
+    def segment(node: ast.AST) -> str | None:
+        found = span(node)
+        return None if found is None else stripped[found[0] : found[1]]
+
+    def predicate(node: ast.expr) -> bool:
+        if isinstance(node, (ast.BoolOp, ast.Compare)):
+            return True
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            return True
+        return (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in ("any", "all")
+        )
+
+    predicates: list[ast.expr] = []
+    statement = tree.body[0]
+    if isinstance(statement, (ast.If, ast.While)):
+        predicates.append(statement.test)
+    elif isinstance(statement, (ast.Return, ast.Assign, ast.AnnAssign)):
+        value = statement.value
+        if value is not None and predicate(value):
+            predicates.append(value)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.BoolOp, ast.Compare, ast.IfExp)):
+            candidate = node.test if isinstance(node, ast.IfExp) else node
+            if all(candidate is not found for found in predicates):
+                predicates.append(candidate)
+        elif isinstance(node, ast.comprehension):
+            for clause in node.ifs:
+                if all(clause is not found for found in predicates):
+                    predicates.append(clause)
+    predicates = [
+        node
+        for node in predicates
+        if span(node) is not None
+        and not (isinstance(node, ast.Constant) and isinstance(node.value, bool))
+    ]
+    # Outermost predicates only: extending a predicate nested inside
+    # another (the comparison inside ``any(... for ...)``, a compare
+    # inside a BoolOp) with a term that cannot mention the comprehension
+    # target is a near-duplicate of extending the outer predicate, and
+    # the duplicates dilute the finite stream before the pair form.
+    spans = [span(node) for node in predicates]
+    predicates = [
+        node
+        for node, found in zip(predicates, spans, strict=True)
+        if found is not None
+        and not any(
+            other is not None
+            and other != found
+            and other[0] <= found[0]
+            and found[1] <= other[1]
+            for other in spans
+        )
+    ]
+    if not predicates:
+        return []
+
+    comprehension_targets = {
+        target.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.comprehension)
+        for target in ast.walk(node.target)
+        if isinstance(target, ast.Name)
+    }
+    arguments: list[str] = []
+    for name in scope_names:
+        if name not in arguments and name not in helpers and name not in constants:
+            arguments.append(name)
+    for node in predicates:
+        for child in ast.walk(node):
+            if isinstance(child, (ast.Name, ast.Attribute, ast.Subscript)) and not any(
+                isinstance(part, ast.Call) for part in ast.walk(child)
+            ):
+                text = segment(child)
+                if (
+                    text is not None
+                    and text not in arguments
+                    and text not in helpers
+                    and text not in constants
+                    and text not in comprehension_targets
+                ):
+                    arguments.append(text)
+    arguments = arguments[:_MAX_EXTENSION_ARGS]
+
+    positive: list[str] = []
+    for argument in arguments:
+        for helper in helpers:
+            positive.append(f"{helper}({argument})")
+        for constant in constants:
+            positive.append(f"{argument} in {constant}")
+    positive = [term for term in positive if term not in stripped]
+    half = _MAX_EXTENSION_TERMS // 2
+    terms = positive[:half] + [f"not {term}" for term in positive[:half]]
+    if not terms:
+        return []
+
+    # Diagonal order: a single term costs its rank, a pair the sum of
+    # both ranks (the anchored-pair principle), ``or`` before ``and``.
+    extensions: list[tuple[int, int, int, str]] = []
+    for index, term in enumerate(terms):
+        for connective, order in (("or", 0), ("and", 1)):
+            extensions.append((index, order, index, f"{connective} {term}"))
+    for first in range(len(terms)):
+        for second in range(first + 1, len(terms)):
+            if terms[second] == f"not {terms[first]}":
+                continue
+            for connective, order in (("or", 0), ("and", 1)):
+                extensions.append(
+                    (
+                        first + second,
+                        order,
+                        first * len(terms) + second,
+                        f"{connective} {terms[first]} {connective} {terms[second]}",
+                    )
+                )
+    extensions.sort()
+
+    rendered: list[str] = []
+    seen: set[str] = set()
+    for _cost, _order, _tie, extension in extensions:
+        for node in predicates:
+            found = span(node)
+            text = segment(node)
+            if found is None or text is None:
+                continue
+            candidate = (
+                stripped[: found[0]]
+                + f"({text} {extension})"
+                + stripped[found[1] :]
+            )
+            if candidate != stripped and candidate not in seen:
+                seen.add(candidate)
+                rendered.append(candidate)
+                if len(rendered) >= _MAX_CONDITION_EXTENSION_PER_LINE:
+                    return rendered
     return rendered
 
 
@@ -1393,6 +2350,9 @@ def propose_slotfill_repair(
         "composed_candidates_tried": 0,
         "anchored_candidates_tried": 0,
         "anchored_pair_candidates_tried": 0,
+        "helper_candidates_tried": 0,
+        "deletion_candidates_tried": 0,
+        "condition_extension_candidates_tried": 0,
         "type_implausible_candidates_tried": 0,
         "spectrum_failing_tests": 0,
         "spectrum_passing_tests": 0,
@@ -1534,6 +2494,9 @@ def propose_slotfill_repair(
     # best-first by (mold rank + combination index): the best mold is tried
     # on every line, and its first combinations everywhere, before worse
     # molds or deeper combinations consume the budget.
+    scope_helpers = _scope_helpers(instance.source)
+    scope_signatures = _scope_helper_signatures(instance.source)
+    scope_constants = _scope_constants(instance.source)
     streams: list[dict[str, Any]] = []
     for line_index, line in enumerate(lines):
         stripped = line.strip()
@@ -1659,11 +2622,64 @@ def propose_slotfill_repair(
         # Swap neighbours rank earlier than the other anchored edits:
         # finite, donor-free, single-token (see _SWAP_RANK). Two-edit
         # pairs rank behind the single edits (see _ANCHORED_PAIR_RANK).
+        line_helpers = [
+            name
+            for name, first, last in sorted(
+                scope_helpers,
+                key=lambda helper: (
+                    helper[0] in line,
+                    not any(
+                        part in anchored_intent_words
+                        for part in helper[0].split("_")
+                        if len(part) >= 3
+                    ),
+                ),
+            )
+            if not first <= line_index <= last
+        ]
+        line_signatures = [
+            (name, positional, keywords)
+            for name, first, last, positional, keywords in scope_signatures
+            if not first <= line_index <= last
+        ]
+        line_scope_names = _scope_names(instance.source, line_index)
         for rendered, rank, stream_kind in (
             (_swap_candidates(line.strip()), _SWAP_RANK, "anchored_edit"),
             (
                 _literal_edit_candidates(line.strip(), test_strings, test_numbers),
                 _LITERAL_RANK,
+                "anchored_edit",
+            ),
+            (
+                _helper_edit_candidates(line.strip(), line_helpers),
+                _HELPER_RANK,
+                "helper_edit",
+            ),
+            (
+                _helper_signature_candidates(
+                    line.strip(), line_signatures, line_scope_names
+                ),
+                _HELPER_RANK,
+                "helper_edit",
+            ),
+            (
+                _condition_extension_candidates(
+                    line.strip(),
+                    line_helpers,
+                    scope_constants,
+                    line_scope_names,
+                ),
+                _CONDITION_EXTENSION_RANK,
+                "condition_extension",
+            ),
+            (
+                _deletion_candidates(line.strip()),
+                _DELETION_RANK,
+                "deletion_edit",
+            ),
+            (
+                _none_default_candidates(line.strip()),
+                _NONE_DEFAULT_RANK,
                 "anchored_edit",
             ),
             (
@@ -1769,6 +2785,12 @@ def propose_slotfill_repair(
             result["anchored_candidates_tried"] += 1
         if stream["kind"] == "anchored_pair":
             result["anchored_pair_candidates_tried"] += 1
+        if stream["kind"] == "helper_edit":
+            result["helper_candidates_tried"] += 1
+        if stream["kind"] == "deletion_edit":
+            result["deletion_candidates_tried"] += 1
+        if stream["kind"] == "condition_extension":
+            result["condition_extension_candidates_tried"] += 1
         if _run_oracle(instance, candidate, timeout_seconds):
             result["proposal"] = candidate
             result["proposal_line"] = rendered

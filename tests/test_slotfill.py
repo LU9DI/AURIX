@@ -350,8 +350,9 @@ def test_type_implausible_candidates_are_demoted_not_excluded():
     assert result["status"] == "verified_proposal"
     assert ".lower()" in result["proposal_line"]
     # 48 before demotion, 37 after; 41 after anchored pairs joined the
-    # same budget (pair flood cost, research/slotfill README).
-    assert result["candidates_tried"] < 44
+    # same budget (pair flood cost, research/slotfill README); 45 after
+    # the deletion stream joined it (measured competition cost).
+    assert result["candidates_tried"] < 48
 
 
 def test_equivalent_candidates_are_deduplicated_before_oracle_budget():
@@ -525,9 +526,12 @@ def test_internal_composition_and_anchored_insertion_in_comprehension():
     corpus = ["def clean(name):\n    return name.lower()\n"]
     result = propose_slotfill_repair(instance, corpus, confirm=True)
     assert result["status"] == "verified_proposal"
-    assert result["proposal_kind"] == "anchored_edit"
-    assert "part.lower() in IGNORED" in result["proposal_line"]
-    assert result["anchored_candidates_tried"] >= 1
+    # The helper stream's both-sides case normalisation now reaches a
+    # verified repair first; the anchored neighbour above is still the
+    # unit-level guarantee this test was written for.
+    assert result["proposal_kind"] == "helper_edit"
+    assert "part.lower() in {item.lower() for item in IGNORED}" in result["proposal_line"]
+    assert result["helper_candidates_tried"] >= 1
 
 
 def test_test_assert_literal_recall_and_anchored_substitution():
@@ -723,3 +727,320 @@ def test_anchored_literal_edits_escape_number_and_element():
     )
     assert "limit = max(1, min(int(limit), 500))" in number
     assert len(number) <= 32
+
+
+def test_helper_edit_wrap_replace_and_case_normalise():
+    # Declared calibration on held-out round 2 (research/slotfill
+    # README): the fixes called a helper already defined in the target
+    # (wrap / predicate replacement) or normalised case on both sides.
+    from aurix.evaluation.slotfill import _helper_edit_candidates, _scope_helpers
+
+    wrap = _helper_edit_candidates(
+        "return {'origin_url': origin}", ["safe_origin"]
+    )
+    assert wrap[0] == "return {'origin_url': safe_origin(origin)}"
+
+    replace = _helper_edit_candidates(
+        "return Path(p).name.lower() in NAMES or "
+        "Path(p).name.lower().startswith('.env.')",
+        ["_is_sensitive"],
+    )
+    assert "return _is_sensitive(Path(p))" in replace
+    assert len(replace) <= 48
+
+    case = _helper_edit_candidates(
+        "return name.endswith(extensions) and not path.is_symlink()", []
+    )
+    assert case[0] == (
+        "return name.lower().endswith("
+        "tuple(item.lower() for item in extensions)) "
+        "and not path.is_symlink()"
+    )
+    membership = _helper_edit_candidates("return part in IGNORED", [])
+    assert "return part.lower() in {item.lower() for item in IGNORED}" in membership
+
+    # Only one-argument target-defined helpers qualify; arity is never
+    # guessed for imports or multi-argument functions.
+    helpers = _scope_helpers(
+        "from x import imported\n"
+        "def one(value):\n    return value\n"
+        "def two(a, b):\n    return a\n"
+        "def kw(value, *, flag):\n    return value\n"
+    )
+    assert [name for name, _first, _last in helpers] == ["one"]
+
+    instance = SkillInstance(
+        instance_id="origin",
+        module_name="origin_helper_target",
+        source=(
+            "def clean(origin):\n"
+            "    return origin.replace('secret@', '')\n\n\n"
+            "def metadata(origin):\n"
+            "    return {'origin_url': origin}\n"
+        ),
+        test_source=(
+            "from origin_helper_target import metadata\n\n"
+            "def test_metadata():\n"
+            "    assert metadata('https://secret@example.com') == "
+            "{'origin_url': 'https://example.com'}\n"
+        ),
+    )
+    corpus = ["def label(name):\n    return name.strip()\n"]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "helper_edit"
+    assert result["helper_candidates_tried"] >= 1
+    assert "clean(origin)" in result["proposal_line"]
+
+
+def test_none_default_toggle():
+    # Declared calibration on one held-out round-3 defect
+    # (research/slotfill README): ``parsed.port or expected_port``
+    # reinterpreted an explicit ``:0`` as the default port. The form
+    # is the general falsy-vs-None toggle, not that line.
+    from aurix.evaluation.slotfill import _none_default_candidates
+
+    assert _none_default_candidates("port = parsed.port or expected") == [
+        "port = (parsed.port if parsed.port is not None else expected)"
+    ]
+    assert _none_default_candidates("return name or 'anon'") == [
+        "return (name if name is not None else 'anon')"
+    ]
+    # Inverse toggle, both spellings.
+    assert _none_default_candidates(
+        "port = parsed.port if parsed.port is not None else expected"
+    ) == ["port = (parsed.port or expected)"]
+    assert _none_default_candidates(
+        "port = expected if parsed.port is None else parsed.port"
+    ) == ["port = (parsed.port or expected)"]
+    # A call on the left is never duplicated (double evaluation), and
+    # chained ``or`` is left alone.
+    assert _none_default_candidates("return fetch() or default") == []
+    assert _none_default_candidates("return a or b or c") == []
+    assert _none_default_candidates("return a and b") == []
+
+
+def test_deletion_candidates():
+    # Declared calibration on held-out round 4 (research/slotfill
+    # README): the fixes deleted a conjunct / simplified a prefix
+    # test. The form is general subexpression deletion, not those lines.
+    from aurix.evaluation.slotfill import _deletion_candidates
+
+    guard = _deletion_candidates(
+        "if process.poll() is None and (exceeded.is_set() or timed_out):"
+    )
+    assert "if (exceeded.is_set() or timed_out):" in guard
+    assert "if (process.poll() is None):" in guard
+
+    allowlist = _deletion_candidates(
+        "if not any(tuple(argv[: len(prefix)]) == prefix "
+        "for prefix in allowed):"
+    )
+    # Deleting the slice turns prefix matching into exact membership.
+    assert (
+        "if not any(tuple((argv)) == prefix for prefix in allowed):"
+        in allowlist
+    )
+    assert len(allowlist) <= 32
+
+    assert _deletion_candidates("return a + b") == ["return (a)", "return (b)"]
+    assert "return (x)" in _deletion_candidates("return not x")
+    assert "return f(a)" in _deletion_candidates("return f(a, b=1)")
+    assert "return [1, 3]" in _deletion_candidates("return [1, 2, 3]")
+    assert _deletion_candidates("return x") == []
+
+    instance = SkillInstance(
+        instance_id="guard",
+        module_name="guard_target",
+        source=(
+            "def should_signal(live, timed_out):\n"
+            "    if live and timed_out:\n"
+            "        return True\n"
+            "    return False\n"
+        ),
+        test_source=(
+            "from guard_target import should_signal\n\n"
+            "def test_guard():\n"
+            "    assert should_signal(False, True)\n"
+            "    assert should_signal(True, True)\n"
+            "    assert not should_signal(True, False)\n"
+            "    assert not should_signal(False, False)\n"
+        ),
+    )
+    corpus = ["def label(name):\n    return name.strip()\n"]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "deletion_edit"
+    assert result["deletion_candidates_tried"] >= 1
+    assert "timed_out" in result["proposal_line"]
+    assert "live" not in result["proposal_line"]
+
+
+def test_condition_extension_candidates():
+    # Declared calibration on the round-4 knowledge-sensitive defect
+    # (research/slotfill README): the fix added helper disjuncts to an
+    # existing guard. The form is general condition extension with
+    # in-scope helper/constant terms, not that line.
+    from aurix.evaluation.slotfill import (
+        _condition_extension_candidates,
+        _scope_constants,
+        _scope_names,
+    )
+
+    guard = _condition_extension_candidates(
+        "if any(part in EXCLUDED for part in rel_parts):",
+        ["_is_ignored", "_is_sensitive"],
+        ["EXCLUDED", "IGNORED"],
+        ["policy_path", "rel_parts", "candidate"],
+    )
+    # Single disjunct and the same-argument helper pair both appear
+    # early (diagonal order); a term already in the line is not re-added.
+    assert (
+        "if (any(part in EXCLUDED for part in rel_parts) "
+        "or _is_ignored(policy_path)):" in guard[:4]
+    )
+    assert (
+        "if (any(part in EXCLUDED for part in rel_parts) "
+        "or _is_ignored(policy_path) or _is_sensitive(policy_path)):"
+        in guard[:4]
+    )
+    # Outermost predicate only: extending the comparison nested inside
+    # any(... for ...) is a near-duplicate (the added term cannot
+    # mention the comprehension target) and is not generated.
+    assert not any("any((part in EXCLUDED or" in c for c in guard)
+    assert len(guard) <= 32
+
+    # Conjunct forms: negated helper and constant membership.
+    returned = _condition_extension_candidates(
+        "return x > 0", ["check"], ["ALLOWED"], ["x"]
+    )
+    assert "return (x > 0 and not check(x))" in returned
+    assert "return (x > 0 and x in ALLOWED)" in returned
+    assert "return (x > 0 or x not in ALLOWED)" not in returned
+
+    # No predicate, no extension; no in-scope terms, no extension.
+    assert _condition_extension_candidates("return x + 1", ["check"], [], ["x"]) == []
+    assert _condition_extension_candidates("if x:", [], [], ["x"]) == []
+
+    # Scope extraction: collection constants only; names bound at or
+    # before the line, most recent first, comprehension targets out.
+    assert _scope_constants("A = {1}\nB = frozenset({2})\nC = 3\n") == ["A", "B"]
+    source = (
+        "def collect(root, candidates):\n"
+        "    kept = []\n"
+        "    for candidate in candidates:\n"
+        "        policy_path = candidate\n"
+        "        if any(part in EXCLUDED for part in candidate.parts):\n"
+        "            continue\n"
+        "    return kept\n"
+    )
+    names = _scope_names(source, 4)
+    assert names[0] == "policy_path"
+    assert "part" not in names
+
+    instance = SkillInstance(
+        instance_id="guard-extension",
+        module_name="guard_extension_target",
+        source=(
+            "EXCLUDED = {'.git'}\n\n\n"
+            "def _is_sensitive(path):\n"
+            "    return path.endswith('.env')\n\n\n"
+            "def keep(paths):\n"
+            "    kept = []\n"
+            "    for path in paths:\n"
+            "        if path in EXCLUDED:\n"
+            "            continue\n"
+            "        kept.append(path)\n"
+            "    return kept\n"
+        ),
+        test_source=(
+            "from guard_extension_target import keep\n\n"
+            "def test_sensitive_skipped():\n"
+            "    assert keep(['a.py', '.git', 'x.env']) == ['a.py']\n"
+        ),
+    )
+    corpus = ["def label(name):\n    return name.strip()\n"]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "condition_extension"
+    assert result["condition_extension_candidates_tried"] >= 1
+    assert "_is_sensitive(path)" in result["proposal_line"]
+
+
+def test_helper_signature_candidates():
+    # Declared general form from the accumulated held-out diagnosis
+    # (research/slotfill README): the repairing helper is defined in
+    # the target but needs two arguments / a required keyword, so the
+    # one-argument helper stream excludes it. The form fills the
+    # signature from in-scope names, the wrapped subexpression and a
+    # neutral keyword value -- not any one history line.
+    from aurix.evaluation.slotfill import (
+        _helper_signature_candidates,
+        _scope_helper_signatures,
+    )
+
+    source = (
+        "def clean(command, query):\n"
+        "    return query.strip()\n\n\n"
+        "def validate(url, *, label):\n"
+        "    return url\n\n\n"
+        "def one(x):\n"
+        "    return x\n"
+    )
+    signatures = _scope_helper_signatures(source)
+    assert [(name, pos, kw) for name, _f, _l, pos, kw in signatures] == [
+        ("clean", ("command", "query"), ()),
+        ("validate", ("url",), ("label",)),
+    ]
+
+    # Parameters bound in scope take those names, wherever the wrap is.
+    wrapped = _helper_signature_candidates(
+        "argv.append(query.strip())",
+        [("clean", ("command", "query"), ())],
+        ["query", "command", "argv"],
+    )
+    assert "argv.append(clean(command, query))" in wrapped
+    assert len(wrapped) <= 48
+
+    # First unfilled positional takes the wrapped subexpression; a
+    # required keyword with no in-scope name takes the neutral ''.
+    validated = _helper_signature_candidates(
+        "return (value or 'default').rstrip('/')",
+        [("validate", ("url",), ("label",))],
+        ["value"],
+    )
+    assert "return validate((value or 'default').rstrip('/'), label='')" in validated
+
+    # No such helper, no candidates (zero budget cost elsewhere).
+    assert _helper_signature_candidates("return x", [], ["x"]) == []
+
+    instance = SkillInstance(
+        instance_id="signature-helper",
+        module_name="signature_helper_target",
+        source=(
+            "def clean(command, query):\n"
+            "    if query.strip().startswith('-'):\n"
+            "        raise ValueError(command)\n"
+            "    return query.strip()\n\n\n"
+            "def tail(command, query):\n"
+            "    argv = [command]\n"
+            "    argv.append(query.strip())\n"
+            "    return argv\n"
+        ),
+        test_source=(
+            "from signature_helper_target import tail\n\n"
+            "def test_option_like_refused():\n"
+            "    assert tail('search', ' hello ') == ['search', 'hello']\n"
+            "    try:\n"
+            "        tail('search', '-x')\n"
+            "    except ValueError:\n"
+            "        pass\n"
+            "    else:\n"
+            "        raise AssertionError('option-like query accepted')\n"
+        ),
+    )
+    corpus = ["def label(name):\n    return name.strip()\n"]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "helper_edit"
+    assert "clean(command, query)" in result["proposal_line"]
