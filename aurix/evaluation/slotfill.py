@@ -453,6 +453,15 @@ _MAX_EXTENSION_CONSTANTS = 8
 _INGREDIENT_RANK = 7
 _MAX_INGREDIENT_EDITS_PER_LINE = 32
 _MAX_INGREDIENT_NAMES = 6
+# Guard-statement generation (point 16): a ``pass`` placeholder where a
+# statement is missing gains finite in-scope guards -- membership /
+# None / falsy checks raising ValueError, or a bare helper call. Pass
+# lines are rare, so dilution elsewhere is near zero; shares the
+# deletion tier. Declared calibration on the held-out round-7/8
+# missing-statement diagnosis (research/slotfill README).
+_GUARD_RANK = 5
+_MAX_GUARD_EDITS_PER_LINE = 32
+_MAX_GUARD_NAMES = 6
 # Comparison operators eligible for anchored swap neighbours; the
 # lookarounds keep shifts (<<, >>), arrows (->) and augmented assignment
 # out. Complement first, then the boundary (off-by-one) neighbour.
@@ -1760,6 +1769,68 @@ def _ingredient_candidates(
     return rendered
 
 
+def _guard_statement_candidates(
+    stripped: str,
+    helpers: Sequence[str],
+    constants: Sequence[str],
+    scope_names: Sequence[str],
+) -> list[str]:
+    """Guard-statement neighbours of a ``pass`` placeholder line.
+
+    A missing statement is generated from in-scope material only:
+    ``if a in b: raise ValueError('')`` / ``not in`` over ordered
+    scope-name pairs (collection side may be a module constant),
+    ``if a is None`` / ``if not a`` guards, and bare helper calls
+    ``helper(a)`` / ``helper()``. Diagonal order by name recency
+    ranks, bounded and deterministic; the verifier decides. Only a
+    bare ``pass`` line qualifies, so other lines pay no dilution.
+    """
+    if stripped != "pass":
+        return []
+    names = [
+        n for n in scope_names if n not in ("True", "False", "None")
+    ][:_MAX_GUARD_NAMES]
+    scored: list[tuple[int, int, str]] = []
+
+    def collection_like(name: str) -> bool:
+        # Lexical role prior: ``*_ids``/``*_set``/plural names read as
+        # the collection side of a membership guard, singular names as
+        # its subject. Ordering only; every pair is still generated.
+        return name.endswith(("_ids", "_set", "_list", "_map", "_dict", "s"))
+
+    subjects = sorted(names, key=lambda n: (collection_like(n), names.index(n)))
+    collections = sorted(
+        names + [c for c in constants if c not in names],
+        key=lambda n: (not collection_like(n), (names + list(constants)).index(n)),
+    )
+    for rank_a, a in enumerate(subjects):
+        for rank_b, b in enumerate(collections):
+            if a == b:
+                continue
+            scored.append(
+                (rank_a + rank_b, 0, f"if {a} in {b}: raise ValueError('')")
+            )
+            scored.append(
+                (rank_a + rank_b + 1, 1, f"if {a} not in {b}: raise ValueError('')")
+            )
+        scored.append((rank_a + 2, 2, f"if {a} is None: raise ValueError('')"))
+        scored.append((rank_a + 3, 3, f"if not {a}: raise ValueError('')"))
+    for rank_h, helper in enumerate(helpers):
+        scored.append((rank_h + 2, 4, f"{helper}()"))
+        for rank_a, a in enumerate(names):
+            if a != helper:
+                scored.append((rank_h + rank_a + 1, 4, f"{helper}({a})"))
+    rendered: list[str] = []
+    seen: set[str] = set()
+    for _cost, _kind, candidate in sorted(scored):
+        if candidate not in seen:
+            seen.add(candidate)
+            rendered.append(candidate)
+            if len(rendered) >= _MAX_GUARD_EDITS_PER_LINE:
+                break
+    return rendered
+
+
 # One anchored edit: (start, end, replacement, kind) in stripped-line
 # coordinates; an insertion has start == end.
 _AnchoredEdit = tuple[int, int, str, str]
@@ -2789,6 +2860,16 @@ def propose_slotfill_repair(
                 ),
                 _CONDITION_EXTENSION_RANK,
                 "condition_extension",
+            ),
+            (
+                _guard_statement_candidates(
+                    line.strip(),
+                    line_helpers,
+                    scope_constants,
+                    line_scope_names,
+                ),
+                _GUARD_RANK,
+                "guard_edit",
             ),
             (
                 _ingredient_candidates(

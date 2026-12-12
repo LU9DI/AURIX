@@ -42,6 +42,11 @@ KNOWN_FIXES = {
         "        raise ValueError(\"relay onion public key must contain exactly 32 bytes\")\n",
         "    _validate_public_key(onion_public_key, \"relay onion public key\")\n",
     ),
+    "aegis-checkpoint-recursion-168aa72": (
+        "except (UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:",
+        "except (UnicodeError, json.JSONDecodeError, TypeError, ValueError, "
+        "RecursionError) as exc:",
+    ),
 }
 
 
@@ -72,9 +77,10 @@ def _oracle_passes(tmp_path: Path, instance, source: str) -> bool:
     return proc.returncode == 0
 
 
-@pytest.mark.parametrize("index", range(3))
+@pytest.mark.parametrize("index", range(4))
 def test_xrepo_oracle_discriminates_without_docstring(tmp_path, index):
-    instance = _load().INSTANCES[index]
+    module = _load()
+    instance = (module.INSTANCES + module.INSTANCES_R9)[index]
     assert '"""' not in instance.source  # no docstring guidance
     defective, fixed = KNOWN_FIXES[instance.instance_id]
     assert defective in instance.source
