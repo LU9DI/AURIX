@@ -58,3 +58,22 @@ transferência **3/5 corrigidas** (at least, less than, greater-or-equal),
 abstenção. Baseline 1/5 → 4/5. Mesmos limites: instâncias sintéticas de
 módulo único, contagem sob protocolo, não taxa de generalização.
 Instâncias derivadas de commits reais continuam em aberto.
+
+## Composição das duas habilidades (2026-12-12)
+
+`repair-intent-composed-mismatch` (`run_composed.py`,
+`results-composed-2026-12-12.json`): docstring declara uma intenção
+aritmética E uma de comparação, e o único `return` é uma comparação cujo
+operando esquerdo é uma operação binária, com os dois operadores
+contradizendo as intenções. Nenhuma habilidade sozinha resolve (a de
+operador exige `return` binário puro; a de comparação só reescreve o
+operador de comparação). Abstém-se se só um operador estiver errado
+(trabalho das habilidades individuais), se faltar intenção, ou se já
+estiver tudo correto (controle negativo).
+
+Resultado medido, mesmo protocolo: aquisição `acq-sum-at-most`
+verificada; transferência **3/5 corrigidas** (product/at-least,
+difference/less-than, sum/greater-or-equal), **0 regressões**, controle
+totalmente correto intocado, meio-correto = abstenção honesta. Baseline
+1/5 → 4/5. Mesmos limites: instâncias sintéticas de módulo único.
+Instâncias derivadas de commits reais continuam em aberto.

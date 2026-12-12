@@ -376,3 +376,80 @@ INTENT_COMPARISON_SKILL = Skill(
     ),
     transform=repair_intent_comparison_mismatch,
 )
+
+
+# --- Composition of the two skills -------------------------------------------
+# Recorded open item in research/ige01/README.md ("Composição de habilidades
+# ... continuam em aberto"): one function whose docstring declares BOTH an
+# arithmetic intent and a comparison intent, returning a comparison whose
+# left operand is a binary operation, with both operators contradicting the
+# declared intents. Neither single skill can fix it alone (operator skill
+# requires a bare BinOp return; comparison skill rewrites only the cmp op).
+# Abstain unless both intents are declared exactly once, the shape matches,
+# and both operators actually mismatch -- a half-correct function is left
+# to the single skills, and a fully correct one is a negative control.
+
+def repair_intent_composed_mismatch(source: str) -> str | None:
+    """Rewrite both operators when arithmetic+comparison intents mismatch."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    if len(functions) != 1:
+        return None
+    function = functions[0]
+    docstring = (ast.get_docstring(function) or "").lower()
+    arith = [w for w in _INTENT_OPERATORS if w in docstring]
+    comparison = _comparison_intent(docstring)
+    if len(arith) != 1 or comparison is None:
+        return None
+    returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+    if len(returns) != 1 or not isinstance(returns[0].value, ast.Compare):
+        return None
+    compare = returns[0].value
+    if len(compare.ops) != 1 or not isinstance(compare.left, ast.BinOp):
+        return None
+    binop = compare.left
+    arith_type, arith_symbol = _INTENT_OPERATORS[arith[0]]
+    cmp_type, _cmp_symbol = comparison
+    if isinstance(binop.op, arith_type) or not isinstance(binop.op, _ARITHMETIC):
+        return None
+    if isinstance(compare.ops[0], cmp_type):
+        return None
+    # Comparison first: its token span is computed on the original source;
+    # the arithmetic rewrite below re-parses, so offsets stay exact.
+    step = repair_intent_comparison_mismatch(source)
+    if step is None:
+        return None
+    tree2 = ast.parse(step)
+    fn2 = [n for n in tree2.body if isinstance(n, ast.FunctionDef)][0]
+    ret2 = [n for n in ast.walk(fn2) if isinstance(n, ast.Return)][0]
+    binop2 = ret2.value.left  # type: ignore[union-attr]
+    lines = step.splitlines(keepends=True)
+    left_end = binop2.left.end_lineno
+    if left_end is None or binop2.right.lineno != left_end:
+        return None
+    raw = lines[left_end - 1].encode("utf-8")
+    segment = raw[binop2.left.end_col_offset : binop2.right.col_offset].decode()
+    stripped = segment.strip()
+    if stripped not in {"+", "-", "*", "/"}:
+        return None
+    offset = segment.index(stripped)
+    start = binop2.left.end_col_offset + len(segment[:offset].encode())
+    end = start + len(stripped.encode())
+    lines[left_end - 1] = (
+        raw[:start] + arith_symbol.encode() + raw[end:]
+    ).decode("utf-8")
+    return "".join(lines)
+
+
+INTENT_COMPOSED_SKILL = Skill(
+    name="repair-intent-composed-mismatch",
+    description=(
+        "Compose operator+comparison skills: rewrite both operators when a "
+        "returned comparison over a binary operation contradicts both the "
+        "declared arithmetic and comparison intents; abstain otherwise."
+    ),
+    transform=repair_intent_composed_mismatch,
+)
