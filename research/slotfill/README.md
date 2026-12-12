@@ -1205,3 +1205,15 @@ validadora; `results-helper-identity-2026-12-12.json`) e onion-key em
 23 (antes 73). Calibração, não held-out: acumulado segue 1/28. Lição:
 oráculos com `pytest.raises` nunca tiveram localização — medições
 anteriores nesses casos subestimam o gerador.
+
+## Held-out r12 (2026-12-12)
+
+Regra mais relaxada declarada antes de medir (deleções 1–6, adições
+≤40, oldest-first distinto não usado em r8–r11; exatamente um):
+`a1ed52e` pir_rpc (flag legada `allow_unverified_remote` furava o
+guard fail-closed remoto; `_is_loopback_host` do commit como
+scaffold sem docstring). Resultado: **r12 = 0/1**
+(`budget_exhausted` 300, proposta errada 0;
+`results-heldout-r12-aegis-2026-12-12.json`). **Acumulado held-out:
+1/29** (o 1 é a proposta overbroad da r9). Sem calibração nesta
+rodada; generalização segue o gargalo.
