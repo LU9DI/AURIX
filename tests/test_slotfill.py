@@ -477,6 +477,36 @@ def test_spectrum_localization_scores_and_search_order():
     assert result["localized_lines"] >= 1
 
 
+def test_spectrum_survives_pytest_raises_failure():
+    # pytest's Failed outcome derives from BaseException, not Exception:
+    # an oracle failing inside pytest.raises used to kill the spectrum
+    # runner, silently dropping localization for the whole search
+    # (measured: identity-key calibration exhausted its budget).
+    from aurix.evaluation.slotfill import _spectrum_scores
+
+    instance = SkillInstance(
+        instance_id="raises-loc",
+        module_name="raises_target",
+        source=(
+            "def check(value):\n"
+            "    if value < 0:\n"
+            "        raise ValueError('negative')\n"
+            "    return value\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from raises_target import check\n\n"
+            "def test_check():\n"
+            "    assert check(1) == 1\n"
+            "    with pytest.raises(ValueError):\n"
+            "        check(0)\n"
+        ),
+    )
+    scores, failing, passing = _spectrum_scores(instance, 30)
+    assert failing == 1
+    assert scores[1] == 1.0
+
+
 def test_internal_composition_and_anchored_insertion_in_comprehension():
     # Measured real-history generation bottleneck (research/slotfill):
     # the fix inserts `.lower()` after a name inside a comprehension,

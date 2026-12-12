@@ -1,5 +1,10 @@
 ## Unreleased — Audit fixes and cpu-only-agent backlog steps 1-4 (2026-12-11)
 
+- Slotfill spectrum runner now survives oracles failing inside
+  `pytest.raises` (`pytest.Failed` is a `BaseException`): localization
+  was silently absent for those searches. Identity-key calibration
+  goes from budget-exhausted to a verified proposal in 24 candidates.
+
 - Security: REA refuses option-like queries; knowledge indexing and patch
   proposals refuse sensitive paths via the workspace policy; provider HTTP
   responses are size-bounded, ignore proxy env, and Ollama base URLs are

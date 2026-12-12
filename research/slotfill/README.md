@@ -1189,3 +1189,19 @@ identity-key segue `budget_exhausted` (300) — a forma gera o
 candidato, mas o scaffold maior multiplica linhas/streams e ele não
 é alcançado no orçamento (ranking/localização, não geração).
 Acumulado held-out segue 1/28; estes são casos de calibração.
+
+## Espectro × pytest.raises (2026-12-12, calibração identity-key)
+
+Diagnóstico do `budget_exhausted` do identity-key: não era ranking do
+candidato — era localização ausente. O runner de espectro capturava só
+`Exception`, mas `pytest.Failed` (de `pytest.raises`/`pytest.fail`)
+deriva de `BaseException`: qualquer oráculo falhando dentro de
+`pytest.raises` matava o runner e a busca inteira rodava sem espectro,
+com os streams do scaffold inundando o orçamento. Correção: capturar
+`BaseException` (re-levantando `KeyboardInterrupt`/`SystemExit`), com
+regressão em `tests/test_slotfill.py`. Remedido: identity-key resolve
+em **24 candidatos** (`helper_edit`, condição substituída pela chamada
+validadora; `results-helper-identity-2026-12-12.json`) e onion-key em
+23 (antes 73). Calibração, não held-out: acumulado segue 1/28. Lição:
+oráculos com `pytest.raises` nunca tiveram localização — medições
+anteriores nesses casos subestimam o gerador.
