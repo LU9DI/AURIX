@@ -278,11 +278,56 @@ INSTANCES_R10: list[SkillInstance] = [
 ]
 
 
+
+# Held-out round 11: next distinct commit under a further relaxed rule
+# declared before measuring (deletions 1-3, additions at most 20, not
+# used in r8-r10; exactly one): ``aegis-endpoint-alias-a13c7d4``,
+# pir_rpc.py (19+/2-); endpoint distinctness compared raw host strings,
+# so an aliased spelling of the same address passed as distinct. The
+# commit's _canonical_endpoint_address is scaffold verbatim without
+# docstring; first modified line is the core.
+INSTANCES_R11: list[SkillInstance] = [
+    SkillInstance(
+        instance_id="aegis-endpoint-alias-a13c7d4",
+        module_name="aegis_endpoint_target",
+        source=(
+            "import ipaddress\n"
+            "from dataclasses import dataclass\n\n\n"
+            "@dataclass\n"
+            "class PirRpcEndpoint:\n"
+            "    host: str\n"
+            "    port: int\n\n\n"
+            "def _canonical_endpoint_address(endpoint):\n"
+            "    address = ipaddress.ip_address(endpoint.host)\n"
+            "    mapped = getattr(address, \"ipv4_mapped\", None)\n"
+            "    if mapped is not None:\n"
+            "        address = mapped\n"
+            "    return address.compressed, endpoint.port\n\n\n"
+            "def check_distinct(a, b):\n"
+            "    if (a.host, a.port) == (b.host, b.port):\n"
+            "        raise ValueError(\"PIR endpoints must use distinct host/port pairs\")\n"
+            "    return True\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from aegis_endpoint_target import PirRpcEndpoint, check_distinct\n\n"
+            "def test_check_distinct():\n"
+            "    a = PirRpcEndpoint('::1', 9000)\n"
+            "    assert check_distinct(a, PirRpcEndpoint('::2', 9000)) is True\n"
+            "    with pytest.raises(ValueError):\n"
+            "        check_distinct(a, PirRpcEndpoint('::1', 9000))\n"
+            "    with pytest.raises(ValueError):\n"
+            "        check_distinct(a, PirRpcEndpoint('0:0:0:0:0:0:0:1', 9000))\n"
+        ),
+    ),
+]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus-limit", type=int, default=50)
     parser.add_argument("--output", type=Path, default=None)
-    parser.add_argument("--round", type=int, choices=(8, 9, 10), default=10)
+    parser.add_argument("--round", type=int, choices=(8, 9, 10, 11), default=11)
     parser.add_argument("--only", default=None, help="instance_id substring filter")
     args = parser.parse_args()
     if not 1 <= args.corpus_limit <= 200:
@@ -292,7 +337,7 @@ def main() -> None:
         root, limit=args.corpus_limit, exclude=["aurix/evaluation/slotfill.py"]
     )
     results = []
-    pool = {8: INSTANCES, 9: INSTANCES_R9, 10: INSTANCES_R10}[args.round]
+    pool = {8: INSTANCES, 9: INSTANCES_R9, 10: INSTANCES_R10, 11: INSTANCES_R11}[args.round]
     if args.only:
         pool = [i for i in pool if args.only in i.instance_id]
     for instance in pool:
@@ -330,7 +375,7 @@ def main() -> None:
         ],
     }
     out = args.output or Path(__file__).with_name(
-        {8: "results-heldout-xrepo-aegis-2026-12-12.json", 9: "results-heldout-r9-aegis-2026-12-12.json", 10: "results-heldout-r10-aegis-2026-12-12.json"}[args.round]
+        {8: "results-heldout-xrepo-aegis-2026-12-12.json", 9: "results-heldout-r9-aegis-2026-12-12.json", 10: "results-heldout-r10-aegis-2026-12-12.json", 11: "results-heldout-r11-aegis-2026-12-12.json"}[args.round]
     )
     out.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
