@@ -407,3 +407,32 @@ zerava o recall. Mas é 1 conjunto pequeno (15+5) e o corte foi escolhido
 nele: candidato a default opt-in documentado, não default. Próximo passo:
 confirmar 0,3 em queries PT novas (held-out de verdade para o corte) ou o
 modelo estático multilíngue neste protocolo.
+
+## Confirmação do corte 0,3 em queries PT novas (2026-12-12, passo executado)
+
+O sweep acima escolheu 0,3 no próprio conjunto held-out, gastando-o para
+escolha de corte. A confirmação (`run_realistic_pt_cutoff_confirm.py`,
+`results-realistic-pt-cutoff-confirm-2026-12-12.json`) congelou 15 perguntas
+PT novas ancoradas em parágrafos fora dos 36 casos já usados + 5 negativas
+PT novas, antes de medir, sem reler/editar o dicionário. Regra
+pré-registrada: 0,3 confirmado se cortasse os falsos positivos pelo menos
+pela metade vs 0,0 perdendo no máximo 1 hit. Mesmo protocolo (corpus 131,
+k=3, candidatos=500, expansão PT→EN, modelo estático pinado, SHA conferido).
+
+| Config | min_score | R@3 | MRR | Falsos positivos |
+|---|---|---|---|---|
+| Lexical + PT→EN | 0,0 | 0,400 (6/15) | 0,367 | 12/15 |
+| Lexical + PT→EN | 0,2 | 0,400 (6/15) | 0,367 | 3/15 |
+| Lexical + PT→EN | 0,3 | 0,267 (4/15) | 0,233 | 0/15 |
+| Estático 0,65 + PT→EN | 0,0 | 0,467 (7/15) | 0,311 | 15/15 |
+| Estático 0,65 + PT→EN | 0,2 | 0,467 (7/15) | 0,311 | 15/15 |
+| Estático 0,65 + PT→EN | 0,3 | 0,467 (7/15) | 0,311 | 3/15 |
+| Estático 0,65 + PT→EN | 0,4 | 0,200 (3/15) | 0,167 | 0/15 |
+
+Leitura honesta: regra cumprida — no estático, 0,3 corta FP de 15/15 para
+3/15 sem perder nenhum hit neste conjunto novo (no sweep anterior perdia
+1), e 0,4 continua destruindo o recall nos dois conjuntos. Isso confirma
+0,3 como candidato documentado a opt-in para busca estática+PT→EN; ainda
+não é default (2 conjuntos pequenos, queries do autor, um relevante por
+query). Próximo passo: documentar 0,3 como recomendação opt-in na CLI/docs
+de memória, ou o modelo estático multilíngue neste protocolo.
