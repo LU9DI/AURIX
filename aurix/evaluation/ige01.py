@@ -313,19 +313,24 @@ _COMPARISON_SYMBOLS = {"<", "<=", ">", ">=", "==", "!="}
 
 
 def _comparison_intent(docstring: str) -> tuple[type[ast.cmpop], str] | None:
-    """Return the single declared comparison intent, or None if not exactly one."""
+    """Return the single declared comparison intent, or None if not exactly one.
+
+    Phrases need word boundaries: "format least" declares no "at least"
+    and "unequal to" declares no "equal to".
+    """
     masked = list(docstring)
     found: list[tuple[type[ast.cmpop], str]] = []
     for phrase, op_type, symbol in _COMPARISON_INTENTS:
+        pattern = re.compile(rf"\b{re.escape(phrase)}\b")
         start = 0
         while True:
-            index = "".join(masked).find(phrase, start)
-            if index < 0:
+            match = pattern.search("".join(masked), start)
+            if match is None:
                 break
             found.append((op_type, symbol))
-            for pos in range(index, index + len(phrase)):
+            for pos in range(match.start(), match.end()):
                 masked[pos] = " "
-            start = index + len(phrase)
+            start = match.end()
     return found[0] if len(found) == 1 else None
 
 
