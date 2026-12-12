@@ -1156,3 +1156,15 @@ def test_except_tuple_candidates():
         "except (ValueError, RecursionError):"
     ]
     assert _except_tuple_candidates("return x", pool) == []
+
+
+def test_helper_condition_candidates():
+    from aurix.evaluation.slotfill import _helper_condition_candidates
+
+    sigs = [("_validate_public_key", ("key", "label"), ())]
+    assert _helper_condition_candidates(
+        "if not isinstance(onion_public_key, bytes) or len(onion_public_key) != 32:",
+        sigs,
+        ["onion_public_key"],
+    ) == ["if _validate_public_key(onion_public_key, ''):"]
+    assert _helper_condition_candidates("return x", sigs, ["x"]) == []

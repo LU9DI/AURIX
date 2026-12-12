@@ -1880,6 +1880,58 @@ def _except_tuple_candidates(
     return rendered
 
 
+def _helper_condition_candidates(
+    stripped: str,
+    signatures: Sequence[tuple[str, tuple[str, ...], tuple[str, ...]]],
+    scope_names: Sequence[str],
+) -> list[str]:
+    """Predicate-replacement neighbours of an ``if``/``while`` line.
+
+    The whole condition is replaced by a call to an in-scope helper
+    (full-signature filling as in point 14): ``if helper(subject,
+    ''):``. A validating helper raises for the bad case and returns
+    a falsy ``None`` for the good one, so the guarded raise below
+    becomes unreachable -- the two-line-core shape the wrapping forms
+    cannot express (they also never parsed ``if`` lines at all).
+    Subjects are scope names mentioned in the condition, recency
+    order; bounded and deterministic.
+    """
+    match = re.match(r"(if|while)\s+(.+):\s*$", stripped)
+    if not match or not signatures:
+        return []
+    keyword, condition = match.group(1), match.group(2)
+    subjects = [
+        name
+        for name in scope_names
+        if re.search(rf"\b{re.escape(name)}\b", condition)
+    ]
+    rendered: list[str] = []
+    seen: set[str] = set()
+    for helper, positional, keywords in signatures:
+        for subject in subjects:
+            used_subject = False
+            parts: list[str] = []
+            for param in positional:
+                if param in scope_names and param != subject:
+                    parts.append(param)
+                elif not used_subject:
+                    parts.append(subject)
+                    used_subject = True
+                else:
+                    parts.append("''")
+            for param in keywords:
+                parts.append(
+                    f"{param}={param if param in scope_names else chr(39) * 2}"
+                )
+            candidate = f"{keyword} {helper}({', '.join(parts)}):"
+            if candidate != stripped and candidate not in seen:
+                seen.add(candidate)
+                rendered.append(candidate)
+                if len(rendered) >= _MAX_HELPER_EDITS_PER_LINE:
+                    return rendered
+    return rendered
+
+
 # One anchored edit: (start, end, replacement, kind) in stripped-line
 # coordinates; an insertion has start == end.
 _AnchoredEdit = tuple[int, int, str, str]
@@ -2944,6 +2996,13 @@ def propose_slotfill_repair(
                 ),
                 _CONDITION_EXTENSION_RANK,
                 "condition_extension",
+            ),
+            (
+                _helper_condition_candidates(
+                    line.strip(), line_signatures, line_scope_names
+                ),
+                _HELPER_RANK,
+                "helper_edit",
             ),
             (
                 _except_tuple_candidates(line.strip(), exception_names),

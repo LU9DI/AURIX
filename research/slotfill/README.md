@@ -1167,3 +1167,25 @@ held-out: 1/28.** Calibração da forma except: r9 remedida resolve em
 proposta overbroad. Próximo destrave: tradução de exceção/núcleo de
 duas linhas (query-mask, onion/identity-key) ou pool r12 com regra
 mais relaxada declarada.
+
+## Condição-helper (núcleo de duas linhas) (2026-12-12)
+
+Diagnóstico: as formas de wrapping nunca parseavam linha `if`
+(sem corpo) e, mesmo parseando, embrulhar subexpressão não expressa
+"validar ou levantar" quando o núcleo é condição+`raise`. Forma
+geral declarada antes de medir, calibração nos casos diagnosticados
+onion-key/identity-key: `_helper_condition_candidates` (rank 4) só
+em linha `if`/`while` — substitui a condição inteira por chamada a
+helper em escopo com preenchimento de assinatura (ponto 14),
+sujeitos = nomes em escopo mencionados na condição. Helper validador
+levanta no caso ruim e retorna `None` falsy no bom, tornando o
+`raise` guardado inalcançável. Remediar onion/identity é calibração;
+sem pool r12 sob a regra relaxada atual (nenhum commit elegível
+restante no AEGIS com deleções 1–4/adições ≤25).
+
+Resultado da calibração: onion-key resolve em 73 candidatos
+(`helper_edit`, condição substituída pela chamada validadora);
+identity-key segue `budget_exhausted` (300) — a forma gera o
+candidato, mas o scaffold maior multiplica linhas/streams e ele não
+é alcançado no orçamento (ranking/localização, não geração).
+Acumulado held-out segue 1/28; estes são casos de calibração.
