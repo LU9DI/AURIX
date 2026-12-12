@@ -152,3 +152,29 @@ def test_cli_memory_lexical_weight_requires_embedder_dir(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as excinfo:
         main()
     assert excinfo.value.code == 2
+
+
+def test_cli_memory_min_score_lexical_opt_in_without_embedder(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AURIX_MEMORY_PATH", str(tmp_path / "memory.db"))
+    store = create_memory("sqlite", workspace=tmp_path)
+    store.add("repo:one", "regression in authentication login")
+    store.add("repo:one", "unrelated cooking recipe notes")
+
+    def search(*extra):
+        monkeypatch.setattr(sys, "argv", [
+            "aurix", "--workspace", str(tmp_path),
+            "--memory-search", "authentication regression",
+            "--memory-scope", "repo:one", "--json", *extra,
+        ])
+        main()
+        return json.loads(capsys.readouterr().out)
+
+    uncut = search()
+    assert uncut["retrieval"] == "lexical_overlap"
+    assert uncut["min_score"] == 0.0
+    assert uncut["count"] >= 1
+    cut = search("--memory-min-score", "0.3")
+    assert cut["min_score"] == 0.3
+    assert cut["count"] == 1
+    assert "authentication" in cut["records"][0]["content"]
+    assert search("--memory-min-score", "1.25")["count"] == 0

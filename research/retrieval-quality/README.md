@@ -436,3 +436,14 @@ Leitura honesta: regra cumprida — no estático, 0,3 corta FP de 15/15 para
 não é default (2 conjuntos pequenos, queries do autor, um relevante por
 query). Próximo passo: documentar 0,3 como recomendação opt-in na CLI/docs
 de memória, ou o modelo estático multilíngue neste protocolo.
+
+## Opt-in exposto na CLI (2026-12-12)
+
+`--memory-min-score` já existia para busca híbrida; agora também vale no
+modo lexical (sem `--memory-embedder-dir`), sempre opt-in com default 0
+(sem corte). O help da CLI documenta 0,3 como recomendação confirmada
+para busca estática + PT→EN (FP 15/15 → 3/15 nas queries PT novas, sem
+perder hits); no lexical o mesmo corte é mais agressivo (R@3 0,400 →
+0,267 no conjunto de confirmação), então quem usa lexical deve medir no
+próprio corpus. O JSON de `--memory-search` agora sempre reporta
+`min_score`. Nenhum default mudou.
