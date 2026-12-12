@@ -230,9 +230,26 @@ _INTENT_OPERATORS: dict[str, tuple[type[ast.operator], str]] = {
 _ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div)
 
 
+_NEGATION = re.compile(r"\b(?:not|never|no|without|don'?t)\b[^.;:]{0,24}$")
+
+
+def _declared(docstring: str, phrase: str) -> bool:
+    """True if phrase occurs whole-word and not negated ("not the sum").
+
+    Phrases that themselves start with a negation ("no more than",
+    "not equal to") are intents, not negations of one.
+    """
+    for match in re.finditer(rf"\b{re.escape(phrase)}\b", docstring):
+        if phrase.split()[0] in {"no", "not"}:
+            return True
+        if not _NEGATION.search(docstring[: match.start()]):
+            return True
+    return False
+
+
 def _arith_intents(docstring: str) -> list[str]:
     """Whole-word arithmetic intents; "summary"/"production" declare none."""
-    return [w for w in _INTENT_OPERATORS if re.search(rf"\b{w}\b", docstring)]
+    return [w for w in _INTENT_OPERATORS if _declared(docstring, w)]
 
 
 def repair_intent_operator_mismatch(source: str) -> str | None:
@@ -313,19 +330,27 @@ _COMPARISON_SYMBOLS = {"<", "<=", ">", ">=", "==", "!="}
 
 
 def _comparison_intent(docstring: str) -> tuple[type[ast.cmpop], str] | None:
-    """Return the single declared comparison intent, or None if not exactly one."""
+    """Return the single declared comparison intent, or None if not exactly one.
+
+    Phrases need word boundaries: "format least" declares no "at least"
+    and "unequal to" declares no "equal to".
+    """
     masked = list(docstring)
     found: list[tuple[type[ast.cmpop], str]] = []
     for phrase, op_type, symbol in _COMPARISON_INTENTS:
+        pattern = re.compile(rf"\b{re.escape(phrase)}\b")
         start = 0
         while True:
-            index = "".join(masked).find(phrase, start)
-            if index < 0:
+            match = pattern.search("".join(masked), start)
+            if match is None:
                 break
-            found.append((op_type, symbol))
-            for pos in range(index, index + len(phrase)):
+            if _declared(docstring, phrase) and not _NEGATION.search(
+                docstring[: match.start()]
+            ) or phrase.split()[0] in {"no", "not"}:
+                found.append((op_type, symbol))
+            for pos in range(match.start(), match.end()):
                 masked[pos] = " "
-            start = index + len(phrase)
+            start = match.end()
     return found[0] if len(found) == 1 else None
 
 

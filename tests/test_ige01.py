@@ -263,3 +263,23 @@ def test_intent_words_need_word_boundaries():
     assert repair_intent_operator_mismatch(src) is None
     src2 = 'def f(a, b):\n    """True if production is at most 10."""\n    return a + b < 10\n'
     assert repair_intent_composed_mismatch(src2) is None
+
+
+def test_comparison_phrases_need_word_boundaries():
+    # "format least"/"unequal to" contain comparison phrases as substrings
+    # but declare no comparison intent: abstain, do not rewrite.
+    src = 'def g(a, b):\n    """Format least significant first."""\n    return a < b\n'
+    assert repair_intent_comparison_mismatch(src) is None
+    src2 = 'def g(a, b):\n    """True when a is unequal to b."""\n    return a == b\n'
+    assert repair_intent_comparison_mismatch(src2) is None
+
+
+def test_negated_intent_declares_nothing():
+    # "not the sum" / "never at least" negate the intent: abstain.
+    src = 'def f(a, b):\n    """Return a minus b, not the sum."""\n    return a - b\n'
+    assert repair_intent_operator_mismatch(src) is None
+    src2 = 'def g(a, b):\n    """True when a is never at least b."""\n    return a < b\n'
+    assert repair_intent_comparison_mismatch(src2) is None
+    # Negation of one intent leaves the other declared.
+    src3 = 'def f(a, b):\n    """Return the difference, not the sum."""\n    return a + b\n'
+    assert repair_intent_operator_mismatch(src3) is not None
