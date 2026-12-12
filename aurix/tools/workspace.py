@@ -104,11 +104,13 @@ def safe_path(workspace: Path, relative_path: str = ".") -> Path:
     return candidate
 
 
+_IGNORED_DIRS_CASEFOLDED = frozenset(name.casefold() for name in IGNORED_DIRS)
+
+
 def _is_ignored(relative: Path) -> bool:
     # Normalize case for portable policy: Windows filesystems are commonly
     # case-insensitive, and case variants must not bypass ignored-directory rules.
-    ignored = {name.casefold() for name in IGNORED_DIRS}
-    return any(part.casefold() in ignored for part in relative.parts)
+    return any(part.casefold() in _IGNORED_DIRS_CASEFOLDED for part in relative.parts)
 
 
 def _is_ignored_target(workspace: Path, target: Path) -> bool:
@@ -150,7 +152,18 @@ def _iter_workspace_paths(root: Path, start: Path | None = None):
             yield current_path / name
 
 
-def list_files(workspace: Path, relative_path: str = ".", *, limit: int = 200) -> list[str]:
+def list_files(
+    workspace: Path, relative_path: str = ".", *, limit: int = 200, suffix: str | None = None
+) -> list[str]:
+    """List workspace entries; with ``suffix``, only files ending in it.
+
+    The suffix filter runs before the per-entry resolve/stat checks and the
+    limit counts matching files only, so callers indexing one file type do
+    not pay for (or get truncated by) every other entry in the workspace.
+    Traversal and all ignored/sensitive/symlink rules are unchanged.
+    """
+    if suffix is not None and (not isinstance(suffix, str) or not suffix.startswith(".")):
+        raise ValueError("suffix must be a string starting with '.'")
     root = workspace.resolve()
     target = safe_path(root, relative_path)
     if not target.is_dir():
@@ -158,8 +171,12 @@ def list_files(workspace: Path, relative_path: str = ".", *, limit: int = 200) -
     result: list[str] = []
     cap = max(1, min(int(limit), 1000))
     for path in _iter_workspace_paths(root, target):
+        if suffix is not None and not path.name.endswith(suffix):
+            continue
         relative = path.relative_to(root)
         if _is_ignored(relative) or path.is_symlink() or _is_sensitive(path):
+            continue
+        if suffix is not None and path.is_dir():
             continue
         try:
             path.resolve().relative_to(root)

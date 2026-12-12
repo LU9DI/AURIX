@@ -88,3 +88,27 @@ def test_parse_cache_hits_and_invalidates_on_edit(tmp_path):
     third = index_workspace_python(tmp_path, query="beta")
     assert third["cache"]["misses"] >= 1
     assert third["matches"][0]["name"] == "beta_longer_name"
+
+
+def test_ast_index_not_truncated_by_non_python_entries(tmp_path):
+    # Regression: listing capped at 1000 entries of any type before the .py
+    # filter, so Python files after 1000 other entries were never indexed.
+    for i in range(1005):
+        _write(tmp_path, f"a{i:04d}.txt", "x")
+    _write(tmp_path, "zz_target.py", "def late_target():\n    return 1\n")
+    result = index_workspace_python(tmp_path, query="late_target")
+    assert result["matches"][0]["module"] == "zz_target"
+
+
+def test_list_files_suffix_counts_only_matches(tmp_path):
+    from aurix.tools.workspace import list_files
+
+    _write(tmp_path, "a.txt", "x")
+    _write(tmp_path, "b.py", "x = 1\n")
+    _write(tmp_path, "c.py", "y = 2\n")
+    (tmp_path / "d.py").mkdir()
+    assert list_files(tmp_path, limit=1, suffix=".py") == ["b.py"]
+    assert list_files(tmp_path, suffix=".py") == ["b.py", "c.py"]
+    assert "a.txt" in list_files(tmp_path)
+    with pytest.raises(ValueError, match="suffix"):
+        list_files(tmp_path, suffix="py")

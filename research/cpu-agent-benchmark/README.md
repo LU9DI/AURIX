@@ -94,3 +94,25 @@ reescrito). Nova medição, 1 repetição (`results-ast-2026-12-11.json`):
 structured **10/10**, ngram 0/10. Custo honesto: latência mediana do
 structured subiu para ~2,3 s/caso (o índice varre o repositório a cada
 consulta; cache/invalidação incremental é trabalho futuro, como no PR #8).
+
+## Atualização 2026-12-12 (listagem por sufixo no ast_index)
+
+O cache de parse em processo (chave caminho+mtime+tamanho) já existia; o
+custo warm restante era a listagem: `index_workspace_python` listava até
+1000 entradas de qualquer tipo e filtrava `.py` depois — além do custo,
+num workspace com mais de 1000 entradas não-Python antes dos `.py`, o
+índice era truncado silenciosamente (regressão coberta por teste com 1005
+`.txt` antes do módulo-alvo). `list_files` ganhou `suffix=` opcional: o
+filtro roda antes dos checks resolve/stat por entrada e o limite conta só
+arquivos que casam; regras de ignorados/sensíveis/symlink inalteradas.
+
+Medição nesta máquina, A/B intercalado (15 repetições, mediana), neste
+repositório (445 entradas, 134 módulos Python): listagem antiga 198,1 ms
+→ por sufixo 86,7 ms (−56%); consulta warm do índice (cache 134/134 hits)
+mediana 87,4 ms. Nova rodada do benchmark (1 repetição,
+`results-ast-suffix-2026-12-12.json`): structured **10/10**, mediana
+1.240 ms/caso; ngram 0/10. Ressalva: a mediana histórica de ~2,3 s/caso
+foi outra máquina/carga e anterior ao cache de parse, então a comparação
+controlada é o A/B de listagem, não o antes/depois do benchmark. O custo
+warm restante é a travessia do workspace a cada consulta; cache de
+travessia com invalidação segue trabalho futuro.
