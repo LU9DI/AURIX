@@ -254,3 +254,12 @@ def test_composed_skill_verified_and_transfers():
     assert report["verified"] is True
     assert report["transfer_summary"]["fixed"] == 1
     assert report["transfer_summary"]["regressed"] == 0
+
+
+def test_intent_words_need_word_boundaries():
+    # "summary"/"production" contain sum/product as substrings but declare
+    # no arithmetic intent: both skills must abstain, not rewrite.
+    src = 'def f(a, b):\n    """Return the summary value."""\n    return a - b\n'
+    assert repair_intent_operator_mismatch(src) is None
+    src2 = 'def f(a, b):\n    """True if production is at most 10."""\n    return a + b < 10\n'
+    assert repair_intent_composed_mismatch(src2) is None
