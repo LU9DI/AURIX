@@ -4,10 +4,12 @@ import pytest
 
 from aurix.evaluation.ige01 import (
     INTENT_COMPARISON_SKILL,
+    INTENT_COMPOSED_SKILL,
     INTENT_OPERATOR_SKILL,
     Skill,
     SkillInstance,
     repair_intent_comparison_mismatch,
+    repair_intent_composed_mismatch,
     repair_intent_operator_mismatch,
     run_ige01,
 )
@@ -203,6 +205,51 @@ def test_comparison_skill_abstains_on_ambiguity():
 def test_comparison_skill_verified_and_transfers():
     report = run_ige01(
         INTENT_COMPARISON_SKILL, CMP_ACQUISITION, [CMP_TRANSFER], confirm=True
+    )
+    assert report["verified"] is True
+    assert report["transfer_summary"]["fixed"] == 1
+    assert report["transfer_summary"]["regressed"] == 0
+
+
+COMP_ACQUISITION = SkillInstance(
+    instance_id="acq-sum-at-most",
+    module_name="budget",
+    source='def fits(a, b):\n    """True if the sum is at most 10."""\n    return a - b < 10\n',
+    test_source="from budget import fits\n\ndef test_b():\n    assert fits(6, 4)\n    assert not fits(6, 5)\n",
+)
+COMP_TRANSFER = SkillInstance(
+    instance_id="transfer-product-at-least",
+    module_name="area",
+    source='def big(a, b):\n    """True if the product is at least 20."""\n    return a + b > 20\n',
+    test_source="from area import big\n\ndef test_b():\n    assert big(5, 4)\n    assert not big(5, 3)\n",
+)
+
+
+def test_composed_skill_rewrites_both_operators():
+    fixed = repair_intent_composed_mismatch(COMP_ACQUISITION.source)
+    assert fixed is not None and "return a + b <= 10" in fixed
+
+
+def test_composed_skill_abstains_unless_both_mismatch():
+    cases = [
+        # Fully correct: negative control.
+        'def ok(a, b):\n    """True if the sum is at most 10."""\n    return a + b <= 10\n',
+        # Only comparison mismatches: single skill's job.
+        'def ok(a, b):\n    """True if the sum is at most 10."""\n    return a + b < 10\n',
+        # Only arithmetic mismatches.
+        'def ok(a, b):\n    """True if the sum is at most 10."""\n    return a - b <= 10\n',
+        # Missing comparison intent.
+        'def ok(a, b):\n    """True if the sum fits."""\n    return a - b < 10\n',
+        # Bare BinOp return is not the composed shape.
+        'def ok(a, b):\n    """Return the sum, at most 10."""\n    return a - b\n',
+    ]
+    for src in cases:
+        assert repair_intent_composed_mismatch(src) is None, src
+
+
+def test_composed_skill_verified_and_transfers():
+    report = run_ige01(
+        INTENT_COMPOSED_SKILL, COMP_ACQUISITION, [COMP_TRANSFER], confirm=True
     )
     assert report["verified"] is True
     assert report["transfer_summary"]["fixed"] == 1
