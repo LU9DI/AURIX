@@ -379,3 +379,31 @@ relevante por query. Nenhum default muda: expansão segue opt-in; o próximo
 passo continua sendo o modelo estático multilíngue neste protocolo (agora
 com um held-out PT para comparar sem calibrar nele) ou corpus de registros
 longos.
+
+## Corte min_score no held-out PT (2026-12-12, passo executado)
+
+Os falsos positivos do held-out PT eram 15/15 no estático; o sweep de
+`min_score` (`run_realistic_pt_cutoff.py`,
+`results-realistic-pt-cutoff-2026-12-12.json`) reusou os mesmos 15 casos +
+5 negativas congelados, sem editar dicionário nem queries, grade fixa
+0,0–0,5, expansão PT→EN ligada. Pré-registrado: nenhum default muda; varrer
+neste conjunto o gasta como held-out puro para escolha de corte — um default
+futuro exige queries PT novas para confirmar.
+
+| Config | min_score | R@3 | MRR | Falsos positivos |
+|---|---|---|---|---|
+| Lexical + PT→EN | 0,0 | 0,400 (6/15) | 0,300 | 6/15 |
+| Lexical + PT→EN | 0,2 | 0,333 (5/15) | 0,267 | 2/15 |
+| Lexical + PT→EN | 0,3 | 0,200 (3/15) | 0,133 | 0/15 |
+| Estático 0,65 + PT→EN | 0,0 | 0,600 (9/15) | 0,456 | 15/15 |
+| Estático 0,65 + PT→EN | 0,2 | 0,600 (9/15) | 0,456 | 15/15 |
+| Estático 0,65 + PT→EN | 0,3 | 0,533 (8/15) | 0,422 | 2/15 |
+| Estático 0,65 + PT→EN | 0,4 | 0,133 (2/15) | 0,133 | 0/15 |
+
+Leitura honesta: existe um joelho útil — `min_score=0,3` no estático corta
+os falsos positivos de 15/15 para 2/15 perdendo só 1 hit (9→8/15), ao
+contrário da rodada cega EN, onde o corte que zerava negativos também
+zerava o recall. Mas é 1 conjunto pequeno (15+5) e o corte foi escolhido
+nele: candidato a default opt-in documentado, não default. Próximo passo:
+confirmar 0,3 em queries PT novas (held-out de verdade para o corte) ou o
+modelo estático multilíngue neste protocolo.

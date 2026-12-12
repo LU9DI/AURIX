@@ -1,0 +1,2737 @@
+{
+ "aurix_version": "0.85.0",
+ "generated_at": "2026-12-12T16:39:38.523664+00:00",
+ "protocol": "131 verbatim EN paragraphs, frozen 15 held-out PT cases + 5 PT negatives reused unchanged, k=3, candidate_limit=500, PT->EN expansion on, min_score sweep [0.0, 0.1, 0.2, 0.3, 0.4, 0.5] for lexical and static weight 0.65; no default change; sweeping spends this set as pure held-out for cutoff",
+ "corpus_records": 131,
+ "model_files": {
+  "model.safetensors": {
+   "sha256": "f65d0f325faadc1e121c319e2faa41170d3fa07d8c89abd48ca5358d9a223de2",
+   "bytes": 30236760
+  },
+  "tokenizer.json": {
+   "sha256": "e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50",
+   "bytes": 683666
+  }
+ },
+ "cases": [
+  {
+   "anchor": "inspect software projects, plan changes",
+   "query": "o que esse agente consegue fazer num projeto de software?"
+  },
+  {
+   "anchor": "Smaller quantized models may run on modest hardware",
+   "query": "modelo menor roda em computador modesto, perde capacidade?"
+  },
+  {
+   "anchor": "read-only environment checks",
+   "query": "como confiro se o ambiente está ok sem gastar nada?"
+  },
+  {
+   "anchor": "preserving the task header and most recent evidence",
+   "query": "quando a conversa fica grande demais, o que ele preserva?"
+  },
+  {
+   "anchor": "without putting the entire source into a single model prompt",
+   "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?"
+  },
+  {
+   "anchor": "map project ecosystems, manifests, test-file locations",
+   "query": "antes de propor mudança ele mapeia o que do projeto?"
+  },
+  {
+   "anchor": "dynamic code execution, subprocess/shell use",
+   "query": "o scanner de segurança procura quais padrões perigosos?"
+  },
+  {
+   "anchor": "Prompts and completions are not written to this file",
+   "query": "a telemetria guarda meus prompts e respostas?"
+  },
+  {
+   "anchor": "model-provided arguments are never executed",
+   "query": "quais comandos de teste ele pode rodar, posso passar argumentos?"
+  },
+  {
+   "anchor": "Do not share a database across mutually untrusted users",
+   "query": "posso compartilhar o banco de memória com usuários que não confio?"
+  },
+  {
+   "anchor": "independently request peer reviews",
+   "query": "ele consegue pedir opinião de outras IAs durante a tarefa?"
+  },
+  {
+   "anchor": "observes a stop file",
+   "query": "como paro o daemon de estudo autônomo?"
+  },
+  {
+   "anchor": "does **not** collect or recycle browser session cookies",
+   "query": "ele reutiliza cookies do navegador pra passar de login?"
+  },
+  {
+   "anchor": "they are not separate model weights",
+   "query": "os perfis de especialista são modelos separados?"
+  },
+  {
+   "anchor": "Token count is only one metric",
+   "query": "além de tokens, o que mais entra na avaliação das tarefas?"
+  }
+ ],
+ "negative_queries": [
+  "qual a receita de bolo de cenoura com cobertura?",
+  "vai chover amanhã na minha cidade?",
+  "quanto custa a passagem de avião para Lisboa?",
+  "qual foi o resultado do jogo de futebol ontem?",
+  "como plantar tomate em vaso pequeno?"
+ ],
+ "results": {
+  "lexical_pt_en_min0.0": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.1333,
+   "recall_at_k": 0.4,
+   "mrr": 0.3,
+   "hit_rate_at_k": 0.4,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [
+      31,
+      1,
+      128
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [
+      127,
+      68,
+      39
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [
+      33,
+      130,
+      125
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [
+      66,
+      30,
+      130
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [
+      131,
+      31,
+      125
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [
+      41,
+      129,
+      125
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [
+      130,
+      126,
+      87
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [
+      51,
+      35,
+      131
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [
+      64,
+      45,
+      122
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [
+      91,
+      80,
+      74
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [
+      129,
+      97,
+      85
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [
+      83,
+      131,
+      126
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [
+      131,
+      128,
+      105
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [
+      127,
+      122,
+      77
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     0,
+     0,
+     3,
+     0
+    ],
+    "false_positives_total": 6
+   }
+  },
+  "lexical_pt_en_min0.1": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.1333,
+   "recall_at_k": 0.4,
+   "mrr": 0.3,
+   "hit_rate_at_k": 0.4,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [
+      31,
+      1,
+      128
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [
+      127,
+      68,
+      39
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [
+      33,
+      130,
+      125
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [
+      66,
+      30,
+      130
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [
+      131,
+      31,
+      125
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [
+      41,
+      129,
+      125
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [
+      130,
+      126,
+      87
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [
+      51,
+      35,
+      131
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [
+      64,
+      45,
+      122
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [
+      91,
+      80,
+      74
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [
+      129,
+      97,
+      85
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [
+      83,
+      131,
+      126
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [
+      131,
+      128,
+      105
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [
+      127,
+      122,
+      77
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     0,
+     0,
+     3,
+     0
+    ],
+    "false_positives_total": 6
+   }
+  },
+  "lexical_pt_en_min0.2": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.1111,
+   "recall_at_k": 0.3333,
+   "mrr": 0.2667,
+   "hit_rate_at_k": 0.3333,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [
+      31,
+      1,
+      128
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [
+      127,
+      68,
+      39
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [
+      33
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [
+      66,
+      30
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [
+      131,
+      31,
+      125
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [
+      41
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [
+      130,
+      126,
+      87
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [
+      51,
+      35,
+      131
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [
+      64,
+      45
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [
+      91,
+      80,
+      74
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [
+      83
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     2,
+     0
+    ],
+    "false_positives_total": 2
+   }
+  },
+  "lexical_pt_en_min0.3": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.0667,
+   "recall_at_k": 0.2,
+   "mrr": 0.1333,
+   "hit_rate_at_k": 0.2,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [
+      31,
+      1
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [
+      131,
+      31
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [
+      51,
+      35
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 0
+   }
+  },
+  "lexical_pt_en_min0.4": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.0,
+   "recall_at_k": 0.0,
+   "mrr": 0.0,
+   "hit_rate_at_k": 0.0,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 0
+   }
+  },
+  "lexical_pt_en_min0.5": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.0,
+   "recall_at_k": 0.0,
+   "mrr": 0.0,
+   "hit_rate_at_k": 0.0,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 0
+   }
+  },
+  "static_weight0.65_pt_en_min0.0": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.2,
+   "recall_at_k": 0.6,
+   "mrr": 0.4556,
+   "hit_rate_at_k": 0.6,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [
+      1,
+      31,
+      68
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [
+      16,
+      17,
+      127
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [
+      33,
+      73,
+      45
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [
+      7,
+      89,
+      41
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [
+      66,
+      30,
+      78
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [
+      31,
+      131,
+      45
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [
+      41,
+      95,
+      90
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [
+      47,
+      45,
+      26
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [
+      51,
+      35,
+      52
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [
+      45,
+      64,
+      7
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [
+      73,
+      80,
+      72
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [
+      85,
+      82,
+      129
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [
+      83,
+      89,
+      73
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [
+      39,
+      68,
+      37
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [
+      25,
+      24,
+      77
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    "false_positives_total": 15
+   }
+  },
+  "static_weight0.65_pt_en_min0.1": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.2,
+   "recall_at_k": 0.6,
+   "mrr": 0.4556,
+   "hit_rate_at_k": 0.6,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [
+      1,
+      31,
+      68
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [
+      16,
+      17,
+      127
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [
+      33,
+      73,
+      45
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [
+      7,
+      89,
+      41
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [
+      66,
+      30,
+      78
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [
+      31,
+      131,
+      45
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [
+      41,
+      95,
+      90
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [
+      47,
+      45,
+      26
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [
+      51,
+      35,
+      52
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [
+      45,
+      64,
+      7
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [
+      73,
+      80,
+      72
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [
+      85,
+      82,
+      129
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [
+      83,
+      89,
+      73
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [
+      39,
+      68,
+      37
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [
+      25,
+      24,
+      77
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    "false_positives_total": 15
+   }
+  },
+  "static_weight0.65_pt_en_min0.2": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.2,
+   "recall_at_k": 0.6,
+   "mrr": 0.4556,
+   "hit_rate_at_k": 0.6,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [
+      1,
+      31,
+      68
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [
+      16,
+      17,
+      127
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [
+      33,
+      73,
+      45
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [
+      7,
+      89,
+      41
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [
+      66,
+      30,
+      78
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [
+      31,
+      131,
+      45
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [
+      41,
+      95,
+      90
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [
+      47,
+      45,
+      26
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [
+      51,
+      35,
+      52
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [
+      45,
+      64,
+      7
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [
+      73,
+      80,
+      72
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [
+      85,
+      82,
+      129
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [
+      83,
+      89,
+      73
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [
+      39,
+      68,
+      37
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [
+      25,
+      24,
+      77
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     3,
+     3,
+     3,
+     3,
+     3
+    ],
+    "false_positives_total": 15
+   }
+  },
+  "static_weight0.65_pt_en_min0.3": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.1778,
+   "recall_at_k": 0.5333,
+   "mrr": 0.4222,
+   "hit_rate_at_k": 0.5333,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [
+      1,
+      31,
+      68
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [
+      16,
+      17,
+      127
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [
+      33
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [
+      66,
+      30,
+      78
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [
+      31,
+      131,
+      45
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [
+      41
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [
+      47,
+      45,
+      26
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [
+      51,
+      35,
+      52
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [
+      45,
+      64
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [
+      73,
+      80,
+      72
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.3333,
+     "hit_at_k": true
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [
+      85,
+      82
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 0.5,
+     "hit_at_k": true
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [
+      83
+     ],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     2,
+     0
+    ],
+    "false_positives_total": 2
+   }
+  },
+  "static_weight0.65_pt_en_min0.4": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.0444,
+   "recall_at_k": 0.1333,
+   "mrr": 0.1333,
+   "hit_rate_at_k": 0.1333,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [
+      1
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [
+      31,
+      131
+     ],
+     "precision_at_k": 0.3333,
+     "recall_at_k": 1.0,
+     "reciprocal_rank": 1.0,
+     "hit_at_k": true
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 0
+   }
+  },
+  "static_weight0.65_pt_en_min0.5": {
+   "k": 3,
+   "cases": 15,
+   "precision_at_k": 0.0,
+   "recall_at_k": 0.0,
+   "mrr": 0.0,
+   "hit_rate_at_k": 0.0,
+   "per_case": [
+    {
+     "query": "o que esse agente consegue fazer num projeto de software?",
+     "relevant": [
+      1
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "modelo menor roda em computador modesto, perde capacidade?",
+     "relevant": [
+      6
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como confiro se o ambiente está ok sem gastar nada?",
+     "relevant": [
+      14
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quando a conversa fica grande demais, o que ele preserva?",
+     "relevant": [
+      24
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele resume documento grande sem mandar tudo de uma vez pro modelo?",
+     "relevant": [
+      27
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "antes de propor mudança ele mapeia o que do projeto?",
+     "relevant": [
+      31
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "o scanner de segurança procura quais padrões perigosos?",
+     "relevant": [
+      41
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "a telemetria guarda meus prompts e respostas?",
+     "relevant": [
+      47
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "quais comandos de teste ele pode rodar, posso passar argumentos?",
+     "relevant": [
+      51
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "posso compartilhar o banco de memória com usuários que não confio?",
+     "relevant": [
+      64
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele consegue pedir opinião de outras IAs durante a tarefa?",
+     "relevant": [
+      72
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "como paro o daemon de estudo autônomo?",
+     "relevant": [
+      82
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "ele reutiliza cookies do navegador pra passar de login?",
+     "relevant": [
+      89
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "os perfis de especialista são modelos separados?",
+     "relevant": [
+      91
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    },
+    {
+     "query": "além de tokens, o que mais entra na avaliação das tarefas?",
+     "relevant": [
+      122
+     ],
+     "ranked": [],
+     "precision_at_k": 0.0,
+     "recall_at_k": 0.0,
+     "reciprocal_rank": 0.0,
+     "hit_at_k": false
+    }
+   ],
+   "limitations": [
+    "Labelled cases are only as representative as their author; small synthetic sets measure the harness, not production quality."
+   ],
+   "negative": {
+    "queries": 5,
+    "returned_per_query": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "false_positives_total": 0
+   }
+  }
+ }
+}
