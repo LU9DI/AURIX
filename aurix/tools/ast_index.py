@@ -135,7 +135,10 @@ def index_workspace_python(
         raise ValueError(f"limit must be an integer between 1 and {_MAX_FILES}")
     if query is not None and (not isinstance(query, str) or len(query) > 200):
         raise ValueError("query must be a string of at most 200 characters")
-    paths = [p for p in list_files(root, ".", limit=1000) if p.endswith(".py")][:limit]
+    # Suffix-filtered listing: limit counts Python files, not all entries,
+    # so a workspace with >1000 non-Python entries no longer truncates the
+    # index before reaching later .py files.
+    paths = list_files(root, ".", limit=limit, suffix=".py")
     modules: dict[str, dict[str, Any]] = {}
     symbol_locations: dict[str, list[str]] = {}
     cache_hits = 0
