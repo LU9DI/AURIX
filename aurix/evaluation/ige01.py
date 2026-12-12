@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -229,6 +230,11 @@ _INTENT_OPERATORS: dict[str, tuple[type[ast.operator], str]] = {
 _ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div)
 
 
+def _arith_intents(docstring: str) -> list[str]:
+    """Whole-word arithmetic intents; "summary"/"production" declare none."""
+    return [w for w in _INTENT_OPERATORS if re.search(rf"\b{w}\b", docstring)]
+
+
 def repair_intent_operator_mismatch(source: str) -> str | None:
     """Rewrite a returned operator that contradicts the docstring intent."""
     try:
@@ -240,7 +246,7 @@ def repair_intent_operator_mismatch(source: str) -> str | None:
         return None
     function = functions[0]
     docstring = (ast.get_docstring(function) or "").lower()
-    intents = [word for word in _INTENT_OPERATORS if word in docstring]
+    intents = _arith_intents(docstring)
     if len(intents) != 1:
         return None
     expected_type, expected_symbol = _INTENT_OPERATORS[intents[0]]
@@ -400,7 +406,7 @@ def repair_intent_composed_mismatch(source: str) -> str | None:
         return None
     function = functions[0]
     docstring = (ast.get_docstring(function) or "").lower()
-    arith = [w for w in _INTENT_OPERATORS if w in docstring]
+    arith = _arith_intents(docstring)
     comparison = _comparison_intent(docstring)
     if len(arith) != 1 or comparison is None:
         return None
