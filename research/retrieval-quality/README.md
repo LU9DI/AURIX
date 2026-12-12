@@ -212,3 +212,34 @@ de expiração acima do de fatura (semântico 0,65 vs 0,51, peso lexical
 que valem continuam os da tabela acima. Próximo passo segue sendo
 queries de recall mais realistas e chunking de registros longos antes de
 qualquer default, ou modelo estático maior/multilíngue no mesmo protocolo.
+
+## Chunking de registros longos (2026-12-11, passo executado — resultado negativo)
+
+O chunking registrado como próximo passo foi implementado opt-in
+(`embed_chunk_chars` em `aurix/memory/retrieval.py`: janelas sobrepostas de
+~N caracteres, score semântico = melhor janela, teto de 64 janelas/registro,
+default `None` = registro inteiro, como antes) e medido em
+`run_chunking.py` / `results-chunking-2026-12-11.json`, mesmo protocolo e
+mesmo modelo pinado (SHA-256 conferido). O corpus cresceu para 131
+parágrafos desde a rodada estática; o controle inteiro reproduziu os
+números que valem (9/21 sem tokens no peso 0,05; 21/21 com tokens;
+negativas 15/15):
+
+| Config | Sem tokens R@3/MRR | Com tokens R@3/MRR | Falsos positivos |
+|---|---|---|---|
+| Inteiro 0,05 (controle) | **0,429 (9/21) / 0,286** | 1,0 / 1,0 | 15/15 |
+| Chunk 200, 0,05 | 0,381 (8/21) / 0,294 | 1,0 / 0,976 | 15/15 |
+| Chunk 400, 0,05 | 0,381 (8/21) / 0,214 | 1,0 / 1,0 | 15/15 |
+| Chunk 800, 0,05 | 0,429 (9/21) / 0,286 | 1,0 / 1,0 | 15/15 |
+| Chunk 400, 0,35 | 0,143 (3/21) / 0,095 | 1,0 / 1,0 | 15/15 |
+
+Leitura honesta: chunking **não ajudou** aqui — e este corpus mal consegue
+julgá-lo, porque os parágrafos têm 98–599 caracteres (mediana 370): janela
+de 800 é o registro inteiro (resultado idêntico, como esperado) e janelas
+menores só fragmentam o contexto que a média de tokens usa. A hipótese de
+diluição continua plausível para registros realmente longos (memórias de
+milhares de caracteres), mas sem um corpus desses ela está não-testada, não
+confirmada. Consequência: o parâmetro fica opt-in na biblioteca, sem flag
+no CLI e sem virar default; o próximo passo que destrava é corpus de
+registros longos ou queries de recall mais realistas — não mais chunking
+neste corpus.
