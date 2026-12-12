@@ -1,0 +1,196 @@
+"""Held-out round 8: new pool from another repository (AEGIS), no calibration.
+
+The Aurix real-history pool was exhausted at round 7 (held-out 0/21), so
+this round draws from LU9DI/AEGIS (origin/main daadc66), same protocol:
+parent defective core extracted verbatim (docstrings removed, disclosed
+minimal wrappers/scaffold), oracle from the fix semantics, corpus 50 real
+Aurix Python files, 300-candidate budget, generator frozen before these
+instances existed (``aurix/evaluation/slotfill.py`` SHA-256
+716b18fd0c845f5b36b6038816c74ea575dabc1addd2b4767649296ff5b96888, the
+in-scope ingredient-substitution stream of PR #51). NO generator, ranking
+or budget change for this round, and no calibration on these cases.
+
+Selection rule, declared before measuring (statistics only, no diff-shape
+inspection): oldest-first non-merge commits of AEGIS; the first three
+distinct commits having a production ``.py`` file (not tests/research)
+whose diff deletes 1-2 lines and adds at most 9, taking that commit's
+smallest-additions such file. That yields exactly:
+
+- ``aegis-query-mask-6d00c6a``: ``src/anonlab/pir_rpc.py`` (9+/2-);
+  admission checked only the query length, so a mask with trailing bits
+  set burned a rate token / replay entry before ``answer()`` rejected
+  it. The commit's ``validate_query_mask`` is scaffold verbatim without
+  docstring; the defective length-check line is verbatim in a disclosed
+  wrapper. The fix calls the validator and re-raises as the protocol
+  error, so the oracle requires that error type.
+- ``aegis-revoked-certify-f273c51``: ``src/anonlab/directory.py``
+  (9+/2-, the deletions are docstring lines); certification never
+  checked the revocation registry. Pure-addition guard, extracted as a
+  ``pass`` placeholder following the round-7 precedent, registry names
+  as disclosed wrapper parameters.
+- ``aegis-onion-key-0f7008e``: ``src/anonlab/telescoping.py`` (5+/2-);
+  the relay onion key was checked only for type/length, so a
+  non-canonical X25519 alias evaded duplicate-key checks. The commit's
+  ``_validate_public_key`` helper is scaffold verbatim without
+  docstring; the defective check line is verbatim in a disclosed
+  wrapper.
+
+Disclosed overlap: all three are guard/validation hardening in one
+security codebase, and two fixes route through an in-scope helper --
+this round measures that pool, not general held-out defects. The fixed
+lines live in AEGIS, not in the Aurix corpus, so per instance only the
+generator module is excluded from the corpus.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+from aurix import __version__
+from aurix.evaluation.ige01 import SkillInstance
+from aurix.evaluation.slotfill import corpus_from_workspace, propose_slotfill_repair
+
+INSTANCES: list[SkillInstance] = [
+    SkillInstance(
+        instance_id="aegis-query-mask-6d00c6a",
+        module_name="aegis_query_mask_target",
+        source=(
+            "class PirRpcProtocolError(Exception):\n"
+            "    pass\n\n\n"
+            "class Reference:\n"
+            "    def __init__(self, item_count):\n"
+            "        self.item_count = item_count\n"
+            "        self.query_bytes = (item_count + 7) // 8\n\n"
+            "    def validate_query_mask(self, query_mask: bytes) -> None:\n"
+            "        if not isinstance(query_mask, bytes) or len(query_mask) != self.query_bytes:\n"
+            "            raise ValueError(f\"query mask must be exactly {self.query_bytes} bytes\")\n"
+            "        remainder = self.item_count % 8\n"
+            "        if remainder and query_mask[-1] & ~((1 << remainder) - 1):\n"
+            "            raise ValueError(\"query mask sets bits beyond the database size\")\n\n\n"
+            "def admit(reference, query):\n"
+            "    if len(query) != reference.query_bytes:\n"
+            "        raise PirRpcProtocolError(\"query has an invalid size\")\n"
+            "    return True\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from aegis_query_mask_target import PirRpcProtocolError, Reference, admit\n\n"
+            "def test_admit():\n"
+            "    ref = Reference(10)\n"
+            "    assert admit(ref, b'\\x03\\x03') is True\n"
+            "    with pytest.raises(PirRpcProtocolError):\n"
+            "        admit(ref, b'\\x00\\x04')\n"
+            "    with pytest.raises(PirRpcProtocolError):\n"
+            "        admit(ref, b'\\x00')\n"
+        ),
+    ),
+    SkillInstance(
+        instance_id="aegis-revoked-certify-f273c51",
+        module_name="aegis_revoked_target",
+        source=(
+            "def certify(relay_id, revoked_relay_ids, issued):\n"
+            "    pass\n"
+            "    return issued.get(relay_id)\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from aegis_revoked_target import certify\n\n"
+            "def test_certify():\n"
+            "    issued = {'relay-a': (3, b'digest')}\n"
+            "    assert certify('relay-a', {'relay-b'}, issued) == (3, b'digest')\n"
+            "    assert certify('relay-c', {'relay-b'}, issued) is None\n"
+            "    with pytest.raises(ValueError):\n"
+            "        certify('relay-b', {'relay-b'}, issued)\n"
+        ),
+    ),
+    SkillInstance(
+        instance_id="aegis-onion-key-0f7008e",
+        module_name="aegis_onion_key_target",
+        source=(
+            "PUBLIC_KEY_BYTES = 32\n"
+            "_CURVE25519_PRIME = 2**255 - 19\n\n\n"
+            "def _validate_public_key(key: bytes, label: str) -> None:\n"
+            "    if not isinstance(key, bytes) or len(key) != PUBLIC_KEY_BYTES:\n"
+            "        raise ValueError(f\"{label} must be exactly {PUBLIC_KEY_BYTES} bytes\")\n"
+            "    if key[31] & 0x80 or int.from_bytes(key, \"little\") >= _CURVE25519_PRIME:\n"
+            "        raise ValueError(f\"{label} is a non-canonical X25519 public key\")\n\n\n"
+            "def validate_onion_key(onion_public_key):\n"
+            "    if not isinstance(onion_public_key, bytes) or len(onion_public_key) != 32:\n"
+            "        raise ValueError(\"relay onion public key must contain exactly 32 bytes\")\n"
+            "    return True\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from aegis_onion_key_target import validate_onion_key\n\n"
+            "def test_validate_onion_key():\n"
+            "    assert validate_onion_key(b'\\x01' * 32) is True\n"
+            "    with pytest.raises(ValueError):\n"
+            "        validate_onion_key(bytes(31) + b'\\x80')\n"
+            "    with pytest.raises(ValueError):\n"
+            "        validate_onion_key(b'\\x01' * 31)\n"
+            "    with pytest.raises(ValueError):\n"
+            "        validate_onion_key('x' * 32)\n"
+        ),
+    ),
+]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corpus-limit", type=int, default=50)
+    parser.add_argument("--output", type=Path, default=None)
+    args = parser.parse_args()
+    if not 1 <= args.corpus_limit <= 200:
+        parser.error("--corpus-limit must be between 1 and 200")
+    root = Path(__file__).resolve().parents[2]
+    corpus = corpus_from_workspace(
+        root, limit=args.corpus_limit, exclude=["aurix/evaluation/slotfill.py"]
+    )
+    results = []
+    for instance in INSTANCES:
+        result = propose_slotfill_repair(instance, corpus, confirm=True)
+        result = {k: v for k, v in result.items() if k != "proposal"}
+        result["corpus_modules"] = len(corpus)
+        results.append(result)
+        print(
+            result["instance_id"],
+            result["status"],
+            "tried",
+            result["candidates_tried"],
+            "composed",
+            result["composed_candidates_tried"],
+            result["proposal_kind"],
+            result["proposal_line"],
+        )
+    report = {
+        "protocol": "slotfill-heldout-xrepo-aegis-no-docstring-guide",
+        "aurix_version": __version__,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "corpus_limit": args.corpus_limit,
+        "candidate_budget": 300,
+        "generator_sha256": "716b18fd0c845f5b36b6038816c74ea575dabc1addd2b4767649296ff5b96888",
+        "results": results,
+        "limitations": [
+            "Three AEGIS fix commits selected by a statistics-only rule "
+            "declared before measuring; no generator/ranking/budget change "
+            "and no calibration on them.",
+            "All three are guard/validation hardening in one security "
+            "codebase; this measures that pool, not general held-out defects.",
+            "Oracle tests written from the fix semantics (known test-oracle "
+            "setting, disclosed). A verified proposal is for review; "
+            "nothing is applied.",
+        ],
+    }
+    out = args.output or Path(__file__).with_name(
+        "results-heldout-xrepo-aegis-2026-12-12.json"
+    )
+    out.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
+if __name__ == "__main__":
+    main()

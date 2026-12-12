@@ -1030,3 +1030,40 @@ generalização desta forma segue **não demonstrada** (acumulado
 0/21). Próximo destrave: pool held-out novo (outro repositório do
 usuário, mesmo protocolo, seleção declarada antes de medir) ou
 recall de retrieval (queries realistas 11/21, PR 47).
+
+## Held-out rodada 8: pool novo de outro repositório (2026-12-12)
+
+Pool do histórico do Aurix esgotado na r7, então a r8 veio do
+LU9DI/AEGIS (`origin/main` daadc66), mesmo protocolo (corpus 50,
+orçamento 300, sem docstring-guia; `run_heldout_xrepo.py`,
+`results-heldout-xrepo-aegis-2026-12-12.json`). Seleção declarada
+antes de medir, só por estatísticas, sem inspecionar forma do diff:
+commits não-merge do AEGIS em ordem crescente, os três primeiros
+commits distintos com arquivo `.py` de produção (fora testes/research)
+deletando 1–2 linhas e adicionando ≤9, tomando o arquivo de menor
+adição de cada commit — `6d00c6a` pir_rpc (máscara de query só com
+checagem de tamanho na admissão), `f273c51` directory (certificação
+sem checar revogação; guard de adição pura extraído como `pass`, no
+precedente da r7) e `0f7008e` telescoping (chave onion só por
+tipo/tamanho, alias X25519 não-canônico passava). Gerador congelado
+antes de as instâncias existirem (SHA-256 `716b18fd…`, stream de
+substituição por ingrediente do PR 51); nenhuma mudança de
+gerador/ranking/orçamento e nenhuma calibração neles. Sobreposição
+divulgada: os três são hardening de guard/validação num codebase de
+segurança e dois fixes passam por helper em escopo — a rodada mede
+esse pool, não defeitos held-out em geral.
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| query-mask / revoked-certify / onion-key | held-out r8 (AEGIS) | `budget_exhausted` | 300/300/300 |
+
+**Held-out r8 = 0/3; acumulado 0/24.** Acerto 0, abstenção 3
+(orçamento), proposta errada 0. A substituição por ingrediente
+também não demonstrou generalização neste pool. Gate
+`tests/test_slotfill_heldout_xrepo.py` cobre os 3 (oráculo discrimina:
+defeituoso falha, fix conhecido passa). Próximo destrave segue sendo
+forma geral nova declarada antes de medir a partir do diagnóstico
+acumulado (ex.: guard de pertinência `x in conjunto` como statement,
+ou chamada a helper com tradução de exceção) seguida de r9 no mesmo
+pool AEGIS pela mesma regra (próximos commits elegíveis), ou recall
+de retrieval (11/21, PR 47).
