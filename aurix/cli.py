@@ -293,8 +293,10 @@ def main() -> None:
     parser.add_argument(
         "--memory-min-score",
         type=float,
-        help="Minimum hybrid memory relevance score, 0 to 1.25 "
-        "(default 0 = no cutoff; requires --memory-embedder-dir)",
+        help="Minimum memory relevance score, 0 to 1.25, lexical or hybrid "
+        "(default 0 = no cutoff; opt-in 0.3 confirmed for static-embedding "
+        "search with PT->EN expansion: false positives 15/15 -> 3/15 on fresh "
+        "PT queries, no hits lost; see research/retrieval-quality)",
     )
     parser.add_argument(
         "--learning-add",
@@ -973,12 +975,8 @@ def main() -> None:
         args.memory_search is not None or args.use_memory_context
     ):
         parser.error("--memory-embedder-dir requires --memory-search or --use-memory-context")
-    if (
-        args.memory_lexical_weight is not None or args.memory_min_score is not None
-    ) and not args.memory_embedder_dir:
-        parser.error(
-            "--memory-lexical-weight/--memory-min-score require --memory-embedder-dir"
-        )
+    if args.memory_lexical_weight is not None and not args.memory_embedder_dir:
+        parser.error("--memory-lexical-weight requires --memory-embedder-dir")
     if args.memory_lexical_weight is not None and not 0.0 < args.memory_lexical_weight < 1.0:
         parser.error("--memory-lexical-weight must be strictly between 0 and 1")
     if args.memory_min_score is not None and not 0.0 <= args.memory_min_score <= 1.25:
@@ -1058,9 +1056,9 @@ def main() -> None:
                     ),
                     "semantic_search": embedder is not None,
                 }
+                result["min_score"] = args.memory_min_score or 0.0
                 if embedder is not None:
                     result["lexical_weight"] = lexical_weight
-                    result["min_score"] = args.memory_min_score or 0.0
         except (ValueError, PermissionError, OSError, RuntimeError) as exc:
             parser.exit(2, f"AURIX memory operation failed: {type(exc).__name__}: {exc}\n")
         print(
