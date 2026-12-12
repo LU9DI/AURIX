@@ -3,9 +3,11 @@
 import pytest
 
 from aurix.evaluation.ige01 import (
+    INTENT_COMPARISON_SKILL,
     INTENT_OPERATOR_SKILL,
     Skill,
     SkillInstance,
+    repair_intent_comparison_mismatch,
     repair_intent_operator_mismatch,
     run_ige01,
 )
@@ -139,3 +141,69 @@ def test_unseen_enforcement_and_confirmation():
         run_ige01(INTENT_OPERATOR_SKILL, ACQUISITION, [ACQUISITION], confirm=True)
     with pytest.raises(ValueError, match="transfer instances"):
         run_ige01(INTENT_OPERATOR_SKILL, ACQUISITION, [], confirm=True)
+
+
+# --- Second skill: intent/comparison mismatch -------------------------------
+
+CMP_ACQUISITION = SkillInstance(
+    instance_id="acq-at-most",
+    module_name="limits",
+    source=(
+        'def within_limit(n):\n    """Return True if n is at most 10."""\n'
+        "    return n < 10\n"
+    ),
+    test_source=(
+        "from limits import within_limit\n\n"
+        "def test_boundary():\n    assert within_limit(10)\n    assert not within_limit(11)\n"
+    ),
+)
+CMP_TRANSFER = SkillInstance(
+    instance_id="transfer-at-least",
+    module_name="quota",
+    source=(
+        'def enough(n):\n    """Return True if n is at least 5."""\n'
+        "    return n > 5\n"
+    ),
+    test_source=(
+        "from quota import enough\n\n"
+        "def test_boundary():\n    assert enough(5)\n    assert not enough(4)\n"
+    ),
+)
+
+
+def test_comparison_skill_rewrites_only_operator():
+    fixed = repair_intent_comparison_mismatch(CMP_ACQUISITION.source)
+    assert fixed is not None and "return n <= 10" in fixed
+    # Longest phrase is one intent, not "less than" + "equal to".
+    src = 'def ok(n):\n    """True if n is less than or equal to 3."""\n    return n < 3\n'
+    assert "return n <= 3" in (repair_intent_comparison_mismatch(src) or "")
+    src = 'def ok(n):\n    """True if n is not equal to 3."""\n    return n == 3\n'
+    assert "return n != 3" in (repair_intent_comparison_mismatch(src) or "")
+
+
+def test_comparison_skill_abstains_on_ambiguity():
+    cases = [
+        # No declared intent.
+        'def ok(n):\n    """Check n."""\n    return n < 10\n',
+        # Two intents.
+        'def ok(n):\n    """At most 10 and at least 1."""\n    return n < 10\n',
+        # Already correct.
+        'def ok(n):\n    """True if n is at most 10."""\n    return n <= 10\n',
+        # Chained comparison.
+        'def ok(n):\n    """True if n is at most 10."""\n    return 0 < n < 10\n',
+        # Non-comparison return.
+        'def ok(n):\n    """True if n is at most 10."""\n    return bool(n)\n',
+        # Identity comparison is not a declared-intent operator.
+        'def ok(n):\n    """True if n is equal to 10."""\n    return n is 10\n',
+    ]
+    for src in cases:
+        assert repair_intent_comparison_mismatch(src) is None, src
+
+
+def test_comparison_skill_verified_and_transfers():
+    report = run_ige01(
+        INTENT_COMPARISON_SKILL, CMP_ACQUISITION, [CMP_TRANSFER], confirm=True
+    )
+    assert report["verified"] is True
+    assert report["transfer_summary"]["fixed"] == 1
+    assert report["transfer_summary"]["regressed"] == 0

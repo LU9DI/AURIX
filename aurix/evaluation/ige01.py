@@ -275,3 +275,104 @@ INTENT_OPERATOR_SKILL = Skill(
     ),
     transform=repair_intent_operator_mismatch,
 )
+
+
+# --- Second skill: intent/comparison mismatch -------------------------------
+#
+# Same protocol, second deterministic skill (the recorded next step was
+# "more than one skill"): a function whose docstring declares exactly one
+# comparison intent ("at most", "at least", "less than", ...) but whose
+# single returned comparison uses a different operator. Only the operator
+# token is rewritten; anything ambiguous abstains: zero or multiple intent
+# phrases, multiple returns, chained comparisons, non-comparison return, or
+# an operator that already matches. Longest phrases win and matched spans
+# are masked, so "less than or equal to" is one intent (<=), not two, and
+# "not equal to" is !=, not ==.
+
+_COMPARISON_INTENTS: tuple[tuple[str, type[ast.cmpop], str], ...] = (
+    ("less than or equal to", ast.LtE, "<="),
+    ("greater than or equal to", ast.GtE, ">="),
+    ("not equal to", ast.NotEq, "!="),
+    ("strictly less than", ast.Lt, "<"),
+    ("strictly greater than", ast.Gt, ">"),
+    ("no more than", ast.LtE, "<="),
+    ("no less than", ast.GtE, ">="),
+    ("at most", ast.LtE, "<="),
+    ("at least", ast.GtE, ">="),
+    ("less than", ast.Lt, "<"),
+    ("greater than", ast.Gt, ">"),
+    ("equal to", ast.Eq, "=="),
+)
+_COMPARISON_SYMBOLS = {"<", "<=", ">", ">=", "==", "!="}
+
+
+def _comparison_intent(docstring: str) -> tuple[type[ast.cmpop], str] | None:
+    """Return the single declared comparison intent, or None if not exactly one."""
+    masked = list(docstring)
+    found: list[tuple[type[ast.cmpop], str]] = []
+    for phrase, op_type, symbol in _COMPARISON_INTENTS:
+        start = 0
+        while True:
+            index = "".join(masked).find(phrase, start)
+            if index < 0:
+                break
+            found.append((op_type, symbol))
+            for pos in range(index, index + len(phrase)):
+                masked[pos] = " "
+            start = index + len(phrase)
+    return found[0] if len(found) == 1 else None
+
+
+def repair_intent_comparison_mismatch(source: str) -> str | None:
+    """Rewrite a single returned comparison contradicting the docstring intent."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    if len(functions) != 1:
+        return None
+    function = functions[0]
+    intent = _comparison_intent((ast.get_docstring(function) or "").lower())
+    if intent is None:
+        return None
+    expected_type, expected_symbol = intent
+    returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+    if len(returns) != 1 or not isinstance(returns[0].value, ast.Compare):
+        return None
+    compare = returns[0].value
+    if len(compare.ops) != 1 or len(compare.comparators) != 1:
+        return None
+    if isinstance(compare.ops[0], expected_type):
+        return None
+    if type(compare.ops[0]) not in {op for _, op, _ in _COMPARISON_INTENTS}:
+        return None
+    right = compare.comparators[0]
+    if compare.left.end_lineno is None or right.lineno != compare.left.end_lineno:
+        return None
+    lines = source.splitlines(keepends=True)
+    line = lines[compare.left.end_lineno - 1]
+    # AST column offsets are UTF-8 byte offsets; slice bytes, not str.
+    raw = line.encode("utf-8")
+    segment = raw[compare.left.end_col_offset : right.col_offset].decode("utf-8")
+    stripped = segment.strip()
+    if stripped not in _COMPARISON_SYMBOLS:
+        return None
+    offset = segment.index(stripped)
+    start = compare.left.end_col_offset + len(segment[:offset].encode("utf-8"))
+    end = start + len(stripped.encode("utf-8"))
+    lines[compare.left.end_lineno - 1] = (
+        raw[:start] + expected_symbol.encode("utf-8") + raw[end:]
+    ).decode("utf-8")
+    return "".join(lines)
+
+
+INTENT_COMPARISON_SKILL = Skill(
+    name="repair-intent-comparison-mismatch",
+    description=(
+        "Rewrite a single returned comparison operator that contradicts the "
+        "function docstring intent (at most/at least/less than/...); "
+        "abstain otherwise."
+    ),
+    transform=repair_intent_comparison_mismatch,
+)

@@ -1,0 +1,73 @@
+{
+  "protocol": "AURIX-IGE-01-minimal",
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-12T08:22:21.627081+00:00",
+  "skill": {
+    "name": "repair-intent-comparison-mismatch",
+    "description": "Rewrite a single returned comparison operator that contradicts the function docstring intent (at most/at least/less than/...); abstain otherwise."
+  },
+  "verified": true,
+  "acquisition": {
+    "instance_id": "acq-at-most",
+    "digest": "f30f6da4666c2b405ef14da6d0e59c28d240ef1fd6684d4c178ecfa165455266",
+    "baseline_passed": false,
+    "applied": true,
+    "candidate_passed": true,
+    "status": "fixed"
+  },
+  "transfer": [
+    {
+      "instance_id": "transfer-at-least",
+      "digest": "ad42d635b258ca67d001a6703f7cebe8dcbbbb73acefb29516bf7bbf9c9dd7b4",
+      "baseline_passed": false,
+      "applied": true,
+      "candidate_passed": true,
+      "status": "fixed"
+    },
+    {
+      "instance_id": "transfer-less-than",
+      "digest": "adde93948352b44260757cd3199422b624444335f5a2bd8e8f4f583b8419b6e2",
+      "baseline_passed": false,
+      "applied": true,
+      "candidate_passed": true,
+      "status": "fixed"
+    },
+    {
+      "instance_id": "transfer-greater-or-equal",
+      "digest": "88544eaafd565fcf12cfbae09cc0823cfbe9a3ab3d33a3c4d51e39642c00080a",
+      "baseline_passed": false,
+      "applied": true,
+      "candidate_passed": true,
+      "status": "fixed"
+    },
+    {
+      "instance_id": "control-at-most-correct",
+      "digest": "639795f331be8788adda4c65949b0fdc1c904264bebb8eadff5966ee62deae52",
+      "baseline_passed": true,
+      "applied": false,
+      "candidate_passed": true,
+      "status": "not_applied"
+    },
+    {
+      "instance_id": "transfer-no-declared-intent",
+      "digest": "ee804bf63eab4a50490f83b4225992d91b55ec859a09170da7fefcd090c84789",
+      "baseline_passed": false,
+      "applied": false,
+      "candidate_passed": false,
+      "status": "not_applied"
+    }
+  ],
+  "transfer_summary": {
+    "instances": 5,
+    "fixed": 3,
+    "regressed": 0,
+    "candidate_passed": 4,
+    "baseline_passed": 1
+  },
+  "duration_seconds": 11.829,
+  "limitations": [
+    "One skill and a handful of instances: a transfer count, not a generalisation rate for arbitrary code.",
+    "Oracle tests are supplied with the instances; passing them is the only correctness criterion.",
+    "Transforms are deterministic source rewrites; no model is involved."
+  ]
+}
