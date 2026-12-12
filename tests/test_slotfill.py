@@ -1092,3 +1092,44 @@ def test_ingredient_substitution_candidates():
         "return discount + total",
         "return total + discount",
     )
+
+
+def test_guard_statement_candidates():
+    # Missing-statement form: only a bare ``pass`` line gains finite
+    # in-scope guards (membership/None/falsy raising ValueError, bare
+    # helper calls); every other line is untouched (zero dilution).
+    from aurix.evaluation.slotfill import _guard_statement_candidates
+
+    guards = _guard_statement_candidates(
+        "pass", ["sync_dir"], ["BLOCKED"], ["relay_id", "revoked", "issued"]
+    )
+    assert "if relay_id in revoked: raise ValueError('')" in guards
+    assert "if relay_id not in BLOCKED: raise ValueError('')" in guards
+    assert "if relay_id is None: raise ValueError('')" in guards
+    assert "sync_dir()" in guards
+    assert "sync_dir(relay_id)" in guards
+    assert len(guards) <= 32
+    assert _guard_statement_candidates("return x", [], [], ["x"]) == []
+
+    instance = SkillInstance(
+        instance_id="guard-statement",
+        module_name="guard_target",
+        source=(
+            "def certify(relay_id, revoked):\n"
+            "    pass\n"
+            "    return relay_id\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from guard_target import certify\n\n"
+            "def test_revoked_refused():\n"
+            "    assert certify('a', {'b'}) == 'a'\n"
+            "    with pytest.raises(ValueError):\n"
+            "        certify('b', {'b'})\n"
+        ),
+    )
+    corpus = ["def label(name):\n    return name.strip()\n"]
+    result = propose_slotfill_repair(instance, corpus, confirm=True)
+    assert result["status"] == "verified_proposal"
+    assert result["proposal_kind"] == "guard_edit"
+    assert result["proposal_line"] == "if relay_id in revoked: raise ValueError('')"

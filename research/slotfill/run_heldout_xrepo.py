@@ -138,10 +138,55 @@ INSTANCES: list[SkillInstance] = [
 ]
 
 
+# Held-out round 9: the next distinct commit under the same declared
+# selection rule (the fourth eligible AEGIS commit; the rule's pool is
+# then exhausted). Added after the guard-statement form was declared
+# from the round-7/8 missing-statement diagnosis, with no calibration
+# on this case:
+# - ``aegis-checkpoint-recursion-168aa72``: ``src/anonlab/pir_manifest.py``
+#   (1+/1-); the checkpoint loader's except tuple missed RecursionError,
+#   so deeply nested JSON escaped as a crash instead of ManifestError.
+#   Except line verbatim in a disclosed wrapper (parser injected).
+INSTANCES_R9: list[SkillInstance] = [
+    SkillInstance(
+        instance_id="aegis-checkpoint-recursion-168aa72",
+        module_name="aegis_checkpoint_target",
+        source=(
+            "import json\n\n\n"
+            "class ManifestError(Exception):\n"
+            "    pass\n\n\n"
+            "def load_checkpoint(parse):\n"
+            "    try:\n"
+            "        return parse()\n"
+            "    except ManifestError:\n"
+            "        raise\n"
+            "    except (UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:\n"
+            "        raise ManifestError(\"failed to load checkpoint\") from exc\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from aegis_checkpoint_target import ManifestError, load_checkpoint\n\n"
+            "def test_load_checkpoint():\n"
+            "    assert load_checkpoint(lambda: 'ok') == 'ok'\n"
+            "    def boom(exc):\n"
+            "        def parse():\n"
+            "            raise exc\n"
+            "        return parse\n"
+            "    with pytest.raises(ManifestError):\n"
+            "        load_checkpoint(boom(ValueError('bad')))\n"
+            "    with pytest.raises(ManifestError):\n"
+            "        load_checkpoint(boom(RecursionError('deep')))\n"
+        ),
+    ),
+]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus-limit", type=int, default=50)
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--round", type=int, choices=(8, 9), default=9)
+    parser.add_argument("--only", default=None, help="instance_id substring filter")
     args = parser.parse_args()
     if not 1 <= args.corpus_limit <= 200:
         parser.error("--corpus-limit must be between 1 and 200")
@@ -150,7 +195,10 @@ def main() -> None:
         root, limit=args.corpus_limit, exclude=["aurix/evaluation/slotfill.py"]
     )
     results = []
-    for instance in INSTANCES:
+    pool = INSTANCES if args.round == 8 else INSTANCES_R9
+    if args.only:
+        pool = [i for i in pool if args.only in i.instance_id]
+    for instance in pool:
         result = propose_slotfill_repair(instance, corpus, confirm=True)
         result = {k: v for k, v in result.items() if k != "proposal"}
         result["corpus_modules"] = len(corpus)
@@ -171,7 +219,7 @@ def main() -> None:
         "generated_at": datetime.now(UTC).isoformat(),
         "corpus_limit": args.corpus_limit,
         "candidate_budget": 300,
-        "generator_sha256": "716b18fd0c845f5b36b6038816c74ea575dabc1addd2b4767649296ff5b96888",
+        "round": args.round,
         "results": results,
         "limitations": [
             "Three AEGIS fix commits selected by a statistics-only rule "
@@ -185,7 +233,7 @@ def main() -> None:
         ],
     }
     out = args.output or Path(__file__).with_name(
-        "results-heldout-xrepo-aegis-2026-12-12.json"
+        "results-heldout-xrepo-aegis-2026-12-12.json" if args.round == 8 else "results-heldout-r9-aegis-2026-12-12.json"
     )
     out.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

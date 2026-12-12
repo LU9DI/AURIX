@@ -1067,3 +1067,51 @@ acumulado (ex.: guard de pertinência `x in conjunto` como statement,
 ou chamada a helper com tradução de exceção) seguida de r9 no mesmo
 pool AEGIS pela mesma regra (próximos commits elegíveis), ou recall
 de retrieval (11/21, PR 47).
+
+## Forma guard-statement + held-out r9 (2026-12-12)
+
+Diagnóstico acumulado r7/r8: statement ausente extraído como `pass`
+(audit-lock-fsync, guard-waits, revoked-certify) não tinha forma que
+gerasse o guard/chamada que falta. Forma geral declarada aqui antes
+de medir: `_guard_statement_candidates` (rank 5, cap 32) só atua em
+linha `pass` — guards de pertinência `if a in b: raise ValueError('')`
+e `not in` sobre pares ordenados de nomes em escopo (lado coleção pode
+ser constante do módulo), `is None`/`not a`, e chamada nua a helper
+em escopo `helper(a)`/`helper()`; ordem diagonal por recência.
+Calibração declarada nos casos r7/r8 diagnosticados; linhas que não
+são `pass` pagam diluição zero por construção. Limitação divulgada
+da r8: query-mask e onion-key têm núcleo defeituoso de duas linhas
+(condição + `raise`), então reparo de uma linha só existe via truque
+de condição — a rodada mediu também esse limite do protocolo, não só
+o gerador.
+
+Held-out r9, sem calibrar: próximo commit distinto pela mesma regra
+declarada da r8 no pool AEGIS — o quarto elegível, e o pool da regra
+esgota aí: `168aa72` pir_manifest (1+/1-, tupla de `except` sem
+`RecursionError` no loader de checkpoint; linha verbatim em wrapper
+divulgado). Mesmo protocolo; resultado em
+`results-heldout-r9-aegis-2026-12-12.json` e na seção seguinte quando
+medido. Remedição da r8 com a forma nova é checagem de
+calibração/regressão, não claim held-out.
+
+Resultado medido: **r9 = 1/1 pelo protocolo** (`verified_proposal`,
+138 candidatos, `single_mold`), mas a proposta é degenerada —
+`except (Exception, Exception, Exception, Exception, Exception)` —
+mais larga que o fix real (só não captura `ManifestError` porque a
+cláusula anterior o re-lança); o oráculo aceita, a qualidade não é a
+do fix. **Acumulado held-out: 1/25**, com essa ressalva. Remedição
+da r8 com a primeira versão da forma guard
+(`results-heldout-xrepo-aegis-guard-2026-12-12.json`): 0/3 — o
+candidato certo de revoked-certify era gerado mas ficava fundo demais
+no stream (nomes em escopo em ordem alfabética, incluindo a própria
+função). Correção de ordenação declarada como calibração: prior
+léxico de papel (nome tipo coleção — `*_ids`/`*_set`/plural — como
+lado coleção do guard, singular como sujeito; só ordena, todos os
+pares continuam gerados). Com ela, revoked-certify resolve em 67
+candidatos (`guard_edit`, linha exata do guard) — checagem de
+calibração, não held-out. query-mask e onion-key seguem
+`budget_exhausted` (núcleo de duas linhas, limitação acima).
+Próximo destrave: penalizar proposta degenerada/overbroad no ranking
+(ex.: tupla de except com tipos repetidos/genéricos) medido contra
+este caso como calibração e um pool r10 novo, ou forma de tradução de
+exceção para o núcleo de duas linhas.
