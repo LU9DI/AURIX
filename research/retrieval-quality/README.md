@@ -280,3 +280,39 @@ um relevante por query, só inglês (PT contra registros EN é o passo
 multilíngue separado). Próximo passo natural: modelo estático
 maior/multilíngue neste mesmo protocolo de queries realistas, ou corpus de
 registros longos — medido, não presumido.
+
+## Queries realistas em PT contra registros EN (2026-12-12, passo multilíngue)
+
+O passo multilíngue registrado acima foi executado (`run_realistic_pt.py`,
+`results-realistic-pt-2026-12-12.json`): mesmo corpus (131 parágrafos EN),
+mesmas 21 âncoras, k=3, candidatos=500, mesmo modelo estático pinado
+(SHA-256 conferido, idêntico ao da rodada EN) e mesma grade de
+pesos/cortes já registrada — cada query é a tradução natural em português
+da pergunta realista EN, escrita antes de medir e sem ajuste depois. O
+controle EN foi remedido na mesma árvore e reproduziu exatamente os
+números acima (lexical 3/21; estático 0,15 = 11/21). Sobreposição de
+tokens PT↔EN: média 0,032, mediana 0 — só cognatos e termos técnicos
+(JSON, Docker, cache).
+
+| Config | R@3 | MRR | Falsos positivos |
+|---|---|---|---|
+| Lexical | 0,048 (1/21) | 0,048 | 6/15 |
+| Híbrido hashing 0,65 (controle) | 0,143 (3/21) | 0,111 | 15/15 |
+| Híbrido estático 0,65 | **0,238 (5/21)** | **0,167** | 15/15 |
+| Híbrido estático 0,35 | **0,238 (5/21)** | 0,135 | 15/15 |
+| Híbrido estático 0,15 | 0,095 (2/21) | 0,071 | 15/15 |
+| Híbrido estático 0,05 | 0,095 (2/21) | 0,071 | 15/15 |
+| Estático 0,35, `min_score=0,40` | 0,190 (4/21) | 0,111 | 13/15 |
+
+Leitura honesta: o gap cross-lingual é grande — o melhor PT (5/21) é
+menos da metade do melhor EN (11/21) no mesmo protocolo, e a preferência
+de peso inverte: em EN o estático dominando (0,15) vence; em PT vence o
+peso lexical alto (0,65), porque o modelo estático pinado é inglês e o
+pouco sinal que resta são cognatos/termos técnicos casados lexicalmente.
+Escolher peso por estas queries seria calibração, então nenhum default
+muda. O lexical PT retorna pouco (FP 6/15 nas negativas, contra 15/15 do
+híbrido): em PT ele mais se abstém por falta de casamento do que acerta.
+Limites: traduções do autor, um relevante por query, só PT→EN. Próximo
+passo natural: modelo estático multilíngue neste mesmo protocolo PT
+(medido contra estes 5/21), ou corpus de registros longos — sem presumir
+que o modelo maior resolve.
