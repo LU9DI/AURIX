@@ -2322,6 +2322,35 @@ def _is_float_literal(node: ast.expr) -> bool:
 
 
 @functools.lru_cache(maxsize=4096)
+def _degenerate(rendered: str) -> bool:
+    """True for overbroad/degenerate except clauses.
+
+    An except tuple with duplicate entries, or mixing bare
+    ``Exception``/``BaseException`` with specific types (or standing
+    alone), swallows far more than a precise repair: the held-out r9
+    proposal ``except (Exception, Exception, ...)`` passed its oracle
+    while widening the handler. Demoted behind precise candidates,
+    never excluded (declared calibration on that diagnosis).
+    """
+    try:
+        # An except line alone does not parse; wrap it in a skeleton.
+        tree = ast.parse("try:\n    pass\n" + rendered.strip() + "\n    pass")
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ExceptHandler) and node.type is not None:
+            names = [
+                elt.id
+                for elt in ast.walk(node.type)
+                if isinstance(elt, ast.Name)
+            ]
+            if len(names) != len(set(names)):
+                return True
+            if any(n in ("Exception", "BaseException") for n in names):
+                return True
+    return False
+
+
 def _type_implausible(rendered: str) -> bool:
     """True when a candidate line cannot type-check for builtin str/bytes.
 
@@ -2934,7 +2963,7 @@ def propose_slotfill_repair(
             heapq.heappush(
                 heap,
                 (
-                    1 if _type_implausible(stream["rendered"][combo]) else 0,
+                    1 if (_type_implausible(stream["rendered"][combo]) or _degenerate(stream["rendered"][combo])) else 0,
                     stream["mold_rank"] + combo + stream["localization_penalty"],
                     combo,
                     stream["priority"],

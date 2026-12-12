@@ -1133,3 +1133,13 @@ def test_guard_statement_candidates():
     assert result["status"] == "verified_proposal"
     assert result["proposal_kind"] == "guard_edit"
     assert result["proposal_line"] == "if relay_id in revoked: raise ValueError('')"
+
+
+def test_degenerate_except_demoted_not_excluded():
+    from aurix.evaluation.slotfill import _degenerate
+
+    assert _degenerate("except (Exception, Exception) as exc:")
+    assert _degenerate("except (ValueError, Exception) as exc:")
+    assert _degenerate("except BaseException:")
+    assert not _degenerate("except (ValueError, RecursionError) as exc:")
+    assert not _degenerate("return x + 1")

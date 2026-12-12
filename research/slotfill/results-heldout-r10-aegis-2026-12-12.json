@@ -1,0 +1,59 @@
+{
+  "protocol": "slotfill-heldout-xrepo-aegis-no-docstring-guide",
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-12T16:09:27.135730+00:00",
+  "corpus_limit": 50,
+  "candidate_budget": 300,
+  "round": 10,
+  "results": [
+    {
+      "instance_id": "aegis-duplicate-fields-d08a7a9",
+      "baseline_passed": false,
+      "candidates_tried": 300,
+      "candidates_skipped_invalid": 67,
+      "candidates_skipped_equivalent": 0,
+      "composed_candidates_tried": 20,
+      "anchored_candidates_tried": 14,
+      "anchored_pair_candidates_tried": 0,
+      "helper_candidates_tried": 10,
+      "deletion_candidates_tried": 11,
+      "condition_extension_candidates_tried": 4,
+      "ingredient_candidates_tried": 7,
+      "type_implausible_candidates_tried": 0,
+      "spectrum_failing_tests": 0,
+      "spectrum_passing_tests": 0,
+      "localized_lines": 0,
+      "proposal_kind": null,
+      "proposal_line": null,
+      "status": "budget_exhausted",
+      "corpus_modules": 50
+    },
+    {
+      "instance_id": "aegis-identity-key-0544017",
+      "baseline_passed": false,
+      "candidates_tried": 300,
+      "candidates_skipped_invalid": 66,
+      "candidates_skipped_equivalent": 3,
+      "composed_candidates_tried": 98,
+      "anchored_candidates_tried": 25,
+      "anchored_pair_candidates_tried": 0,
+      "helper_candidates_tried": 13,
+      "deletion_candidates_tried": 0,
+      "condition_extension_candidates_tried": 0,
+      "ingredient_candidates_tried": 0,
+      "type_implausible_candidates_tried": 0,
+      "spectrum_failing_tests": 0,
+      "spectrum_passing_tests": 0,
+      "localized_lines": 0,
+      "proposal_kind": null,
+      "proposal_line": null,
+      "status": "budget_exhausted",
+      "corpus_modules": 50
+    }
+  ],
+  "limitations": [
+    "Three AEGIS fix commits selected by a statistics-only rule declared before measuring; no generator/ranking/budget change and no calibration on them.",
+    "All three are guard/validation hardening in one security codebase; this measures that pool, not general held-out defects.",
+    "Oracle tests written from the fix semantics (known test-oracle setting, disclosed). A verified proposal is for review; nothing is applied."
+  ]
+}

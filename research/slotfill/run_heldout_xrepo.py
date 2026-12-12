@@ -181,11 +181,108 @@ INSTANCES_R9: list[SkillInstance] = [
 ]
 
 
+
+# Held-out round 10: relaxed selection rule declared before measuring
+# (the r8 rule pool is exhausted): same AEGIS pool, oldest-first
+# non-merge, first distinct commits not used in r8/r9 with a production
+# .py file deleting 1-3 lines and adding at most 16, smallest-additions
+# file per commit, first modified line of that file as the core. That
+# yields exactly two:
+# - ``aegis-duplicate-fields-d08a7a9``: pir_manifest.py (14+/3-); the
+#   checkpoint payload line parsed JSON without a duplicate-field hook.
+#   The commit's strict_object helper is scaffold verbatim.
+# - ``aegis-identity-key-0544017``: telescoping.py (16+/2-); the relay
+#   identity key was checked only for type/length (two-line core, same
+#   disclosed limitation as r8 onion-key). The commit's
+#   _validate_ed25519_public_key is scaffold verbatim without docstring.
+INSTANCES_R10: list[SkillInstance] = [
+    SkillInstance(
+        instance_id="aegis-duplicate-fields-d08a7a9",
+        module_name="aegis_duplicate_target",
+        source=(
+            "import json\n\n\n"
+            "class ManifestError(Exception):\n"
+            "    pass\n\n\n"
+            "def strict_object(pairs):\n"
+            "    result = {}\n"
+            "    for key, value in pairs:\n"
+            "        if key in result:\n"
+            "            raise ManifestError(\"checkpoint contains duplicate fields\")\n"
+            "        result[key] = value\n"
+            "    return result\n\n\n"
+            "def load_payload(raw):\n"
+            "    payload = json.loads(raw.decode(\"ascii\"))\n"
+            "    return payload\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from aegis_duplicate_target import ManifestError, load_payload\n\n"
+            "def test_load_payload():\n"
+            "    assert load_payload(b'{\"a\": 1}') == {'a': 1}\n"
+            "    with pytest.raises(ManifestError):\n"
+            "        load_payload(b'{\"a\": 1, \"a\": 2}')\n"
+        ),
+    ),
+    SkillInstance(
+        instance_id="aegis-identity-key-0544017",
+        module_name="aegis_identity_target",
+        source=(
+            "IDENTITY_PUBLIC_KEY_BYTES = 32\n"
+            "_ED25519_PRIME = 2**255 - 19\n"
+            "_ED25519_D = -121665 * pow(121666, _ED25519_PRIME - 2, _ED25519_PRIME) % _ED25519_PRIME\n\n\n"
+            "def _validate_ed25519_public_key(public_key: bytes, label: str) -> None:\n"
+            "    if not isinstance(public_key, bytes) or len(public_key) != IDENTITY_PUBLIC_KEY_BYTES:\n"
+            "        raise ValueError(f\"{label} must be exactly 32 bytes\")\n"
+            "    prime = _ED25519_PRIME\n"
+            "    sign = public_key[31] >> 7\n"
+            "    y = int.from_bytes(public_key, \"little\") & ((1 << 255) - 1)\n"
+            "    if y >= prime:\n"
+            "        raise ValueError(f\"{label} is a non-canonical Ed25519 public key\")\n"
+            "    denominator = (_ED25519_D * y * y + 1) % prime\n"
+            "    if denominator == 0:\n"
+            "        raise ValueError(f\"{label} is a non-canonical Ed25519 public key\")\n"
+            "    xx = (y * y - 1) * pow(denominator, prime - 2, prime) % prime\n"
+            "    x = pow(xx, (prime + 3) // 8, prime)\n"
+            "    if (x * x - xx) % prime:\n"
+            "        x = x * pow(2, (prime - 1) // 4, prime) % prime\n"
+            "    if (x * x - xx) % prime:\n"
+            "        raise ValueError(f\"{label} is a non-canonical Ed25519 public key\")\n"
+            "    if x == 0 and sign:\n"
+            "        raise ValueError(f\"{label} is a non-canonical Ed25519 public key\")\n"
+            "    point = (x, y)\n"
+            "    for _ in range(3):\n"
+            "        px, py = point\n"
+            "        t = _ED25519_D * px * px * py * py % prime\n"
+            "        point = (\n"
+            "            (2 * px * py) * pow(1 + t, prime - 2, prime) % prime,\n"
+            "            (py * py + px * px) * pow(1 - t, prime - 2, prime) % prime,\n"
+            "        )\n"
+            "    if point == (0, 1):\n"
+            "        raise ValueError(f\"{label} is a small-order Ed25519 public key\")\n\n\n"
+            "def validate_identity_key(identity_public_key):\n"
+            "    if not isinstance(identity_public_key, bytes) or len(identity_public_key) != 32:\n"
+            "        raise ValueError(\"relay identity public key must contain exactly 32 bytes\")\n"
+            "    return True\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from aegis_identity_target import validate_identity_key\n\n"
+            "def test_validate_identity_key():\n"
+            "    assert validate_identity_key(b'\\x58' + b'\\x66' * 31) is True\n"
+            "    with pytest.raises(ValueError):\n"
+            "        validate_identity_key(bytes(32))\n"
+            "    with pytest.raises(ValueError):\n"
+            "        validate_identity_key(b'\\x01' * 31)\n"
+        ),
+    ),
+]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus-limit", type=int, default=50)
     parser.add_argument("--output", type=Path, default=None)
-    parser.add_argument("--round", type=int, choices=(8, 9), default=9)
+    parser.add_argument("--round", type=int, choices=(8, 9, 10), default=10)
     parser.add_argument("--only", default=None, help="instance_id substring filter")
     args = parser.parse_args()
     if not 1 <= args.corpus_limit <= 200:
@@ -195,7 +292,7 @@ def main() -> None:
         root, limit=args.corpus_limit, exclude=["aurix/evaluation/slotfill.py"]
     )
     results = []
-    pool = INSTANCES if args.round == 8 else INSTANCES_R9
+    pool = {8: INSTANCES, 9: INSTANCES_R9, 10: INSTANCES_R10}[args.round]
     if args.only:
         pool = [i for i in pool if args.only in i.instance_id]
     for instance in pool:
@@ -233,7 +330,7 @@ def main() -> None:
         ],
     }
     out = args.output or Path(__file__).with_name(
-        "results-heldout-xrepo-aegis-2026-12-12.json" if args.round == 8 else "results-heldout-r9-aegis-2026-12-12.json"
+        {8: "results-heldout-xrepo-aegis-2026-12-12.json", 9: "results-heldout-r9-aegis-2026-12-12.json", 10: "results-heldout-r10-aegis-2026-12-12.json"}[args.round]
     )
     out.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
