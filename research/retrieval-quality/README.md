@@ -347,3 +347,35 @@ O que fica provado é o mecanismo (token PT casa via equivalente EN; query
 expandida alimenta o embedder inglês). Nenhum default muda: expansão segue
 opt-in até medir em queries PT novas/held-out ou comparar com modelo
 estático multilíngue neste mesmo protocolo — esse continua o próximo passo.
+
+## Queries PT held-out da expansão PT→EN (2026-12-12, passo executado)
+
+O próximo passo registrado acima foi executado
+(`run_realistic_pt_heldout.py`, `results-realistic-pt-heldout-2026-12-12.json`):
+15 perguntas PT novas, ancoradas em parágrafos do mesmo corpus (131) que
+**não** estavam entre os 21 casos anteriores, escritas e congeladas antes de
+medir e sem reler o dicionário; regra pré-registrada de não editar o
+dicionário depois do resultado e de nenhum default mudar nesta rodada.
+Mesmo protocolo: k=3, candidatos=500, mesmo modelo estático pinado, mesma
+grade de pesos, 5 negativas PT novas.
+
+| Config | R@3 | MRR | Falsos positivos |
+|---|---|---|---|
+| Lexical (controle) | 0,267 (4/15) | 0,156 | 6/15 |
+| Lexical + PT→EN | 0,400 (6/15) | 0,300 | 6/15 |
+| Estático 0,65 (controle) | 0,400 (6/15) | 0,300 | 15/15 |
+| Estático 0,65 + PT→EN | **0,600 (9/15)** | 0,456 | 15/15 |
+| Estático 0,35 + PT→EN | 0,533 (8/15) | **0,500** | 15/15 |
+| Estático 0,15 + PT→EN | 0,533 (8/15) | 0,456 | 15/15 |
+
+Leitura honesta: o mecanismo generaliza para fraseado/tópicos não vistos —
+a expansão soma +2/15 no lexical e +3/15 no estático 0,65 — mas abaixo do
+conjunto visto (melhor 15/21 = 0,714 lá, 9/15 = 0,600 aqui), como esperado
+sem calibração no held-out. Os controles held-out já partem mais altos que
+os da rodada PT original (lexical 4/15 vs 1/21) porque estes tópicos têm
+mais cognatos/termos técnicos, então a comparação válida é dentro da
+rodada, não entre rodadas. Amostra pequena (15), queries do autor, um
+relevante por query. Nenhum default muda: expansão segue opt-in; o próximo
+passo continua sendo o modelo estático multilíngue neste protocolo (agora
+com um held-out PT para comparar sem calibrar nele) ou corpus de registros
+longos.
