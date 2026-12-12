@@ -1115,3 +1115,33 @@ Próximo destrave: penalizar proposta degenerada/overbroad no ranking
 (ex.: tupla de except com tipos repetidos/genéricos) medido contra
 este caso como calibração e um pool r10 novo, ou forma de tradução de
 exceção para o núcleo de duas linhas.
+
+## Demoção degenerada + held-out r10 (2026-12-12)
+
+Forma declarada antes de medir, calibração no diagnóstico da r9:
+`_degenerate` demove (nunca exclui, mesmo tier dos type-implausible)
+candidato cuja cláusula `except` tem tipos duplicados ou `Exception`/
+`BaseException` genérico — a proposta overbroad da r9 não vence mais
+uma precisa; remediar a r9 é checagem de calibração. Held-out r10,
+sem calibrar, regra relaxada declarada (pool da regra r8 esgotado):
+mesmo pool AEGIS, ordem crescente, primeiros commits distintos não
+usados em r8/r9 com `.py` de produção deletando 1–3 linhas e
+adicionando ≤16, arquivo de menor adição, primeira linha modificada
+como núcleo — exatamente dois: `d08a7a9` pir_manifest (payload JSON
+sem hook de campos duplicados; `strict_object` do commit como
+scaffold) e `0544017` telescoping (chave de identidade só por
+tipo/tamanho, núcleo de duas linhas, mesma limitação divulgada;
+`_validate_ed25519_public_key` como scaffold sem docstring).
+
+Resultado medido: **r10 = 0/2** (`budget_exhausted` 300/300, proposta
+errada 0; `results-heldout-r10-aegis-2026-12-12.json`). **Acumulado
+held-out: 1/27** (o 1 é a proposta overbroad da r9). Calibração da
+demoção: remedida a r9, a proposta degenerada não vence mais — e a
+precisa (`+ RecursionError` na tupla) não é alcançada em 300
+candidatos: sem a demoção era 1/1 overbroad, com ela é abstenção.
+Troca honesta: qualidade da proposta sobe, recall medido cai; o
+gargalo é gerar/inserir o nome de exceção certo na tupla (ele não
+está no pool de recall). Próximo destrave: forma de inserção de
+elemento em tupla de `except` com nomes de exceção do corpus/teste,
+declarada antes de medir, ou tradução de exceção para núcleo de
+duas linhas.

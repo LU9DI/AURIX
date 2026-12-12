@@ -47,6 +47,15 @@ KNOWN_FIXES = {
         "except (UnicodeError, json.JSONDecodeError, TypeError, ValueError, "
         "RecursionError) as exc:",
     ),
+    "aegis-duplicate-fields-d08a7a9": (
+        'payload = json.loads(raw.decode("ascii"))',
+        'payload = json.loads(raw.decode("ascii"), object_pairs_hook=strict_object)',
+    ),
+    "aegis-identity-key-0544017": (
+        "    if not isinstance(identity_public_key, bytes) or len(identity_public_key) != 32:\n"
+        "        raise ValueError(\"relay identity public key must contain exactly 32 bytes\")\n",
+        "    _validate_ed25519_public_key(identity_public_key, \"relay identity public key\")\n",
+    ),
 }
 
 
@@ -77,10 +86,10 @@ def _oracle_passes(tmp_path: Path, instance, source: str) -> bool:
     return proc.returncode == 0
 
 
-@pytest.mark.parametrize("index", range(4))
+@pytest.mark.parametrize("index", range(6))
 def test_xrepo_oracle_discriminates_without_docstring(tmp_path, index):
     module = _load()
-    instance = (module.INSTANCES + module.INSTANCES_R9)[index]
+    instance = (module.INSTANCES + module.INSTANCES_R9 + module.INSTANCES_R10)[index]
     assert '"""' not in instance.source  # no docstring guidance
     defective, fixed = KNOWN_FIXES[instance.instance_id]
     assert defective in instance.source
