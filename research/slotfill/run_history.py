@@ -16,6 +16,21 @@ missing operation:
 - ``snapshot-name``: parent of a9c96a9 ("avoid publishing local snapshot
   paths"); the fix replaces ``"snapshot_path": str(root)`` with
   ``"snapshot_name": root.name``.
+- ``hunks-patch``: parent of 4759e9f ("include patches when extracting
+  git hunks"); the fix adds ``"-p"`` to the ``git log`` command (parser body trimmed
+  to the command and its return; the defect is the command line).
+- ``jsonl-newline``: parent of 6f769b7 ("write valid JSONL line
+  endings"); the fix writes a real newline instead of a literal
+  backslash-n after each JSON row (write loop extracted verbatim).
+- ``candidate-cap``: parent of 98d882f ("candidate window cap
+  100->500"); the clamp line is verbatim from ``aurix/memory/sqlite.py``
+  inside a disclosed minimal wrapper (the enclosing search needs a DB);
+  both files holding the fixed line today are excluded from its corpus.
+
+The last three were added after the generator was calibrated on the
+first three, and the generator/ranking/budget were NOT changed for
+them: this is the held-out check the slotfill README specified
+("mais defeitos reais de histórico (n maior, sem calibrar neles)").
 
 The oracle tests are written from the fix semantics (that is the known
 test-oracle setting of this benchmark, disclosed, not hidden). The corpus
@@ -37,7 +52,7 @@ from aurix import __version__
 from aurix.evaluation.ige01 import SkillInstance
 from aurix.evaluation.slotfill import corpus_from_workspace, propose_slotfill_repair
 
-# (instance, file excluded from its corpus because it holds the fixed line)
+# (instance, file(s) excluded from its corpus because they hold the fixed line)
 INSTANCES: list[tuple[SkillInstance, str]] = [
     (
         SkillInstance(
@@ -196,6 +211,83 @@ INSTANCES: list[tuple[SkillInstance, str]] = [
         ),
         "research/coverage-study/run_study.py",
     ),
+    (
+        SkillInstance(
+            instance_id="hunks-patch-4759e9f",
+            module_name="hunks_patch_target",
+            source=(
+                "import subprocess\n\n\n"
+                "def hunks(repo):\n"
+                '    cmd = ["git", "-C", repo, "log", "--no-merges", "-U0", '
+                '"--format=@@C %H\\t%s"]\n'
+                "    out = subprocess.run(cmd, capture_output=True, text=True, "
+                'errors="replace", check=True).stdout\n'
+                "    return out.splitlines()\n"
+            ),
+            test_source=(
+                "from types import SimpleNamespace\n"
+                "import hunks_patch_target as m\n\n"
+                "def test_hunks_requests_patches():\n"
+                "    calls = []\n"
+                "    def fake_run(cmd, **kwargs):\n"
+                "        calls.append(cmd)\n"
+                "        return SimpleNamespace(stdout='')\n"
+                "    m.subprocess = SimpleNamespace(run=fake_run)\n"
+                "    assert m.hunks('repo') == []\n"
+                "    assert calls and calls[0][:4] == ['git', '-C', 'repo', 'log']\n"
+                "    assert '-p' in calls[0][4:]\n"
+            ),
+        ),
+        "research/coverage-study/classify.py",
+    ),
+    (
+        SkillInstance(
+            instance_id="jsonl-newline-6f769b7",
+            module_name="jsonl_target",
+            source=(
+                "import json\n\n\n"
+                "def write_rows(rows, stream):\n"
+                "    for row in rows:\n"
+                '        stream.write(json.dumps(row, ensure_ascii=False, '
+                'sort_keys=True) + "\\\\n")\n'
+            ),
+            test_source=(
+                "import io\n"
+                "import json\n"
+                "from jsonl_target import write_rows\n\n"
+                "def test_write_rows_real_newlines():\n"
+                "    stream = io.StringIO()\n"
+                "    write_rows([{'a': 1}, {'b': 2}], stream)\n"
+                "    text = stream.getvalue()\n"
+                "    assert text.endswith(chr(10))\n"
+                "    assert chr(92) + 'n' not in text\n"
+                "    lines = text.splitlines()\n"
+                "    assert [json.loads(line) for line in lines] == "
+                "[{'a': 1}, {'b': 2}]\n"
+            ),
+        ),
+        "research/coverage-study/run_study.py",
+    ),
+    (
+        SkillInstance(
+            instance_id="candidate-cap-98d882f",
+            module_name="cap_target",
+            source=(
+                "def candidate_limit(limit):\n"
+                "    limit = max(1, min(int(limit), 100))\n"
+                "    return limit\n"
+            ),
+            test_source=(
+                "from cap_target import candidate_limit\n\n"
+                "def test_candidate_limit_cap():\n"
+                "    assert candidate_limit(10) == 10\n"
+                "    assert candidate_limit(500) == 500\n"
+                "    assert candidate_limit(999) == 500\n"
+                "    assert candidate_limit(0) == 1\n"
+            ),
+        ),
+        ["aurix/memory/sqlite.py", "aurix/memory/postgres.py"],
+    ),
 ]
 
 
@@ -209,10 +301,11 @@ def main() -> None:
     root = Path(__file__).resolve().parents[2]
     results = []
     for instance, target_file in INSTANCES:
+        excluded = [target_file] if isinstance(target_file, str) else list(target_file)
         corpus = corpus_from_workspace(
             root,
             limit=args.corpus_limit,
-            exclude=["aurix/evaluation/slotfill.py", target_file],
+            exclude=["aurix/evaluation/slotfill.py", *excluded],
         )
         result = propose_slotfill_repair(instance, corpus, confirm=True)
         result = {k: v for k, v in result.items() if k != "proposal"}
@@ -237,20 +330,20 @@ def main() -> None:
         "candidate_budget": 300,
         "results": results,
         "limitations": [
-            "Three real one-line fix commits, parent code extracted verbatim "
+            "Six real one-line fix commits, parent code extracted verbatim "
             "with docstrings removed; oracle tests written from the fix "
             "semantics (known test-oracle setting, disclosed).",
             "Corpus is current repository Python files; the generator module "
             "and each target's own file (holding the fixed line today) are "
             "excluded per instance, but similar lines elsewhere remain "
             "legitimate recall.",
-            "n=3 one-line defects is a measurement under protocol, not a "
+            "n=6 one-line defects is a measurement under protocol, not a "
             "generalisation rate and not parity with frontier agents.",
             "A verified proposal is for review; nothing is applied.",
         ],
     }
     out = args.output or Path(__file__).with_name(
-        "results-history-2026-12-11.json"
+        "results-history-n6-2026-12-11.json"
     )
     out.write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

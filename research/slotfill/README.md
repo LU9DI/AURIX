@@ -501,3 +501,52 @@ mais defeitos reais de histórico (n maior, sem calibrar neles) para
 medir se 3/3 se sustenta, ou redução do flood de pares que custa +10
 no slug — medido, não presumido. Nenhuma proposta errada foi emitida;
 o verificador continua sendo o único juiz.
+
+## Held-out: mais três defeitos reais, sem calibrar (2026-12-11)
+
+O passo acima foi executado: três defeitos reais novos entraram em
+`run_history.py` **sem nenhuma mudança no gerador, ranking ou
+orçamento** (corpus 50, orçamento 300, mesmo protocolo;
+`results-history-n6-2026-12-11.json`):
+
+- `hunks-patch-4759e9f`: falta `"-p"` no `git log` (inserção de
+  elemento em lista literal).
+- `jsonl-newline-6f769b7`: escreve `"\\n"` literal em vez de newline
+  (troca de literal string com escape).
+- `candidate-cap-98d882f`: teto `100` em vez de `500` (troca de
+  literal numérico; linha verbatim, wrapper mínimo declarado, os dois
+  arquivos com a linha corrigida excluídos do corpus).
+
+| Alvo | Origem | Status | Candidatos |
+|---|---|---|---|
+| `_is_ignored` case-insensitive | calibrado | **verified_proposal** | 69 |
+| `hunks` `check=False`→`True` | calibrado | **verified_proposal** | 128 |
+| `snapshot_path`→`snapshot_name` | calibrado | **verified_proposal** | 267 |
+| `hunks` sem `"-p"` | held-out | `budget_exhausted` | 300 |
+| JSONL `"\\n"` literal | held-out | `budget_exhausted` | 300 |
+| teto `100`→`500` | held-out | `budget_exhausted` | 300 |
+
+Leitura honesta: **3/3 não se sustentou fora da calibração — held-out
+0/3, total 3/6.** Os três calibrados reproduzem exatamente os
+contadores anteriores (69/128/267), então não é deriva: é o limite
+real dos mecanismos atuais. Os três held-out são justamente formas
+que o gerador não produz ou não ranqueia no orçamento: inserção de
+elemento em lista, troca de literal com escape e troca de literal
+numérico vindo do assert. Nenhuma proposta errada foi emitida
+(abstenção por orçamento nos três).
+
+Higiene de oráculo registrada: a primeira versão do oráculo do
+`hunks-patch` só exigia `"-p"` no comando e aceitou duas propostas
+semanticamente erradas (`['-p', "-C", ...]` sem `"git"`, depois
+`["git", '-p', repo, ...]` sem `"-C"`). O oráculo foi fortalecido
+para a semântica da correção (`git -C repo log` + `"-p"` depois de
+`log`) e a medição refeita inteira — é a rodada da tabela acima.
+Oráculo fraco fabrica acerto; o gate
+`tests/test_slotfill_history_run.py` agora cobre os 6 (defeituoso
+falha, correção conhecida passa, sem docstring-guia).
+
+Próximo passo natural: mecanismo geral de edição ancorada de
+literais (inserir elemento de lista a partir de literal do teste;
+substituir literal numérico/string por literal do assert),
+medido nestes três como **calibração declarada** e depois em novos
+held-out — sem reapresentar estes como evidência fora da calibração.
