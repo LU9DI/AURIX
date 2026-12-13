@@ -1019,6 +1019,21 @@ def test_condition_extension_candidates():
     assert _condition_extension_candidates("return x + 1", ["check"], [], ["x"]) == []
     assert _condition_extension_candidates("if x:", [], [], ["x"]) == []
 
+    # Type-guard terms (declared calibration on held-out r13
+    # shape-types): a comparison guard gains isinstance terms even
+    # with no helper/constant in scope, including the bool+int pair
+    # that rejects bool/float/str operands.
+    typed = _condition_extension_candidates(
+        "if not (1 <= dim <= limits.max_dimension):",
+        [],
+        [],
+        ["dim", "shape", "limits"],
+    )
+    assert (
+        "if (isinstance(dim, bool) or not isinstance(dim, int) "
+        "or not (1 <= dim <= limits.max_dimension)):" in typed[:16]
+    )
+
     # Scope extraction: collection constants only; names bound at or
     # before the line, most recent first, comprehension targets out.
     assert _scope_constants("A = {1}\nB = frozenset({2})\nC = 3\n") == ["A", "B"]
