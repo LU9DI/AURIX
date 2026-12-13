@@ -1,7 +1,9 @@
 import json
 import sys
 
-from aurix.cli import main
+import pytest
+
+from aurix.cli import _write_output_text, main
 from aurix.memory import create_memory
 
 
@@ -178,3 +180,14 @@ def test_cli_memory_min_score_lexical_opt_in_without_embedder(tmp_path, monkeypa
     assert cut["count"] == 1
     assert "authentication" in cut["records"][0]["content"]
     assert search("--memory-min-score", "1.25")["count"] == 0
+
+
+
+def test_cli_output_write_refuses_symlink(tmp_path):
+    target = tmp_path / "target.txt"
+    target.write_text("keep", encoding="utf-8")
+    link = tmp_path / "out.txt"
+    link.symlink_to(target)
+    with pytest.raises(OSError):
+        _write_output_text(link, "overwrite")
+    assert target.read_text(encoding="utf-8") == "keep"

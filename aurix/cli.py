@@ -38,6 +38,15 @@ from aurix.tools.verification import verify_proposal
 from aurix.tools.workspace import build_workspace_context
 
 
+def _write_output_text(path: Path, text: str) -> None:
+    """Write CLI output without following a pre-planted symlink."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o666)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(text)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="aurix", description="AURIX local-first engineering agent"
@@ -854,12 +863,11 @@ def main() -> None:
             )
             rendered = json.dumps(result, ensure_ascii=False, indent=2)
             if args.document_output:
-                output_path = Path(args.document_output).expanduser().resolve()
+                output_path = Path(args.document_output).expanduser()
                 source_path = Path(args.analyze_document).expanduser().resolve()
-                if output_path == source_path:
+                if output_path.resolve() == source_path:
                     parser.error("--document-output must not overwrite the source document")
-                output_path.parent.mkdir(parents=True, exist_ok=True)
-                output_path.write_text(rendered + "\n", encoding="utf-8")
+                _write_output_text(output_path, rendered + "\n")
         except (ValueError, PermissionError, OSError, RuntimeError, TypeError) as exc:
             parser.exit(2, f"AURIX document analysis failed: {type(exc).__name__}: {exc}\n")
         if args.json or args.document_output:
@@ -1599,9 +1607,8 @@ def main() -> None:
                 output = compare_reports(report, baseline)
             if args.benchmark_output:
                 output_path = Path(args.benchmark_output).expanduser()
-                output_path.parent.mkdir(parents=True, exist_ok=True)
-                output_path.write_text(
-                    json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                _write_output_text(
+                    output_path, json.dumps(output, ensure_ascii=False, indent=2) + "\n"
                 )
         except (ValueError, OSError, json.JSONDecodeError) as exc:
             parser.error(f"Benchmark failed: {exc}")
