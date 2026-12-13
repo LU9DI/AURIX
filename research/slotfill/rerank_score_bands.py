@@ -30,7 +30,8 @@ def evaluate(data):
     rows = []
     for inst in data["arms"]["B"]:
         recs = inst["candidate_positions_scores"]
-        if not any(r[2] for r in recs): continue
+        if not any(r[2] for r in recs):
+            continue
         new = rerank([list(r) for r in recs])
         rows.append(dict(instance_id=inst["instance_id"],
             old_pos=inst["correct_position"],
@@ -49,4 +50,5 @@ if __name__ == "__main__":
                  "results-ab-traceback-fallback-*.json")))[-1]
     r = evaluate(json.load(open(f)))
     out = pathlib.Path(__file__).parent / "results-rerank-score-bands.json"
-    out.write_text(json.dumps(r, indent=2) + "\n"); print(r)
+    out.write_text(json.dumps(r, indent=2) + "\n")
+    print(r)

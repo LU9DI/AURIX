@@ -33,7 +33,8 @@ def test_rerank_score_bands_verdict():
     root = pathlib.Path(__file__).parent.parent / "research/slotfill"
     spec = importlib.util.spec_from_file_location(
         "rerank", root / "rerank_score_bands.py")
-    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
     f = sorted(glob.glob(str(root / "results-ab-traceback-fallback-*.json")))[-1]
     r = m.evaluate(json.load(open(f)))
     assert r["mean_new"] < r["mean_old"] and r["verdict"] in ("PASSOU", "FALHOU")
