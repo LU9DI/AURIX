@@ -74,3 +74,28 @@ def test_rerank_pool_size_validated():
         propose_slotfill_repair(
             CLAMP, CORPUS, confirm=True,
             experimental_score_band_rerank=True, rerank_pool_size=0)
+
+
+def test_depth_cap_head_then_default_tail_permutation():
+    items = [("a", 10), ("b", 10), ("c", 5), ("d", 10), ("e", 5), ("f", 1)]
+    out = score_band_rerank(items, lambda x: x[1], depth_cap=1)
+    assert [x[0] for x in out] == ["a", "c", "f", "b", "d", "e"]
+    out2 = score_band_rerank(items, lambda x: x[1], depth_cap=2)
+    assert [x[0] for x in out2] == ["a", "c", "f", "b", "e", "d"]
+    assert sorted(out) == sorted(items) == sorted(out2)
+    with pytest.raises(ValueError):
+        score_band_rerank(items, lambda x: x[1], depth_cap=-1)
+
+
+def test_depth_cap_integration_opt_in():
+    reranked = propose_slotfill_repair(
+        CLAMP, CORPUS, confirm=True, max_candidates=100,
+        experimental_score_band_rerank=True, rerank_pool_size=100,
+        rerank_depth_cap=2)
+    assert reranked["rerank_depth_cap"] == 2
+    assert reranked["status"] == "verified_proposal"
+    assert reranked["proposal_line"] == "return high"
+    with pytest.raises(ValueError):
+        propose_slotfill_repair(
+            CLAMP, CORPUS, confirm=True,
+            experimental_score_band_rerank=True, rerank_depth_cap=-1)
