@@ -260,7 +260,7 @@ def repair_intent_operator_mismatch(source: str) -> str | None:
         tree = ast.parse(source)
     except SyntaxError:
         return None
-    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    functions = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
     if len(functions) != 1:
         return None
     function = functions[0]
@@ -374,7 +374,7 @@ def repair_intent_comparison_mismatch(source: str) -> str | None:
         tree = ast.parse(source)
     except SyntaxError:
         return None
-    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    functions = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
     if len(functions) != 1:
         return None
     function = functions[0]
@@ -440,7 +440,7 @@ def repair_intent_composed_mismatch(source: str) -> str | None:
         tree = ast.parse(source)
     except SyntaxError:
         return None
-    functions = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    functions = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
     if len(functions) != 1:
         return None
     function = functions[0]
@@ -468,7 +468,7 @@ def repair_intent_composed_mismatch(source: str) -> str | None:
     if step is None:
         return None
     tree2 = ast.parse(step)
-    fn2 = [n for n in tree2.body if isinstance(n, ast.FunctionDef)][0]
+    fn2 = [n for n in tree2.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))][0]
     ret2 = [n for n in ast.walk(fn2) if isinstance(n, ast.Return)][0]
     binop2 = ret2.value.left  # type: ignore[union-attr]
     lines = step.splitlines(keepends=True)
