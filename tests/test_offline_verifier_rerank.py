@@ -8,18 +8,33 @@ ev = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ev)
 
 
+def evaluate(records, **kw):
+    kw.setdefault(
+        "held_out_pools",
+        sorted(
+            {
+                r["pool"]
+                for r in records
+                if isinstance(r, dict) and isinstance(r.get("pool"), str) and r["pool"]
+            }
+        )
+        or ["real"],
+    )
+    return ev.evaluate(records, **kw)
+
+
 def rec(pool, correct, scores, cost=1):
     return {"pool": pool, "correct": correct, "scores": scores, "cost": cost}
 
 
 def test_gain_adopted_only_with_ci_and_no_pool_regression():
-    r = ev.evaluate([rec("real", [False, True], [0, 1])] * 40)
+    r = evaluate([rec("real", [False, True], [0, 1])] * 40)
     assert r["gain"] == 1 and r["adopt"]
-    r = ev.evaluate([rec("real", [True, False], [0, 1])] * 40)
+    r = evaluate([rec("real", [True, False], [0, 1])] * 40)
     assert r["gain"] == -1 and not r["adopt"]
-    r = ev.evaluate([rec("a", [False, True], [0, 1])] * 40 + [rec("b", [True, False], [0, 1])] * 5)
+    r = evaluate([rec("a", [False, True], [0, 1])] * 40 + [rec("b", [True, False], [0, 1])] * 5)
     assert not r["adopt"]  # pool b regresses
-    assert not ev.evaluate([rec("a", [False, True], [0, 1], cost=9)] * 40, cost_budget=1)["adopt"]
+    assert not evaluate([rec("a", [False, True], [0, 1], cost=9)] * 40, cost_budget=1)["adopt"]
 
 
 def test_rejects_nonfinite_and_malformed_inputs():
@@ -37,10 +52,15 @@ def test_rejects_nonfinite_and_malformed_inputs():
     ]
     for records in bad:
         with pytest.raises(ValueError):
-            ev.evaluate(records)
-    for kwargs in ({"resamples": 0}, {"resamples": True}, {"cost_budget": math.nan}, {"seed": True}):
+            evaluate(records)
+    for kwargs in (
+        {"resamples": 0},
+        {"resamples": True},
+        {"cost_budget": math.nan},
+        {"seed": True},
+    ):
         with pytest.raises(ValueError):
-            ev.evaluate(good, **kwargs)
+            evaluate(good, **kwargs)
 
 
 def test_rejects_unmeasured_cost_and_malformed_records():
@@ -56,6 +76,23 @@ def test_rejects_unmeasured_cost_and_malformed_records():
     ]
     for records in bad:
         with pytest.raises(ValueError):
-            ev.evaluate(records, cost_budget=0)
+            evaluate(records, cost_budget=0)
     with pytest.raises(ValueError):
-        ev.evaluate({"a": good})
+        evaluate({"a": good})
+
+
+def test_held_out_pools_must_be_declared_before_scoring():
+    import pytest
+
+    good = [rec("real", [False, True], [0, 1])] * 40
+    with pytest.raises(ValueError):  # no declaration at all
+        ev.evaluate(good)
+    for pools in ([], ["real", "real"], [""], "real", [1]):
+        with pytest.raises(ValueError):
+            ev.evaluate(good, held_out_pools=pools)
+    with pytest.raises(ValueError):  # undeclared scaffold pool leaks in
+        ev.evaluate(good + [rec("scaffold", [False, True], [0, 1])], held_out_pools=["real"])
+    r = ev.evaluate(good, held_out_pools=["real", "bench"])  # declared, unmeasured
+    assert r["missing_pools"] == ["bench"] and not r["adopt"]
+    r = ev.evaluate(good, held_out_pools=["real"])
+    assert r["held_out_pools"] == ["real"] and r["missing_pools"] == [] and r["adopt"]

@@ -20,3 +20,6 @@ would have picked a correct candidate more often than the current order.
   regression on real-code candidates.
 - Malformed records (unknown/missing fields, non-list candidates) and
   unmeasured cost reject with ValueError; missing cost is never 0.
+- Held-out pools are declared via `held_out_pools` before scoring:
+  undeclared-pool records reject; a declared pool with no records blocks
+  adoption (`missing_pools`), never silently dropped.

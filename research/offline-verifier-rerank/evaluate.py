@@ -13,7 +13,17 @@ import random
 from collections import defaultdict
 
 
-def evaluate(records, *, cost_budget=None, seed=0, resamples=2000):
+def evaluate(records, *, held_out_pools=None, cost_budget=None, seed=0, resamples=2000):
+    # Pre-registered: held-out pools declared before scoring; records from
+    # undeclared pools reject, declared-but-unmeasured pools block adoption.
+    if (
+        not isinstance(held_out_pools, (list, tuple))
+        or not held_out_pools
+        or any(not isinstance(p, str) or not p for p in held_out_pools)
+        or len(set(held_out_pools)) != len(held_out_pools)
+    ):
+        raise ValueError("held_out_pools must be declared: unique non-empty strings")
+    declared = set(held_out_pools)
     # records: dicts pool, correct(bool per candidate list order), scores, cost
     if not isinstance(records, (list, tuple)) or not records:
         raise ValueError("no records")
@@ -45,8 +55,8 @@ def evaluate(records, *, cost_budget=None, seed=0, resamples=2000):
             raise ValueError("scores must be finite numbers")
         if any(not isinstance(c, bool) for c in correct):
             raise ValueError("correct must be booleans")
-        if not isinstance(r.get("pool"), str) or not r["pool"]:
-            raise ValueError("pool must be a non-empty string")
+        if not isinstance(r.get("pool"), str) or r["pool"] not in declared:
+            raise ValueError("pool must be a declared held-out pool")
         cost = r["cost"]
         if (
             isinstance(cost, bool)
@@ -72,10 +82,21 @@ def evaluate(records, *, cost_budget=None, seed=0, resamples=2000):
         k: {"current": a[0] / a[2], "reranked": a[1] / a[2], "n": a[2]} for k, a in per.items()
     }
     cost_ok = cost_budget is None or all(r["cost"] <= cost_budget for r in records)
+    missing = sorted(declared - set(per))
     adopt = (
-        gain > 0
+        not missing
+        and gain > 0
         and ci[0] > 0
         and cost_ok
         and all(v["reranked"] >= v["current"] for v in pools.values())
     )
-    return {"n": n, "gain": gain, "ci95": ci, "pools": pools, "cost_ok": cost_ok, "adopt": adopt}
+    return {
+        "n": n,
+        "gain": gain,
+        "ci95": ci,
+        "pools": pools,
+        "cost_ok": cost_ok,
+        "held_out_pools": sorted(declared),
+        "missing_pools": missing,
+        "adopt": adopt,
+    }
