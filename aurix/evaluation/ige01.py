@@ -234,8 +234,11 @@ _ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div)
 # product" (or "...but the product") only "sum" is negated.
 # Contractions negate too: "doesn't/isn't/don’t return the sum" declares
 # no sum intent (straight or curly apostrophe), and so does "cannot".
+# Exclusion negates too: "anything except the sum" / "rather than
+# the sum" declare no sum intent.
 _NEGATION = re.compile(
-    r"(?:\b(?:not|never|no|without|cannot)\b|\b\w+n['\u2019]t\b)"
+    r"(?:\b(?:not|never|no|without|cannot|except|excluding)\b"
+    r"|\brather than\b|\b\w+n['\u2019]t\b)"
     r"(?:(?!\bbut\b)[^.;:,]){0,24}$"
 )
 
