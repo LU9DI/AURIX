@@ -58,8 +58,8 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         raise ValueError("min_gain must be declared: finite and >= 0")
     # Pre-registered: candidate pool size top_k declared before scoring;
     # mixing/expanding k post hoc (only where the verifier wins) inflates gain.
-    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 2:
-        raise ValueError("top_k must be declared: int >= 2")
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or not 2 <= top_k <= 1000:
+        raise ValueError("top_k must be declared: int in [2, 1000]")  # unbounded k = evaluator DoS
     # Pre-registered: CI level alpha declared before scoring; widening
     # alpha post hoc until the CI excludes 0 is not adoption evidence.
     if (
