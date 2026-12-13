@@ -18,3 +18,5 @@ would have picked a correct candidate more often than the current order.
   the declared held-out pool.
 - Report per-pool results separately; no pooled headline hiding a
   regression on real-code candidates.
+- Malformed records (unknown/missing fields, non-list candidates) and
+  unmeasured cost reject with ValueError; missing cost is never 0.

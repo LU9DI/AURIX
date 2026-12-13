@@ -41,3 +41,21 @@ def test_rejects_nonfinite_and_malformed_inputs():
     for kwargs in ({"resamples": 0}, {"resamples": True}, {"cost_budget": math.nan}, {"seed": True}):
         with pytest.raises(ValueError):
             ev.evaluate(good, **kwargs)
+
+
+def test_rejects_unmeasured_cost_and_malformed_records():
+    import pytest
+
+    good = rec("real", [False, True], [0, 1])
+    bad = [
+        [{k: v for k, v in good.items() if k != "cost"}] * 40,  # unmeasured cost != 0
+        [dict(good, tuned_on_heldout=True)] * 40,  # unknown field
+        [dict(good, correct={True: 1, False: 2})] * 40,  # dict, not candidate list
+        [dict(good, scores={0: 0, 1: 1})] * 40,
+        [None] * 40,
+    ]
+    for records in bad:
+        with pytest.raises(ValueError):
+            ev.evaluate(records, cost_budget=0)
+    with pytest.raises(ValueError):
+        ev.evaluate({"a": good})
