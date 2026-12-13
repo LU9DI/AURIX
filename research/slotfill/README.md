@@ -1268,3 +1268,12 @@ proposta errada 0 (o fix exige dois guards novos, fora das formas de
 uma linha). **Acumulado held-out: 2/31** (1 overbroad r9 + 1 precisa
 r13). Generalização segue parcial: forma helper transfere entre repos;
 guard duplo novo não.
+
+Calibração pós-r13 (declarada, não é claim held-out): termos
+`isinstance` na extensão de condição (só operandos da comparação,
+só conectivo que aperta, forma prepended para short-circuit proteger
+a comparação), `_scope_names` registrando binds de topo do corpo da
+função (`for dim` estava fora do escopo) e stream type-guard em tier
+cedo. Remedição r13: tensor-name inalterado (73), shape-types
+`verified_proposal` em 43 candidatos com o par bool+int prepended.
+Acumulado held-out segue 2/31 até r14 com pool/regra declarados.

@@ -1546,17 +1546,20 @@ def _scope_names(source: str, line_index: int) -> list[str]:
                 record(elt, lineno)
 
     def scan(node: ast.AST, *, module: bool) -> None:
+        # The node itself counts: scanning a function-body statement
+        # directly must record its own bind (a top-level ``for dim``
+        # or ``elements = 1``), not only binds nested inside it.
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if module:
+                bound[node.name] = node.lineno - 1
+            return  # nested bodies bind their own scope
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                record(target, node.lineno - 1)
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.For)):
+            record(node.target, node.lineno - 1)
         for child in ast.iter_child_nodes(node):
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                if module:
-                    bound[child.name] = child.lineno - 1
-                continue  # nested bodies bind their own scope
-            if isinstance(child, ast.Assign):
-                for target in child.targets:
-                    record(target, child.lineno - 1)
-            elif isinstance(child, (ast.AnnAssign, ast.AugAssign, ast.For)):
-                record(child.target, child.lineno - 1)
-            scan(child, module=False)
+            scan(child, module=module and isinstance(node, ast.Module))
 
     scan(tree, module=True)
     for node in tree.body:
@@ -1716,8 +1719,44 @@ def _condition_extension_candidates(
         for constant in constants:
             positive.append(f"{argument} in {constant}")
     positive = [term for term in positive if term not in stripped]
+    # Type-guard terms (declared calibration on the held-out r13
+    # shape-types failure, research/slotfill README): a comparison
+    # guard that admits bool/float/str operands is repaired by an
+    # isinstance disjunct/conjunct, a form no helper/constant term
+    # could express. Only comparison predicates gain them, only for
+    # plain in-scope names, form-major order so the bool+int pair for
+    # one argument stays diagonal-early.
+    type_terms: list[str] = []
+    if any(
+        isinstance(node, ast.Compare)
+        for node in predicates
+        for node in ast.walk(node)
+    ):
+        # Only comparison operands are plausible type-guard subjects;
+        # guarding an unrelated scope name dilutes the finite stream.
+        operand_names = {
+            child.id
+            for node in predicates
+            for child in ast.walk(node)
+            if isinstance(child, ast.Name)
+        }
+        plain = [
+            a for a in arguments if a.isidentifier() and a in operand_names
+        ]
+        for form in (
+            "isinstance({a}, bool)",
+            "not isinstance({a}, int)",
+            "not isinstance({a}, (tuple, list))",
+            "isinstance({a}, str)",
+        ):
+            type_terms.extend(form.format(a=a) for a in plain)
+        type_terms = [term for term in type_terms if term not in stripped]
     half = _MAX_EXTENSION_TERMS // 2
-    terms = positive[:half] + [f"not {term}" for term in positive[:half]]
+    terms = (
+        positive[:half]
+        + [f"not {term}" for term in positive[:half]]
+        + type_terms
+    )
     if not terms:
         return []
 
@@ -1750,16 +1789,19 @@ def _condition_extension_candidates(
             text = segment(node)
             if found is None or text is None:
                 continue
-            candidate = (
-                stripped[: found[0]]
-                + f"({text} {extension})"
-                + stripped[found[1] :]
-            )
-            if candidate != stripped and candidate not in seen:
-                seen.add(candidate)
-                rendered.append(candidate)
-                if len(rendered) >= _MAX_CONDITION_EXTENSION_PER_LINE:
-                    return rendered
+            forms = [f"({text} {extension})"]
+            if "isinstance(" in extension and extension.startswith("or "):
+                # A type guard appended after the comparison never
+                # runs for the operand it rejects (``1 <= '2'`` raises
+                # first); prepended, short-circuit protects it.
+                forms.insert(0, f"({extension[3:]} or {text})")
+            for form in forms:
+                candidate = stripped[: found[0]] + form + stripped[found[1] :]
+                if candidate != stripped and candidate not in seen:
+                    seen.add(candidate)
+                    rendered.append(candidate)
+                    if len(rendered) >= _MAX_CONDITION_EXTENSION_PER_LINE:
+                        return rendered
     return rendered
 
 def _ingredient_candidates(
@@ -3140,6 +3182,27 @@ def propose_slotfill_repair(
             if not first <= line_index <= last
         ]
         line_scope_names = _scope_names(instance.source, line_index)
+        condition_extensions = _condition_extension_candidates(
+            line.strip(), line_helpers, scope_constants, line_scope_names
+        )
+        # Type-guard extensions are finite and anchored like swaps;
+        # at the condition-extension tier the r13 shape-types pair was
+        # generated but never reached inside the budget (10 of 32
+        # tried), so they rank ahead of mold re-rolls, capped.
+        # Only the connective that tightens the guard: ``or`` on a
+        # negated guard, ``and`` on a positive one. The loosening
+        # variants can never repair a guard that admits too much.
+        tightening = (
+            " or " if line.strip().startswith(("if not", "while not")) else " and "
+        )
+        type_guards = [
+            c
+            for c in condition_extensions
+            if "isinstance(" in c and tightening in c
+        ][:16]
+        condition_extensions = [
+            c for c in condition_extensions if "isinstance(" not in c
+        ]
         for rendered, rank, stream_kind in (
             (_swap_candidates(line.strip()), _SWAP_RANK, "anchored_edit"),
             (
@@ -3159,13 +3222,9 @@ def propose_slotfill_repair(
                 _HELPER_RANK,
                 "helper_edit",
             ),
+            (type_guards, -4, "condition_extension"),
             (
-                _condition_extension_candidates(
-                    line.strip(),
-                    line_helpers,
-                    scope_constants,
-                    line_scope_names,
-                ),
+                condition_extensions,
                 _CONDITION_EXTENSION_RANK,
                 "condition_extension",
             ),
