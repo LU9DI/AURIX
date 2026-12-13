@@ -103,3 +103,21 @@ def test_bounded_cache_memoises_and_evicts(tmp_path):
     assert len(embedder._cache) == 2
     with pytest.raises(ValueError, match="cache_size"):
         StaticEmbedder(tmp_path, cache_size=-1)
+
+
+def test_rejects_duplicate_json_keys_and_bool_offsets(tmp_path):
+    _write_model(tmp_path)
+    (tmp_path / "tokenizer.json").write_text(
+        '{"model":{"vocab":{"[UNK]":1,"[UNK]":2}}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="tokenizer"):
+        StaticEmbedder(tmp_path)
+    _write_model(tmp_path)
+    raw = (tmp_path / "model.safetensors").read_bytes()
+    header_len = struct.unpack("<Q", raw[:8])[0]
+    header = json.loads(raw[8:8 + header_len])
+    header["embeddings"]["data_offsets"] = [False, header["embeddings"]["data_offsets"][1]]
+    encoded = json.dumps(header).encode()
+    (tmp_path / "model.safetensors").write_bytes(
+        struct.pack("<Q", len(encoded)) + encoded + raw[8 + header_len:])
+    with pytest.raises(ValueError, match="data_offsets"):
+        StaticEmbedder(tmp_path)
