@@ -272,3 +272,9 @@ def test_scan_total_work_bounded():
     good = [rec("real", [False, True], [0, 1])] * 10001
     with pytest.raises(ValueError, match="scan work"):
         evaluate(good, top_k=1000, resamples=100)
+
+def test_declared_pools_must_not_exceed_records():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 40
+    with pytest.raises(ValueError, match="held_out_pools"):
+        evaluate(good, held_out_pools=[f"p{i}" for i in range(41)])
