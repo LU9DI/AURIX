@@ -13,7 +13,7 @@ import random
 from collections import defaultdict
 
 
-def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, seed=None, resamples=None, top_k=None):
+def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, seed=None, resamples=None, top_k=None, alpha=None):
     # Pre-registered: held-out pools declared before scoring; records from
     # undeclared pools reject, declared-but-unmeasured pools block adoption.
     if (
@@ -56,6 +56,11 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
     # mixing/expanding k post hoc (only where the verifier wins) inflates gain.
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 2:
         raise ValueError("top_k must be declared: int >= 2")
+    # Pre-registered: CI level alpha declared before scoring; widening
+    # alpha post hoc until the CI excludes 0 is not adoption evidence.
+    if (isinstance(alpha, bool) or not isinstance(alpha, (int, float))
+            or not math.isfinite(alpha) or not 0 < alpha < 1):
+        raise ValueError("alpha must be declared: finite, 0 < alpha < 1")
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
     for r in records:
@@ -95,7 +100,7 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
     gain = sum(diffs) / n
     rng = random.Random(seed)
     boots = sorted(sum(diffs[rng.randrange(n)] for _ in range(n)) / n for _ in range(resamples))
-    ci = (boots[int(0.025 * resamples)], boots[min(resamples - 1, int(0.975 * resamples))])
+    ci = (boots[int(alpha / 2 * resamples)], boots[min(resamples - 1, int((1 - alpha / 2) * resamples))])
     pools = {
         k: {"current": a[0] / a[2], "reranked": a[1] / a[2], "n": a[2]} for k, a in per.items()
     }
@@ -119,6 +124,7 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         "seed": seed,
         "resamples": resamples,
         "top_k": top_k,
+        "alpha": alpha,
         "held_out_pools": sorted(declared),
         "missing_pools": missing,
         "adopt": adopt,
