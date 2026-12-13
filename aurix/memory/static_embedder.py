@@ -40,6 +40,16 @@ _MAX_MODEL_BYTES = 512 * 1024 * 1024
 _DTYPES = {"F32": ("f", 4), "F16": ("e", 2), "BF16": (None, 2)}
 
 
+def _strict_json(raw: str | bytes):
+    def hook(pairs):
+        out = {}
+        for k, v in pairs:
+            if k in out: raise ValueError(f"duplicate JSON key: {k}")
+            out[k] = v
+        return out
+    return json.loads(raw, object_pairs_hook=hook)
+
+
 def _is_punctuation(char: str) -> bool:
     return unicodedata.category(char).startswith("P") or char in "$+<=>^`|~"
 
@@ -70,7 +80,7 @@ class StaticEmbedder:
     @staticmethod
     def _load_vocab(path: Path) -> dict[str, int]:
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+            payload = _strict_json(path.read_text(encoding="utf-8"))
             vocab = payload["model"]["vocab"]
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"unreadable tokenizer.json: {path}") from exc
@@ -97,7 +107,7 @@ class StaticEmbedder:
         if not 0 < header_len <= _MAX_HEADER_BYTES or 8 + header_len > len(raw):
             raise ValueError("model.safetensors header length is invalid")
         try:
-            header = json.loads(raw[8 : 8 + header_len])
+            header = _strict_json(raw[8 : 8 + header_len])
             spec = header["embeddings"]
             dtype, shape, offsets = spec["dtype"], spec["shape"], spec["data_offsets"]
         except (ValueError, KeyError, TypeError) as exc:
@@ -115,8 +125,8 @@ class StaticEmbedder:
         start, end = offsets
         data = raw[8 + header_len :]
         if (
-            not isinstance(start, int)
-            or not isinstance(end, int)
+            isinstance(start, bool) or not isinstance(start, int)
+            or isinstance(end, bool) or not isinstance(end, int)
             or not 0 <= start <= end <= len(data)
             or end - start != rows * dimensions * width
         ):
