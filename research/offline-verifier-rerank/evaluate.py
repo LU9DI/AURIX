@@ -13,7 +13,7 @@ import random
 from collections import defaultdict
 
 
-def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, seed=None, resamples=None, top_k=None, alpha=None):
+def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, seed=None, resamples=None, top_k=None, alpha=None, min_pool_n=None):
     # Pre-registered: held-out pools declared before scoring; records from
     # undeclared pools reject, declared-but-unmeasured pools block adoption.
     if (
@@ -65,6 +65,11 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         or not 0 < alpha < 1
     ):
         raise ValueError("alpha must be declared: finite, 0 < alpha < 1")
+    # Pre-registered: minimum records per pool declared before scoring;
+    # a pool measured on a handful of records cannot clear the
+    # no-regression gate (undeclared floor is not 1).
+    if isinstance(min_pool_n, bool) or not isinstance(min_pool_n, int) or min_pool_n < 1:
+        raise ValueError("min_pool_n must be declared: int >= 1")
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
     for r in records:
@@ -110,8 +115,10 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
     }
     cost_ok = all(r["cost"] <= cost_budget for r in records)
     missing = sorted(declared - set(per))
+    insufficient = sorted(k for k, v in pools.items() if v["n"] < min_pool_n)
     adopt = (
         not missing
+        and not insufficient
         and gain > min_gain
         and ci[0] > 0
         and cost_ok
@@ -131,5 +138,7 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         "alpha": alpha,
         "held_out_pools": sorted(declared),
         "missing_pools": missing,
+        "min_pool_n": min_pool_n,
+        "insufficient_pools": insufficient,
         "adopt": adopt,
     }

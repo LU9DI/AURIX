@@ -40,3 +40,6 @@ would have picked a correct candidate more often than the current order.
 - CI level is declared via `alpha` before scoring (finite, 0<alpha<1):
   undeclared/invalid rejects, quantiles are alpha/2 and 1-alpha/2, and
   the result echoes `alpha` (widening alpha post hoc is not evidence).
+- Minimum pool size is declared via `min_pool_n` before scoring:
+  undeclared/invalid rejects, pools below it block adoption and are
+  listed in `insufficient_pools` (a tiny pool cannot clear no-regression).
