@@ -323,3 +323,17 @@ def test_nested_function_return_is_not_outer_intent():
     assert repair_intent_comparison_mismatch(src2) is None
     src3 = 'def outer(a, b):\n    """True if the sum is at most 10."""\n    def inner():\n        return a - b < 10\n'
     assert repair_intent_composed_mismatch(src3) is None
+
+
+def test_negated_negation_phrase_declares_nothing():
+    # "never not equal to" / "not no more than" negate a phrase that
+    # itself starts with a negation: abstain, do not rewrite.
+    src = 'def g(a, b):\n    """True when a is never not equal to b."""\n    return a == b\n'
+    assert repair_intent_comparison_mismatch(src) is None
+    src2 = 'def g(a, b):\n    """True when a is not no more than b."""\n    return a >= b\n'
+    assert repair_intent_comparison_mismatch(src2) is None
+    # The un-negated phrases still declare their intent.
+    src3 = 'def g(a, b):\n    """True when a is not equal to b."""\n    return a == b\n'
+    assert "return a != b" in repair_intent_comparison_mismatch(src3)
+    src4 = 'def g(a, b):\n    """True when a is no more than b."""\n    return a >= b\n'
+    assert "return a <= b" in repair_intent_comparison_mismatch(src4)
