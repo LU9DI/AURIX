@@ -44,7 +44,8 @@ def _strict_json(raw: str | bytes):
     def hook(pairs):
         out = {}
         for k, v in pairs:
-            if k in out: raise ValueError(f"duplicate JSON key: {k}")
+            if k in out:
+                raise ValueError(f"duplicate JSON key: {k}")
             out[k] = v
         return out
     return json.loads(raw, object_pairs_hook=hook)
