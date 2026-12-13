@@ -235,3 +235,11 @@ def test_bootstrap_bounds_declared():
         with pytest.raises(ValueError):
             evaluate(good, **kw)
     assert evaluate(good, seed=2**31 - 1)["seed"] == 2**31 - 1
+
+
+def test_held_out_pools_bounded():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 40
+    for pools in ([f"p{i}" for i in range(1001)], ["x" * 201]):
+        with pytest.raises(ValueError, match="held_out_pools"):
+            evaluate(good, held_out_pools=pools)
