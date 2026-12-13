@@ -31,10 +31,12 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         raise ValueError("no records")
     # Pre-registered: bootstrap seed/resamples declared before scoring;
     # undeclared defaults would let the CI be re-rolled post hoc.
-    if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 100:
-        raise ValueError("resamples must be declared: int >= 100")
-    if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError("seed must be declared: int")  # noqa: TRY004 - uniform ValueError API
+    # Bounded too: unbounded resamples is an evaluator DoS, and a seed
+    # outside portable RNG range is not reproducible across runtimes.
+    if isinstance(resamples, bool) or not isinstance(resamples, int) or not 100 <= resamples <= 100_000:
+        raise ValueError("resamples must be declared: int in [100, 100000]")
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**31:
+        raise ValueError("seed must be declared: int in [0, 2**31)")  # noqa: TRY004
     # Pre-registered: per-candidate budget declared before scoring; an
     # undeclared budget is not an unlimited one (never adopt on cost_ok).
     if (

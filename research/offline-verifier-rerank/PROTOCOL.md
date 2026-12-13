@@ -49,5 +49,7 @@ would have picked a correct candidate more often than the current order.
 - Declared pool names must be non-blank and distinct after stripping
   whitespace ("real" vs " real " is one pool declared twice); the
   stripped name is the pool identity for records and reporting.
+- Bootstrap bounds pre-declared: resamples in [100, 100000], seed in
+  [0, 2^31) (bounded cost, portable reproducibility).
 - Tied top scores earn no re-rank credit (current kept); choosing the
   correct tied candidate post hoc would inflate gain.

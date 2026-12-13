@@ -219,3 +219,11 @@ def test_pool_identity_is_stripped_name():
     assert r["adopt"] and list(r["pools"]) == ["real"] and r["held_out_pools"] == ["real"]
     r = evaluate([rec("real", [False, True], [0, 1])] * 40, held_out_pools=[" real "])
     assert r["adopt"] and r["missing_pools"] == []
+
+def test_bootstrap_bounds_declared():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 40
+    for kw in ({"resamples": 100_001}, {"seed": -1}, {"seed": 2**31}):
+        with pytest.raises(ValueError):
+            evaluate(good, **kw)
+    assert evaluate(good, seed=2**31 - 1)["seed"] == 2**31 - 1
