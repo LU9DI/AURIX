@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,5 +31,15 @@ class JSONLTelemetry:
         safe.setdefault("timestamp", datetime.now(UTC).isoformat())
         line = json.dumps(safe, ensure_ascii=False, separators=(",", ":"))
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with _LOCK, self.path.open("a", encoding="utf-8") as stream:
-            stream.write(line + "\n")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+        with _LOCK:
+            fd = os.open(self.path, flags, 0o600)
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    raise ValueError(f"telemetry path is not a regular file: {self.path}")
+                with os.fdopen(fd, "a", encoding="utf-8") as stream:
+                    fd = -1
+                    stream.write(line + "\n")
+            finally:
+                if fd >= 0:
+                    os.close(fd)
