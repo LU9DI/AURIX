@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import json
 import platform
 import statistics
@@ -282,8 +283,16 @@ def compare_reports(current: dict[str, Any], baseline: dict[str, Any]) -> dict[s
             report.get("per_case"), list
         ):
             raise ValueError(f"{label} report is missing metadata or per_case results")
-        if not isinstance(report.get("pass_rate"), (int, float)):
+        rate = report.get("pass_rate")
+        if (isinstance(rate, bool) or not isinstance(rate, (int, float))
+                or not math.isfinite(rate) or not 0.0 <= rate <= 1.0):
             raise ValueError(f"{label} report has no valid pass_rate")
+        reps = report.get("repetitions")
+        if isinstance(reps, bool) or not isinstance(reps, int) or reps < 1:
+            raise ValueError(f"{label} report has no valid repetitions")
+        ids = [item.get("id") for item in report["per_case"] if isinstance(item, dict)]
+        if len(ids) != len(report["per_case"]) or len(set(ids)) != len(ids):
+            raise ValueError(f"{label} report has duplicate or invalid per_case entries")
     current_meta, baseline_meta = current["metadata"], baseline["metadata"]
     if current_meta.get("suite_sha256") != baseline_meta.get("suite_sha256"):
         raise ValueError("Cannot compare reports from different benchmark suites")
