@@ -251,3 +251,11 @@ def test_bootstrap_total_work_bounded():
     with pytest.raises(ValueError, match="bootstrap work"):
         evaluate(good, resamples=100_000)
     assert evaluate(good, resamples=2000)["n"] == 101
+
+
+def test_min_gain_above_one_rejected():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 40
+    with pytest.raises(ValueError, match="min_gain"):
+        evaluate(good, min_gain=5)
+    assert evaluate(good, min_gain=0.05)["min_gain"] == 0.05

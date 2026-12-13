@@ -54,9 +54,11 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         isinstance(min_gain, bool)
         or not isinstance(min_gain, (int, float))
         or not math.isfinite(min_gain)
-        or min_gain < 0
+        or not 0 <= min_gain <= 1
     ):
-        raise ValueError("min_gain must be declared: finite and >= 0")
+        # Gain is in [-1,1]; a floor above 1 is unattainable (typo, e.g.
+        # percent 5 for 0.05) and would silently block every adoption.
+        raise ValueError("min_gain must be declared: finite, 0 <= min_gain <= 1")
     # Pre-registered: candidate pool size top_k declared before scoring;
     # mixing/expanding k post hoc (only where the verifier wins) inflates gain.
     if isinstance(top_k, bool) or not isinstance(top_k, int) or not 2 <= top_k <= 1000:
