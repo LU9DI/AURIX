@@ -1249,3 +1249,22 @@ espectro 1 falha/3 linhas localizadas. Não é claim held-out novo:
 acumulado segue 1/29 até uma r13 com pool/regra declarados antes de
 medir. Diluição segue alta (96 compostos tentados antes do par) —
 ranking moldes × edits finitos é o próximo gargalo de busca.
+
+## Held-out r13, pool HPSI (2026-12-12)
+
+Pool novo, regra declarada antes de medir (estatísticas apenas):
+oldest-first non-merge do HPSI, primeiros três commits distintos com
+arquivo `.py` de produção com deleções 1–3 e adições ≤20, menor arquivo
+de cada um: `87164e2` reader, `d00b350` format, `5685fa1`
+`__init__`. O terceiro é só docstring/export, sem núcleo defeituoso:
+declarado e excluído, restam duas instâncias. Gerador congelado
+(SHA-256 no runner), sem calibração, orçamento 300, corpus 50.
+
+Resultado: **r13 = 1/2** (`results-heldout-r13-hpsi-2026-12-12.json`).
+Tensor-name: `verified_proposal` em 73 candidatos, linha exata do fix
+(`if not is_valid_tensor_name(name):`, helper_edit) — primeira proposta
+held-out precisa, não overbroad. Shape-types: `budget_exhausted` 300,
+proposta errada 0 (o fix exige dois guards novos, fora das formas de
+uma linha). **Acumulado held-out: 2/31** (1 overbroad r9 + 1 precisa
+r13). Generalização segue parcial: forma helper transfere entre repos;
+guard duplo novo não.
