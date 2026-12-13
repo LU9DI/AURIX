@@ -16,9 +16,13 @@ def get_workspace() -> Path:
     return Path(os.getenv("AURIX_WORKSPACE", ".")).expanduser().resolve()
 
 
-def get_max_steps() -> int:
+def get_env_int(name: str, default: int, low: int, high: int) -> int:
     try:
-        value = int(os.getenv("AURIX_MAX_STEPS", "6"))
+        value = int(os.getenv(name, str(default)))
     except ValueError:
-        value = 6
-    return max(1, min(value, 20))
+        value = default
+    return max(low, min(value, high))
+
+
+def get_max_steps() -> int:
+    return get_env_int("AURIX_MAX_STEPS", 6, 1, 20)

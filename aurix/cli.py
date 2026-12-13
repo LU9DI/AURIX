@@ -7,7 +7,7 @@ from pathlib import Path
 from aurix.agents import ROLES, AgentManager
 from aurix.audit import audit_proposal
 from aurix.autonomy import AutonomousKernel, StudyQueue
-from aurix.config import get_max_steps
+from aurix.config import get_env_int, get_max_steps
 from aurix.diagnostics import run_diagnostics
 from aurix.documents import analyze_document
 from aurix.evaluation.autonomous import run_autonomous_benchmark
@@ -639,8 +639,8 @@ def main() -> None:
                 if searx_url:
                     research_adapter = SearxResearchAdapter(
                         searx_url,
-                        max_results=int(os.getenv("AURIX_RESEARCH_MAX_RESULTS", "3")),
-                        max_chars=int(os.getenv("AURIX_RESEARCH_MAX_CHARS", "12000")),
+                        max_results=get_env_int("AURIX_RESEARCH_MAX_RESULTS", 3, 1, 50),
+                        max_chars=get_env_int("AURIX_RESEARCH_MAX_CHARS", 12000, 1, 1_000_000),
                         fetch_pages=os.getenv("AURIX_RESEARCH_FETCH_PAGES", "true").lower()
                         not in {"0", "false", "no", "off"},
                     )
