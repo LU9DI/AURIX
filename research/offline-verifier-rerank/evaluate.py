@@ -81,6 +81,10 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
     # unbounded is an evaluator DoS even with each factor capped alone.
     if len(records) * resamples > 10_000_000:
         raise ValueError("bootstrap work bound: records*resamples <= 10000000")
+    # Pre-registered: candidate-scan work bounded too; records*top_k
+    # unbounded is an evaluator DoS even with bootstrap work capped.
+    if len(records) * top_k > 10_000_000:
+        raise ValueError("scan work bound: records*top_k <= 10000000")
     # Pre-registered: minimum records per pool declared before scoring;
     # a pool measured on a handful of records cannot clear the
     # no-regression gate (undeclared floor is not 1).
