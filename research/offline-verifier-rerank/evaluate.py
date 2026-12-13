@@ -13,7 +13,7 @@ import random
 from collections import defaultdict
 
 
-def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, seed=0, resamples=2000):
+def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, seed=None, resamples=None):
     # Pre-registered: held-out pools declared before scoring; records from
     # undeclared pools reject, declared-but-unmeasured pools block adoption.
     if (
@@ -27,10 +27,12 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
     # records: dicts pool, correct(bool per candidate list order), scores, cost
     if not isinstance(records, (list, tuple)) or not records:
         raise ValueError("no records")
+    # Pre-registered: bootstrap seed/resamples declared before scoring;
+    # undeclared defaults would let the CI be re-rolled post hoc.
     if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 100:
-        raise ValueError("resamples must be an int >= 100")
+        raise ValueError("resamples must be declared: int >= 100")
     if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError("seed must be an int")  # noqa: TRY004 - uniform ValueError API
+        raise ValueError("seed must be declared: int")  # noqa: TRY004 - uniform ValueError API
     # Pre-registered: per-candidate budget declared before scoring; an
     # undeclared budget is not an unlimited one (never adopt on cost_ok).
     if (
@@ -110,6 +112,8 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         "cost_ok": cost_ok,
         "cost_budget": cost_budget,
         "min_gain": min_gain,
+        "seed": seed,
+        "resamples": resamples,
         "held_out_pools": sorted(declared),
         "missing_pools": missing,
         "adopt": adopt,

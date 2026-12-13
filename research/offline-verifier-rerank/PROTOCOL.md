@@ -30,3 +30,6 @@ would have picked a correct candidate more often than the current order.
   declared floor rejects with ValueError (undeclared is not zero); adoption
   requires `gain > min_gain` in addition to the bootstrap CI excluding 0,
   and the result echoes `min_gain` for audit.
+- Bootstrap `seed`/`resamples` are declared before scoring: undeclared
+  rejects with ValueError (no silent defaults to re-roll the CI post
+  hoc), and the result echoes both for audit/reproduction.
