@@ -47,6 +47,7 @@ would have picked a correct candidate more often than the current order.
   (`alpha*resamples >= 2`); otherwise the lower quantile is just the
   minimum bootstrap and the declared alpha was never measured.
 - Declared pool names must be non-blank and distinct after stripping
-  whitespace ("real" vs " real " is one pool declared twice).
+  whitespace ("real" vs " real " is one pool declared twice); the
+  stripped name is the pool identity for records and reporting.
 - Tied top scores earn no re-rank credit (current kept); choosing the
   correct tied candidate post hoc would inflate gain.
