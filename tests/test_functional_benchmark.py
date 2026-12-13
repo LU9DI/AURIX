@@ -96,3 +96,15 @@ def test_functional_suite_fingerprint_uses_relative_paths(tmp_path):
     first_report = run_functional_benchmark(first, confirm=True, timeout_seconds=10)
     second_report = run_functional_benchmark(second, confirm=True, timeout_seconds=10)
     assert first_report["metadata"]["suite_sha256"] == second_report["metadata"]["suite_sha256"]
+
+
+def test_suite_rejects_unknown_and_duplicate_fields(tmp_path):
+    suite = _make_suite(tmp_path)
+    data = json.loads(suite.read_text(encoding="utf-8"))
+    data[0]["expect_candidate_passed_typo"] = True
+    suite.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown field"):
+        load_functional_suite(suite)
+    suite.write_text('[{"id": "a", "id": "b"}]', encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate JSON field"):
+        load_functional_suite(suite)

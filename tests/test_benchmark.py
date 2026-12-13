@@ -307,3 +307,13 @@ def test_benchmark_rejects_non_boolean_evidence_requirements():
 
     with pytest.raises(ValueError, match="require_patch_proposal must be a boolean"):
         run_benchmark(TraceOrchestrator(), [{"task": "x", "require_patch_proposal": "yes"}])
+
+
+def test_load_cases_rejects_unknown_and_duplicate_fields(tmp_path):
+    suite = tmp_path / "suite.json"
+    suite.write_text('[{"task": "x", "must_contain_typo": ["y"]}]', encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown field"):
+        load_cases(suite)
+    suite.write_text('[{"task": "x", "task": "y"}]', encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate JSON field"):
+        load_cases(suite)

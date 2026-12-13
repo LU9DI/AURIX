@@ -20,6 +20,16 @@ from aurix.tools.execution import IsolationMode, run_test_suite
 from aurix.tools.git_safe import run_git
 
 _MAX_CASES = 100
+_CASE_FIELDS = frozenset({"id", "fixture", "patch", "suite", "expect_baseline_passed", "expect_candidate_passed"})
+
+def _strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON field: {key}")
+        result[key] = value
+    return result
+
 _MAX_PATCH_BYTES = 1_000_000
 
 
@@ -38,8 +48,8 @@ def load_functional_suite(path: str | Path) -> tuple[Path, list[dict[str, Any]]]
         raise ValueError("Functional suite must be a JSON file")
     root = suite_file.parent.resolve(strict=True)
     try:
-        payload = json.loads(suite_file.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        payload = json.loads(suite_file.read_text(encoding="utf-8"), object_pairs_hook=_strict_object)
+    except (json.JSONDecodeError, ValueError) as exc:
         raise ValueError(f"Invalid functional suite JSON: {exc}") from exc
     if not isinstance(payload, list) or not payload or len(payload) > _MAX_CASES:
         raise ValueError(f"Functional suite must contain 1-{_MAX_CASES} cases")
@@ -48,6 +58,9 @@ def load_functional_suite(path: str | Path) -> tuple[Path, list[dict[str, Any]]]
     for index, case in enumerate(payload):
         if not isinstance(case, dict):
             raise ValueError(f"Case {index} must be an object")
+        unknown = sorted(set(case) - _CASE_FIELDS)
+        if unknown:
+            raise ValueError(f"Case {index}: unknown field(s): {', '.join(unknown)}")
         case_id = case.get("id")
         if not isinstance(case_id, str) or not case_id.strip() or case_id in seen:
             raise ValueError(f"Case {index} requires a unique non-empty id")
