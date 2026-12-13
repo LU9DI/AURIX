@@ -27,7 +27,9 @@ def test_verdict_gates():
 
 
 def test_rerank_score_bands_verdict():
-    import glob, importlib.util, json, pathlib
+    import glob
+    import json
+    import pathlib
     root = pathlib.Path(__file__).parent.parent / "research/slotfill"
     spec = importlib.util.spec_from_file_location(
         "rerank", root / "rerank_score_bands.py")

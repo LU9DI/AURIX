@@ -8,7 +8,9 @@ itself already rejected; this only reorders logged candidates, no new
 generation, default ordering untouched.
 """
 from __future__ import annotations
-import glob, json, pathlib
+import glob
+import json
+import pathlib
 
 
 def rerank(records):
@@ -19,7 +21,8 @@ def rerank(records):
     out = []
     while any(queues):
         for q in queues:
-            if q: out.append(q.pop(0))
+            if q:
+                out.append(q.pop(0))
     return out
 
 
