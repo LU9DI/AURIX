@@ -20,3 +20,24 @@ def test_gain_adopted_only_with_ci_and_no_pool_regression():
     r = ev.evaluate([rec("a", [False, True], [0, 1])] * 40 + [rec("b", [True, False], [0, 1])] * 5)
     assert not r["adopt"]  # pool b regresses
     assert not ev.evaluate([rec("a", [False, True], [0, 1], cost=9)] * 40, cost_budget=1)["adopt"]
+
+
+def test_rejects_nonfinite_and_malformed_inputs():
+    import math
+
+    import pytest
+
+    good = [rec("real", [False, True], [0, 1])] * 40
+    bad = [
+        [rec("real", [False, True], [0, math.inf])] * 40,
+        [rec("real", [False, True], [0, math.nan])] * 40,
+        [rec("real", ["no", "yes"], [0, 1])] * 40,
+        [rec("real", [False, True], [0, 1], cost=math.nan)] * 40,
+        [rec("", [False, True], [0, 1])] * 40,
+    ]
+    for records in bad:
+        with pytest.raises(ValueError):
+            ev.evaluate(records)
+    for kwargs in ({"resamples": 0}, {"resamples": True}, {"cost_budget": math.nan}, {"seed": True}):
+        with pytest.raises(ValueError):
+            ev.evaluate(good, **kwargs)
