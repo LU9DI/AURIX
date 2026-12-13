@@ -190,4 +190,5 @@ def test_min_pool_n_declared_and_blocks_tiny_pool():
     assert not r["adopt"] and r["insufficient_pools"]==["b"] and r["min_pool_n"]==10
     assert evaluate(recs,min_pool_n=5)["adopt"]
     for bad in (None,0,True,1.5):
-        with pytest.raises(ValueError): evaluate(recs,min_pool_n=bad)
+        with pytest.raises(ValueError):
+            evaluate(recs, min_pool_n=bad)
