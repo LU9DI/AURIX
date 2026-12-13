@@ -278,3 +278,10 @@ def test_declared_pools_must_not_exceed_records():
     good = [rec("real", [False, True], [0, 1])] * 40
     with pytest.raises(ValueError, match="held_out_pools"):
         evaluate(good, held_out_pools=[f"p{i}" for i in range(41)])
+
+def test_alpha_above_half_rejected():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 40
+    with pytest.raises(ValueError, match="alpha"):
+        evaluate(good, alpha=0.9)
+    assert evaluate(good, alpha=0.5)["alpha"] == 0.5
