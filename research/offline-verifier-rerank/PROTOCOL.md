@@ -37,3 +37,6 @@ would have picked a correct candidate more often than the current order.
   rejects with ValueError, every record must carry exactly `top_k`
   candidates (mixing/expanding k post hoc inflates gain), and the result
   echoes `top_k` for audit.
+- CI level is declared via `alpha` before scoring (finite, 0<alpha<1):
+  undeclared/invalid rejects, quantiles are alpha/2 and 1-alpha/2, and
+  the result echoes `alpha` (widening alpha post hoc is not evidence).
