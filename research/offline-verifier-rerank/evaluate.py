@@ -19,8 +19,8 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
     if (
         not isinstance(held_out_pools, (list, tuple))
         or not held_out_pools
-        or any(not isinstance(p, str) or not p for p in held_out_pools)
-        or len(set(held_out_pools)) != len(held_out_pools)
+        or any(not isinstance(p, str) or not p.strip() for p in held_out_pools)
+        or len({p.strip() for p in held_out_pools}) != len(held_out_pools)
     ):
         raise ValueError("held_out_pools must be declared: unique non-empty strings")
     declared = set(held_out_pools)
