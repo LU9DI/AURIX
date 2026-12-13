@@ -38,6 +38,7 @@ from aurix.tools.verification import verify_proposal
 from aurix.tools.workspace import build_workspace_context
 
 
+
 def _write_output_text(path: Path, text: str) -> None:
     """Write CLI output without following a pre-planted symlink."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -979,7 +980,9 @@ def main() -> None:
     if args.test_isolation == "docker" and not args.sandbox_image:
         parser.error("--test-isolation docker requires --sandbox-image")
 
-    if args.memory_embedder_dir and not (args.memory_search is not None or args.use_memory_context):
+    if args.memory_embedder_dir and not (
+        args.memory_search is not None or args.use_memory_context
+    ):
         parser.error("--memory-embedder-dir requires --memory-search or --use-memory-context")
     if args.memory_lexical_weight is not None and not args.memory_embedder_dir:
         parser.error("--memory-lexical-weight requires --memory-embedder-dir")
@@ -1032,10 +1035,14 @@ def main() -> None:
                 }
             else:
                 embedder = (
-                    StaticEmbedder(args.memory_embedder_dir) if args.memory_embedder_dir else None
+                    StaticEmbedder(args.memory_embedder_dir)
+                    if args.memory_embedder_dir
+                    else None
                 )
                 lexical_weight = (
-                    args.memory_lexical_weight if args.memory_lexical_weight is not None else 0.65
+                    args.memory_lexical_weight
+                    if args.memory_lexical_weight is not None
+                    else 0.65
                 )
                 records = retrieve_memories(
                     store,
@@ -1053,7 +1060,9 @@ def main() -> None:
                     "scope": args.memory_scope,
                     "count": len(records),
                     "records": records,
-                    "retrieval": ("hybrid_static_embedding" if embedder else "lexical_overlap"),
+                    "retrieval": (
+                        "hybrid_static_embedding" if embedder else "lexical_overlap"
+                    ),
                     "semantic_search": embedder is not None,
                 }
                 result["min_score"] = args.memory_min_score or 0.0
