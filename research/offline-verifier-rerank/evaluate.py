@@ -98,8 +98,12 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         ):
             raise ValueError("cost must be finite and >= 0")
         cur = bool(correct[0])
-        best = max(range(len(scores)), key=lambda i: scores[i])
-        re = bool(correct[best])
+        # Pre-registered tie rule: a tied top score earns no re-rank
+        # credit (keep current); picking the correct tied candidate
+        # post hoc would inflate gain.
+        top = max(scores)
+        winners = [i for i, s in enumerate(scores) if s == top]
+        re = bool(correct[winners[0]]) if len(winners) == 1 else cur
         diffs.append(int(re) - int(cur))
         a = per[r["pool"]]
         a[0] += cur
