@@ -1217,3 +1217,35 @@ scaffold sem docstring). Resultado: **r12 = 0/1**
 `results-heldout-r12-aegis-2026-12-12.json`). **Acumulado held-out:
 1/29** (o 1 é a proposta overbroad da r9). Sem calibração nesta
 rodada; generalização segue o gargalo.
+
+## Oráculo sem pytest + par cruzado deletion×helper (2026-12-12, calibração r12)
+
+Diagnóstico da r12: a medição rodou num ambiente sem pytest — o
+`import pytest` do oráculo morria antes de qualquer teste, todo
+candidato falhava e o espectro localizava nada (`spectrum 0/0` no
+JSON). A rodada mediu o ambiente, não o gerador; o acumulado
+held-out 1/29 fica como registrado, sem reescrever a evidência.
+Correções, calibração declarada neste caso:
+
+1. Os runners do oráculo e do espectro instalam um stub mínimo
+   `raises`/`fail` (com `Failed` derivando de `BaseException`, como o
+   real) só quando o pytest real não importa. Regressão com pytest
+   quebrado no `PYTHONPATH`.
+2. As formas helper nunca parseavam linha `if`/`while` (header não
+   parseia sozinho): geravam zero candidatos em linhas de guard.
+   Parse com corpo `pass`, como a deleção já fazia; e uma cadeia
+   atributo/chamada inline vira "whole" substituível por helper sobre
+   subexpressão contida (`ip_address(host).is_loopback` ->
+   `_is_loopback_host(host)`).
+3. Par cruzado: deleção de conjuncto (segmento, sem re-renderizar o
+   BoolOp) + substituição helper, diagonal, substituições verdadeiras
+   antes de wraps, rank 4. Nem a deleção nem a substituição sozinhas
+   passam neste caso; pares anchored só pareavam edits anchored.
+
+Remedição da r12 como calibração (`results-heldout-r12-recalibration-2026-12-12.json`):
+**verified_proposal em 258 candidatos**, linha exata do fix
+(`if any(not _is_loopback_host(endpoint.host) for endpoint in endpoints):`),
+espectro 1 falha/3 linhas localizadas. Não é claim held-out novo:
+acumulado segue 1/29 até uma r13 com pool/regra declarados antes de
+medir. Diluição segue alta (96 compostos tentados antes do par) —
+ranking moldes × edits finitos é o próximo gargalo de busca.
