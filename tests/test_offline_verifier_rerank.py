@@ -212,3 +212,10 @@ def test_pool_names_nonblank_distinct_after_strip():
     for pools in ([" "], ["real", " real "], ["real", "real "]):
         with pytest.raises(ValueError, match="held_out_pools"):
             evaluate(good, held_out_pools=pools)
+
+def test_pool_identity_is_stripped_name():
+    recs = [rec(" real ", [False, True], [0, 1])] * 40
+    r = evaluate(recs, held_out_pools=["real"])
+    assert r["adopt"] and list(r["pools"]) == ["real"] and r["held_out_pools"] == ["real"]
+    r = evaluate([rec("real", [False, True], [0, 1])] * 40, held_out_pools=[" real "])
+    assert r["adopt"] and r["missing_pools"] == []

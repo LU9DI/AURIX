@@ -23,7 +23,9 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         or len({p.strip() for p in held_out_pools}) != len(held_out_pools)
     ):
         raise ValueError("held_out_pools must be declared: unique non-empty strings")
-    declared = set(held_out_pools)
+    # Pool identity is the stripped name everywhere: declaring " real "
+    # and logging "real" is one pool, not a missing+undeclared pair.
+    declared = {p.strip() for p in held_out_pools}
     # records: dicts pool, correct(bool per candidate list order), scores, cost
     if not isinstance(records, (list, tuple)) or not records:
         raise ValueError("no records")
@@ -92,7 +94,8 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
             raise ValueError("scores must be finite numbers")
         if any(not isinstance(c, bool) for c in correct):
             raise ValueError("correct must be booleans")
-        if not isinstance(r.get("pool"), str) or r["pool"] not in declared:
+        pool = r["pool"].strip() if isinstance(r.get("pool"), str) else None
+        if pool not in declared:
             raise ValueError("pool must be a declared held-out pool")
         cost = r["cost"]
         if (
@@ -110,7 +113,7 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         winners = [i for i, s in enumerate(scores) if s == top]
         re = bool(correct[winners[0]]) if len(winners) == 1 else cur
         diffs.append(int(re) - int(cur))
-        a = per[r["pool"]]
+        a = per[pool]
         a[0] += cur
         a[1] += re
         a[2] += 1
