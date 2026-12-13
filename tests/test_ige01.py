@@ -312,3 +312,14 @@ def test_async_function_intent_mismatch_repaired():
     assert "return a <= b" in repair_intent_comparison_mismatch(src2)
     src3 = 'async def h(a, b):\n    """True if the sum is at most 10."""\n    return a - b < 10\n'
     assert "return a + b <= 10" in repair_intent_composed_mismatch(src3)
+
+
+def test_nested_function_return_is_not_outer_intent():
+    # The outer docstring declares nothing about a nested function's
+    # return: all three skills must abstain, not rewrite inner code.
+    src = 'def outer(a, b):\n    """Return the sum."""\n    def inner():\n        return a - b\n'
+    assert repair_intent_operator_mismatch(src) is None
+    src2 = 'def outer(a, b):\n    """True if a is at most b."""\n    def inner():\n        return a < b\n'
+    assert repair_intent_comparison_mismatch(src2) is None
+    src3 = 'def outer(a, b):\n    """True if the sum is at most 10."""\n    def inner():\n        return a - b < 10\n'
+    assert repair_intent_composed_mismatch(src3) is None
