@@ -22,6 +22,8 @@ def evaluate(records, **kw):
     )
     kw.setdefault("cost_budget", 1)
     kw.setdefault("min_gain", 0)
+    kw.setdefault("seed", 0)
+    kw.setdefault("resamples", 2000)
     return ev.evaluate(records, **kw)
 
 
@@ -91,12 +93,12 @@ def test_held_out_pools_must_be_declared_before_scoring():
         ev.evaluate(good)
     for pools in ([], ["real", "real"], [""], "real", [1]):
         with pytest.raises(ValueError):
-            ev.evaluate(good, held_out_pools=pools, cost_budget=1, min_gain=0)
+            ev.evaluate(good, held_out_pools=pools, cost_budget=1, min_gain=0, seed=0, resamples=2000)
     with pytest.raises(ValueError):  # undeclared scaffold pool leaks in
-        ev.evaluate(good + [rec("scaffold", [False, True], [0, 1])], held_out_pools=["real"], cost_budget=1, min_gain=0)
-    r = ev.evaluate(good, held_out_pools=["real", "bench"], cost_budget=1, min_gain=0)  # declared, unmeasured
+        ev.evaluate(good + [rec("scaffold", [False, True], [0, 1])], held_out_pools=["real"], cost_budget=1, min_gain=0, seed=0, resamples=2000)
+    r = ev.evaluate(good, held_out_pools=["real", "bench"], cost_budget=1, min_gain=0, seed=0, resamples=2000)  # declared, unmeasured
     assert r["missing_pools"] == ["bench"] and not r["adopt"]
-    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=0)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=0, seed=0, resamples=2000)
     assert r["held_out_pools"] == ["real"] and r["missing_pools"] == [] and r["adopt"]
 
 
@@ -109,9 +111,9 @@ def test_cost_budget_must_be_declared_before_scoring():
     for budget in (True, -1, "1"):
         with pytest.raises(ValueError):
             ev.evaluate(good, held_out_pools=["real"], cost_budget=budget, min_gain=0)
-    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=0)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=0, seed=0, resamples=2000)
     assert r["cost_budget"] == 1 and not r["cost_ok"] and not r["adopt"]
-    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=999, min_gain=0)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=999, min_gain=0, seed=0, resamples=2000)
     assert r["cost_ok"] and r["adopt"]
 
 
@@ -125,8 +127,26 @@ def test_min_gain_must_be_declared_before_scoring():
         ev.evaluate(good, held_out_pools=["real"], cost_budget=1)
     for floor in (True, -0.1, math.nan, math.inf, "0"):
         with pytest.raises(ValueError):
-            ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=floor)
-    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=0.5)
+            ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=floor, seed=0, resamples=2000)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=0.5, seed=0, resamples=2000)
     assert r["min_gain"] == 0.5 and r["adopt"]
-    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=1)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=1, seed=0, resamples=2000)
     assert not r["adopt"]  # gain == floor: trivial-vs-declared, do not adopt
+
+
+def test_bootstrap_seed_and_resamples_must_be_declared():
+    import pytest
+
+    good = [rec("real", [False, True], [0, 1])] * 40
+    base = dict(held_out_pools=["real"], cost_budget=1, min_gain=0)
+    with pytest.raises(ValueError):  # undeclared: no silent defaults
+        ev.evaluate(good, **base)
+    with pytest.raises(ValueError):
+        ev.evaluate(good, seed=0, **base)
+    with pytest.raises(ValueError):
+        ev.evaluate(good, resamples=2000, **base)
+    for kw in ({"seed": True, "resamples": 2000}, {"seed": 0, "resamples": 99}):
+        with pytest.raises(ValueError):
+            ev.evaluate(good, **base, **kw)
+    r = ev.evaluate(good, seed=7, resamples=500, **base)
+    assert r["seed"] == 7 and r["resamples"] == 500 and r["adopt"]
