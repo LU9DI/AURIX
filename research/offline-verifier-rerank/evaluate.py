@@ -73,9 +73,9 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         isinstance(alpha, bool)
         or not isinstance(alpha, (int, float))
         or not math.isfinite(alpha)
-        or not 0 < alpha < 1
+        or not 0 < alpha <= 0.5
     ):
-        raise ValueError("alpha must be declared: finite, 0 < alpha < 1")
+        raise ValueError("alpha must be declared: finite, 0 < alpha <= 0.5")  # >0.5 = CI level below 50%, adoption gate too weak
     # Pre-registered: alpha/resamples must resolve both CI tails; with
     # alpha*resamples < 2 the lower quantile index is 0 (the minimum
     # bootstrap), so the declared alpha is not the alpha measured.
