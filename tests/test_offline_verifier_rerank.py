@@ -224,7 +224,8 @@ def test_pool_identity_is_stripped_name():
 def test_top_k_bounded():
     import pytest
     good = [rec("real", [False, True], [0, 1])] * 40
-    with pytest.raises(ValueError, match="top_k"): evaluate(good, top_k=1001)
+    with pytest.raises(ValueError, match="top_k"):
+        evaluate(good, top_k=1001)
 
 
 def test_bootstrap_bounds_declared():
