@@ -317,3 +317,24 @@ def test_load_cases_rejects_unknown_and_duplicate_fields(tmp_path):
     suite.write_text('[{"task": "x", "task": "y"}]', encoding="utf-8")
     with pytest.raises(ValueError, match="duplicate JSON field"):
         load_cases(suite)
+
+
+def test_compare_reports_rejects_bool_nan_and_duplicate_cases():
+    from aurix.evaluation.benchmark import compare_reports
+    base = {"schema_version": 5, "metadata": {"suite_sha256": "x"},
+            "repetitions": 1, "pass_rate": 1.0,
+            "per_case": [{"id": "a", "pass_rate": 1.0}]}
+    import copy
+    import math
+    for mutate in (
+        lambda r: r.update(pass_rate=True),
+        lambda r: r.update(pass_rate=math.nan),
+        lambda r: r.update(pass_rate=1.5),
+        lambda r: r.update(repetitions=True),
+        lambda r: r.update(per_case=[{"id": "a", "pass_rate": 1.0},
+                                      {"id": "a", "pass_rate": 0.0}]),
+    ):
+        bad = copy.deepcopy(base)
+        mutate(bad)
+        with pytest.raises(ValueError):
+            compare_reports(copy.deepcopy(base), bad)
