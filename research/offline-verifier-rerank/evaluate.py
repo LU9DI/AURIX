@@ -96,6 +96,10 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         # Above total records no pool can ever clear it (typo, e.g. a
         # percent); silently insufficient forever is not a gate.
         raise ValueError("min_pool_n must be declared: int in [1, len(records)]")
+    # Every declared pool needs min_pool_n records: a declaration whose
+    # product exceeds records can never clear insufficient/missing.
+    if len(declared) * min_pool_n > len(records):
+        raise ValueError("held_out_pools*min_pool_n must not exceed records")
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
     for r in records:
