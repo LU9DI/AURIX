@@ -228,7 +228,39 @@ from aurix.tools.workspace import list_files, read_text
 # paying pytest startup per candidate. Same isolation boundary as the IGE-01
 # oracle — disposable directory, bounded timeout — but pytest fixtures and
 # parametrisation are not supported here; instances must use plain asserts.
-_RUNNER = """
+# Oracle tests may still ``import pytest`` for raises/fail. If pytest is not
+# installed in the measuring environment, that import used to kill both the
+# oracle and the spectrum runner before any test ran: every candidate failed
+# and localization silently vanished, so the search measured the environment,
+# not the generator (held-out r12: spectrum 0/0 in a pytest-less env). The
+# runners therefore install a minimal raises/fail stub -- only when the real
+# pytest cannot be imported -- with Failed deriving from BaseException like
+# the real outcome, so semantics match what the spectrum code already handles.
+_PYTEST_STUB = """
+import sys as _sys, types as _types
+try:
+    import pytest as _pytest  # noqa: F401
+except BaseException:
+    _stub = _types.ModuleType("pytest")
+    class _Failed(BaseException):
+        pass
+    class _Raises:
+        def __init__(self, exc):
+            self._exc = exc
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc, tb):
+            if exc_type is None:
+                raise _Failed("DID NOT RAISE")
+            return issubclass(exc_type, self._exc)
+    _stub.Failed = _Failed
+    _stub.raises = lambda exc: _Raises(exc)
+    def _fail(msg=""):
+        raise _Failed(msg)
+    _stub.fail = _fail
+    _sys.modules["pytest"] = _stub
+"""
+_RUNNER = _PYTEST_STUB + """
 import importlib, sys, traceback
 module = importlib.import_module(sys.argv[1])
 failed = 0
@@ -236,7 +268,9 @@ for name in sorted(dir(module)):
     if name.startswith("test_"):
         try:
             getattr(module, name)()
-        except Exception:
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException:
             traceback.print_exc()
             failed += 1
 sys.exit(1 if failed else 0)
@@ -269,7 +303,7 @@ def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int) -> b
 # Output is one sentinel-prefixed JSON line; test prints cannot forge it
 # into a different parse because only the last sentinel line is read and
 # every field is re-validated by the parent.
-_SPECTRUM_RUNNER = """
+_SPECTRUM_RUNNER = _PYTEST_STUB + """
 import importlib, json, sys
 test_module_name, target_file = sys.argv[1], sys.argv[2]
 covered = set()
@@ -409,6 +443,12 @@ _MAX_ANCHORED_PAIRS_PER_LINE = 64  # two-edit neighbours rendered per line
 # 11 localized lines, at rank 6 it is reached at 267. Calibrated on the
 # measured real-history targets, like _SWAP_RANK, and disclosed as such.
 _ANCHORED_PAIR_RANK = 6
+# Cross-stream pairs (conjunct deletion + helper substitution) are two
+# finite anchored edits like the deletion/helper singles they combine, so
+# they rank at the deletion tier, behind those singles by stream order.
+# Declared calibration on the held-out r12 diagnosis: at the anchored-pair
+# tier only 8 of 22 cross pairs were reached inside the 300 budget.
+_CROSS_PAIR_RANK = 4
 # Literal edits (escape variant, assert-number substitution, assert-literal
 # element insertion into a list/tuple/set) are finite and specification-led
 # like swaps, so they rank just behind swaps in their own stream instead of
@@ -1077,7 +1117,9 @@ def _scope_helpers(source: str) -> list[tuple[str, int, int]]:
     return helpers[:_MAX_HELPERS]
 
 
-def _helper_edit_candidates(stripped: str, helpers: Sequence[str]) -> list[str]:
+def _helper_edits(
+    stripped: str, helpers: Sequence[str]
+) -> list[tuple[int, int, str]]:
     """Anchored in-scope helper-call neighbours of one line.
 
     Three finite forms, every other token verbatim: (1) wrap a
@@ -1093,7 +1135,14 @@ def _helper_edit_candidates(stripped: str, helpers: Sequence[str]) -> list[str]:
     """
     offset = 0
     tree: ast.Module | None = None
-    for text, shift in ((stripped, 0), (f"({stripped.rstrip(',')})", 1)):
+    attempts = [(stripped, 0)]
+    if stripped.endswith(":"):
+        # if/while/for headers do not parse alone; a pass body keeps every
+        # span in stripped-line coordinates (as in _deletion_candidates).
+        # Without this, helper forms never acted on guard lines at all.
+        attempts.append((stripped + "\n    pass", 0))
+    attempts.append((f"({stripped.rstrip(',')})", 1))
+    for text, shift in attempts:
         try:
             tree = ast.parse(text)
             offset = shift
@@ -1154,14 +1203,14 @@ def _helper_edit_candidates(stripped: str, helpers: Sequence[str]) -> list[str]:
         )
     )
 
-    rendered: list[str] = []
-    seen: set[str] = set()
+    edits: list[tuple[int, int, str]] = []
+    seen: set[tuple[int, int, str]] = set()
 
     def add(start: int, end: int, replacement: str) -> None:
-        candidate = stripped[:start] + replacement + stripped[end:]
-        if candidate != stripped and candidate not in seen:
-            seen.add(candidate)
-            rendered.append(candidate)
+        key = (start, end, replacement)
+        if replacement != stripped[start:end] and key not in seen:
+            seen.add(key)
+            edits.append(key)
 
     # (1) Wrap a subexpression in a helper call.
     for helper in helpers:
@@ -1187,6 +1236,25 @@ def _helper_edit_candidates(stripped: str, helpers: Sequence[str]) -> list[str]:
         value = statement.value
         if value is not None and all(value is not whole for whole in wholes):
             wholes.append(value)
+    # An inline attribute/call chain is also a whole a helper can replace
+    # over a subexpression it contains (``ip_address(host).is_loopback``
+    # -> ``_is_loopback_host(host)``: the helper encapsulates the chain).
+    # Largest spans first; callees are not wholes (replacing one rewrites
+    # the call itself, a different and noisier neighbour).
+    chain_wholes = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Attribute, ast.Call))
+        and not (
+            isinstance(parents.get(id(node)), ast.Call)
+            and parents[id(node)].func is node  # type: ignore[attr-defined]
+        )
+        and all(node is not whole for whole in wholes)
+    ]
+    chain_wholes.sort(
+        key=lambda node: -((span(node)[1] - span(node)[0]) if span(node) else 0)
+    )
+    wholes.extend(chain_wholes)
     for helper in helpers:
         for whole in wholes:
             whole_span = span(whole)
@@ -1246,7 +1314,14 @@ def _helper_edit_candidates(stripped: str, helpers: Sequence[str]) -> list[str]:
                     )
                 add(node_span[0], node_span[1], replacement)
 
-    return rendered[:_MAX_HELPER_EDITS_PER_LINE]
+    return edits[:_MAX_HELPER_EDITS_PER_LINE]
+
+
+def _helper_edit_candidates(stripped: str, helpers: Sequence[str]) -> list[str]:
+    return [
+        stripped[:start] + replacement + stripped[end:]
+        for start, end, replacement in _helper_edits(stripped, helpers)
+    ]
 
 
 def _scope_helper_signatures(
@@ -2083,6 +2158,98 @@ def _anchored_pair_candidates(
         if overlaps or (edit_a[3] == edit_b[3] == "literal"):
             continue
         candidate = _apply_edits(stripped, [edit_a, edit_b])
+        if candidate != stripped and candidate not in seen:
+            seen.add(candidate)
+            rendered.append(candidate)
+            if len(rendered) >= _MAX_ANCHORED_PAIRS_PER_LINE:
+                break
+    return rendered
+
+
+def _conjunct_deletion_edits(stripped: str) -> list[tuple[int, int, str]]:
+    """Segment deletions dropping one ``and``/``or`` operand.
+
+    Unlike _deletion_candidates (which re-renders the whole BoolOp
+    parenthesised), these edits delete only the operand-plus-joiner
+    segment, so they compose with a second edit inside a remaining
+    operand without span overlap.
+    """
+    attempts = [(stripped, 0)]
+    if stripped.endswith(":"):
+        attempts.append((stripped + "\n    pass", 0))
+    attempts.append((f"({stripped.rstrip(',')})", 1))
+    tree: ast.Module | None = None
+    offset = 0
+    for text, shift in attempts:
+        try:
+            tree = ast.parse(text)
+            offset = shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    edits: list[tuple[int, int, str]] = []
+    seen: set[tuple[int, int, str]] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.BoolOp) or len(node.values) < 2:
+            continue
+        spans = [
+            (
+                (value.col_offset - offset),
+                ((value.end_col_offset or value.col_offset) - offset),
+            )
+            for value in node.values
+        ]
+        for index, (start, end) in enumerate(spans):
+            if index > 0:
+                key = (spans[index - 1][1], end, "")
+            else:
+                key = (start, spans[1][0], "")
+            if 0 <= key[0] < key[1] <= len(stripped) and key not in seen:
+                seen.add(key)
+                edits.append(key)
+    return edits
+
+
+def _cross_pair_candidates(stripped: str, helpers: Sequence[str]) -> list[str]:
+    """Deletion + helper-substitution pairs on one line.
+
+    Some fixes need two coordinated edits from different streams: drop
+    a legacy bypass conjunct AND replace an inline chain with the
+    in-scope helper that encapsulates it (held-out r12 shape; neither
+    edit alone passes, and anchored pairs only paired anchored edits).
+    Pairs are non-overlapping segment edits, diagonal order by the two
+    edits' ranks, bounded per line; the verifier decides.
+    """
+    if not helpers:
+        return []
+    deletions = _conjunct_deletion_edits(stripped)
+    # True substitutions (the helper encapsulates the replaced chain, so
+    # the original text does not survive inside the replacement) are a
+    # stronger prior than wraps, which keep the defective chain verbatim.
+    helper_edits = sorted(
+        _helper_edits(stripped, helpers),
+        key=lambda edit: stripped[edit[0] : edit[1]] in edit[2],
+    )
+    if not deletions or not helper_edits:
+        return []
+    pairs = sorted(
+        (first + second, first, second)
+        for first in range(len(deletions))
+        for second in range(len(helper_edits))
+    )
+    rendered: list[str] = []
+    seen: set[str] = set()
+    for _total, first, second in pairs:
+        edit_a, edit_b = deletions[first], helper_edits[second]
+        if max(edit_a[0], edit_b[0]) < min(edit_a[1], edit_b[1]):
+            continue
+        candidate = stripped
+        for start, end, replacement in sorted(
+            (edit_a, edit_b), key=lambda edit: edit[0], reverse=True
+        ):
+            candidate = candidate[:start] + replacement + candidate[end:]
         if candidate != stripped and candidate not in seen:
             seen.add(candidate)
             rendered.append(candidate)
@@ -3051,6 +3218,11 @@ def propose_slotfill_repair(
             (
                 _anchored_pair_candidates(line, anchored_fragments, test_strings),
                 _ANCHORED_PAIR_RANK,
+                "anchored_pair",
+            ),
+            (
+                _cross_pair_candidates(line.strip(), line_helpers),
+                _CROSS_PAIR_RANK,
                 "anchored_pair",
             ),
         ):

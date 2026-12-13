@@ -507,6 +507,49 @@ def test_spectrum_survives_pytest_raises_failure():
     assert scores[1] == 1.0
 
 
+def test_oracle_and_spectrum_survive_missing_pytest(tmp_path, monkeypatch):
+    # Held-out r12 was measured in an environment without pytest: the
+    # oracle's ``import pytest`` died before any test ran, so every
+    # candidate failed and the spectrum localized nothing (0/0) -- the
+    # round measured the environment, not the generator. The runners
+    # install a minimal raises/fail stub when pytest cannot be imported.
+    from aurix.evaluation.slotfill import _run_oracle, _spectrum_scores
+
+    (tmp_path / "pytest.py").write_text(
+        "raise ImportError('pytest unavailable in this environment')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    instance = SkillInstance(
+        instance_id="no-pytest",
+        module_name="no_pytest_target",
+        source=(
+            "def check(value):\n"
+            "    if value < 0:\n"
+            "        raise ValueError('negative')\n"
+            "    return value\n"
+        ),
+        test_source=(
+            "import pytest\n"
+            "from no_pytest_target import check\n\n"
+            "def test_check():\n"
+            "    assert check(1) == 1\n"
+            "    with pytest.raises(ValueError):\n"
+            "        check(-1)\n"
+            "    with pytest.raises(ValueError):\n"
+            "        check(0)\n"
+        ),
+    )
+    scores, failing, passing = _spectrum_scores(instance, 30)
+    assert failing == 1
+    assert scores[1] == 1.0
+    # The defective source fails the oracle; a fixed source passes it,
+    # both without a real pytest installed.
+    assert _run_oracle(instance, instance.source, 30) is False
+    fixed = instance.source.replace("value < 0", "value <= 0")
+    assert _run_oracle(instance, fixed, 30) is True
+
+
 def test_internal_composition_and_anchored_insertion_in_comprehension():
     # Measured real-history generation bottleneck (research/slotfill):
     # the fix inserts `.lower()` after a name inside a comprehension,
@@ -654,6 +697,30 @@ def test_anchored_swap_neighbours_boolean_and_comparison():
     assert result["status"] == "verified_proposal"
     assert result["proposal_kind"] == "anchored_edit"
     assert "check=True" in result["proposal_line"]
+
+
+def test_cross_pair_deletion_plus_helper_substitution():
+    # Held-out r12 shape: dropping a legacy bypass conjunct alone still
+    # crashes on a named host, and substituting the inline chain with
+    # the in-scope helper alone keeps the bypass -- neither single edit
+    # passes. Helper forms also never parsed ``if`` header lines, so
+    # they generated nothing on guard lines at all.
+    from aurix.evaluation.slotfill import (
+        _cross_pair_candidates,
+        _helper_edit_candidates,
+    )
+
+    line = (
+        "if any(not ipaddress.ip_address(endpoint.host).is_loopback "
+        "for endpoint in endpoints) and not allow_unverified_remote:"
+    )
+    assert _helper_edit_candidates(line, ["_is_loopback_host"])
+    pairs = _cross_pair_candidates(line, ["_is_loopback_host"])
+    assert (
+        "if any(not _is_loopback_host(endpoint.host) "
+        "for endpoint in endpoints):" in pairs
+    )
+    assert len(pairs) <= 64
 
 
 def test_anchored_pair_two_coordinated_edits():
