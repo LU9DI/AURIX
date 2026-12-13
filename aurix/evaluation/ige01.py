@@ -232,18 +232,22 @@ _ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div)
 
 # Negation scope ends at a clause boundary: in "not the sum, return the
 # product" (or "...but the product") only "sum" is negated.
-_NEGATION = re.compile(r"\b(?:not|never|no|without|don'?t)\b(?:(?!\bbut\b)[^.;:,]){0,24}$")
+# Contractions negate too: "doesn't/isn't/don’t return the sum" declares
+# no sum intent (straight or curly apostrophe).
+_NEGATION = re.compile(
+    r"(?:\b(?:not|never|no|without)\b|\b\w+n['\u2019]t\b)"
+    r"(?:(?!\bbut\b)[^.;:,]){0,24}$"
+)
 
 
 def _declared(docstring: str, phrase: str) -> bool:
     """True if phrase occurs whole-word and not negated ("not the sum").
 
     Phrases that themselves start with a negation ("no more than",
-    "not equal to") are intents, not negations of one.
+    "not equal to") are intents, not negations of one -- unless another
+    negation precedes them ("never not equal to" declares no intent).
     """
     for match in re.finditer(rf"\b{re.escape(phrase)}\b", docstring):
-        if phrase.split()[0] in {"no", "not"}:
-            return True
         if not _NEGATION.search(docstring[: match.start()]):
             return True
     return False
@@ -376,7 +380,7 @@ def _comparison_intent(docstring: str) -> tuple[type[ast.cmpop], str] | None:
                 break
             if _declared(docstring, phrase) and not _NEGATION.search(
                 docstring[: match.start()]
-            ) or phrase.split()[0] in {"no", "not"}:
+            ):
                 # Repeating the same intent ("at least b, at least the
                 # threshold", or "less than or equal to" + "at most")
                 # is one declaration, not ambiguity; only distinct
