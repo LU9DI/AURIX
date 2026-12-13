@@ -370,3 +370,16 @@ def test_exclusion_negation_declares_nothing():
     assert "return a * b" in repair_intent_operator_mismatch(src)
     src = 'def g(a, b):\n    """Return the sum rather than the difference."""\n    return a - b\n'
     assert "return a + b" in repair_intent_operator_mismatch(src)
+
+
+def test_instead_of_negation_declares_nothing():
+    # "anything but" / "other than" excluded the intent but rewrote the
+    # operator; "X instead of Y" was ambiguous and abstained entirely.
+    src = 'def g(a, b):\n    """Return anything but the sum."""\n    return a - b\n'
+    assert repair_intent_operator_mismatch(src) is None
+    src = 'def g(a, b):\n    """Return something other than the sum."""\n    return a - b\n'
+    assert repair_intent_operator_mismatch(src) is None
+    src = 'def g(a, b):\n    """Return the product instead of the sum."""\n    return a - b\n'
+    assert "return a * b" in repair_intent_operator_mismatch(src)
+    src = 'def g(a, b):\n    """Return the sum instead of the difference."""\n    return a - b\n'
+    assert "return a + b" in repair_intent_operator_mismatch(src)
