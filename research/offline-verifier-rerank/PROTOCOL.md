@@ -43,5 +43,8 @@ would have picked a correct candidate more often than the current order.
 - Minimum pool size is declared via `min_pool_n` before scoring:
   undeclared/invalid rejects, pools below it block adoption and are
   listed in `insufficient_pools` (a tiny pool cannot clear no-regression).
+- Declared alpha/resamples must resolve both CI tails
+  (`alpha*resamples >= 2`); otherwise the lower quantile is just the
+  minimum bootstrap and the declared alpha was never measured.
 - Tied top scores earn no re-rank credit (current kept); choosing the
   correct tied candidate post hoc would inflate gain.
