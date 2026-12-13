@@ -205,3 +205,10 @@ def test_alpha_resamples_must_resolve_ci_tails():
     with pytest.raises(ValueError, match="resolve CI tails"):
         evaluate(good, alpha=0.001, resamples=100)
     assert evaluate(good, alpha=0.01, resamples=200)["alpha"] == 0.01
+
+def test_pool_names_nonblank_distinct_after_strip():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 40
+    for pools in ([" "], ["real", " real "], ["real", "real "]):
+        with pytest.raises(ValueError, match="held_out_pools"):
+            evaluate(good, held_out_pools=pools)
