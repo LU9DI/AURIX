@@ -169,11 +169,15 @@ def test_top_k_must_be_declared_and_enforced():
     r = ev.evaluate([rec("real", [False, False, True], [0, 0, 1])] * 40, top_k=3, **base)
     assert r["top_k"] == 3 and r["adopt"]
 
+
 def test_alpha_must_be_declared_before_scoring():
     import pytest
-    good=[rec("real",[False,True],[0,1])]*40
-    for alpha in (None,0,1,-0.1,True,float("nan")):
+
+    good = [rec("real", [False, True], [0, 1])] * 40
+    for alpha in (None, 0, 1, -0.1, True, float("nan")):
         with pytest.raises(ValueError):
-            evaluate(good,alpha=alpha)
-    narrow=evaluate(good,alpha=0.5); wide=evaluate(good,alpha=0.01)
-    assert narrow["alpha"]==0.5 and narrow["ci95"][0]>=wide["ci95"][0]
+            evaluate(good, alpha=alpha)
+    narrow = evaluate(good, alpha=0.5)
+    wide = evaluate(good, alpha=0.01)
+    assert narrow["alpha"] == 0.5
+    assert narrow["ci95"][0] >= wide["ci95"][0]

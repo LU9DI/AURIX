@@ -58,8 +58,12 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         raise ValueError("top_k must be declared: int >= 2")
     # Pre-registered: CI level alpha declared before scoring; widening
     # alpha post hoc until the CI excludes 0 is not adoption evidence.
-    if (isinstance(alpha, bool) or not isinstance(alpha, (int, float))
-            or not math.isfinite(alpha) or not 0 < alpha < 1):
+    if (
+        isinstance(alpha, bool)
+        or not isinstance(alpha, (int, float))
+        or not math.isfinite(alpha)
+        or not 0 < alpha < 1
+    ):
         raise ValueError("alpha must be declared: finite, 0 < alpha < 1")
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
