@@ -68,28 +68,39 @@ def test_cli_add_and_search_memory_are_scope_isolated(tmp_path, monkeypatch, cap
 def _write_tiny_static_model(directory):
     import struct
 
-    vocab = {"[PAD]": 0, "[UNK]": 1, "memory": 2, "records": 3, "expire": 4,
-             "stale": 5, "invoice": 6, "total": 7}
-    rows = [[0.0, 0.0], [0.1, 0.1], [1.0, 0.0], [0.9, 0.1], [1.0, 0.2],
-            [1.0, 0.1], [0.0, 1.0], [0.1, 1.0]]
+    vocab = {
+        "[PAD]": 0,
+        "[UNK]": 1,
+        "memory": 2,
+        "records": 3,
+        "expire": 4,
+        "stale": 5,
+        "invoice": 6,
+        "total": 7,
+    }
+    rows = [
+        [0.0, 0.0],
+        [0.1, 0.1],
+        [1.0, 0.0],
+        [0.9, 0.1],
+        [1.0, 0.2],
+        [1.0, 0.1],
+        [0.0, 1.0],
+        [0.1, 1.0],
+    ]
     data = b"".join(struct.pack("<2f", *row) for row in rows)
     header = json.dumps(
-        {"embeddings": {"dtype": "F32", "shape": [len(rows), 2],
-                        "data_offsets": [0, len(data)]}}
+        {"embeddings": {"dtype": "F32", "shape": [len(rows), 2], "data_offsets": [0, len(data)]}}
     ).encode()
     directory.mkdir()
-    (directory / "model.safetensors").write_bytes(
-        struct.pack("<Q", len(header)) + header + data
-    )
+    (directory / "model.safetensors").write_bytes(struct.pack("<Q", len(header)) + header + data)
     (directory / "tokenizer.json").write_text(
         json.dumps({"model": {"type": "WordPiece", "vocab": vocab}}), encoding="utf-8"
     )
     return directory
 
 
-def test_cli_memory_search_static_embedder_opt_in_zero_shared_tokens(
-    tmp_path, monkeypatch, capsys
-):
+def test_cli_memory_search_static_embedder_opt_in_zero_shared_tokens(tmp_path, monkeypatch, capsys):
     # "stale" shares no token with the relevant record: lexical search is
     # blind to it, the operator-supplied static table is not.
     monkeypatch.setenv("AURIX_MEMORY_PATH", str(tmp_path / "memory.db"))
@@ -101,10 +112,18 @@ def test_cli_memory_search_static_embedder_opt_in_zero_shared_tokens(
         sys,
         "argv",
         [
-            "aurix", "--workspace", str(tmp_path),
-            "--memory-search", "stale", "--memory-scope", "repo:one",
-            "--memory-embedder-dir", str(model_dir),
-            "--memory-lexical-weight", "0.05", "--json",
+            "aurix",
+            "--workspace",
+            str(tmp_path),
+            "--memory-search",
+            "stale",
+            "--memory-scope",
+            "repo:one",
+            "--memory-embedder-dir",
+            str(model_dir),
+            "--memory-lexical-weight",
+            "0.05",
+            "--json",
         ],
     )
     main()
@@ -126,9 +145,13 @@ def test_cli_memory_embedder_dir_missing_fails_without_lexical_fallback(
         sys,
         "argv",
         [
-            "aurix", "--workspace", str(tmp_path),
-            "--memory-search", "stale",
-            "--memory-embedder-dir", str(tmp_path / "no-such-model"),
+            "aurix",
+            "--workspace",
+            str(tmp_path),
+            "--memory-search",
+            "stale",
+            "--memory-embedder-dir",
+            str(tmp_path / "no-such-model"),
             "--json",
         ],
     )
@@ -145,8 +168,13 @@ def test_cli_memory_lexical_weight_requires_embedder_dir(tmp_path, monkeypatch):
         sys,
         "argv",
         [
-            "aurix", "--workspace", str(tmp_path),
-            "--memory-search", "stale", "--memory-lexical-weight", "0.05",
+            "aurix",
+            "--workspace",
+            str(tmp_path),
+            "--memory-search",
+            "stale",
+            "--memory-lexical-weight",
+            "0.05",
         ],
     )
     with pytest.raises(SystemExit) as excinfo:
@@ -161,11 +189,21 @@ def test_cli_memory_min_score_lexical_opt_in_without_embedder(tmp_path, monkeypa
     store.add("repo:one", "unrelated cooking recipe notes")
 
     def search(*extra):
-        monkeypatch.setattr(sys, "argv", [
-            "aurix", "--workspace", str(tmp_path),
-            "--memory-search", "authentication regression",
-            "--memory-scope", "repo:one", "--json", *extra,
-        ])
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "aurix",
+                "--workspace",
+                str(tmp_path),
+                "--memory-search",
+                "authentication regression",
+                "--memory-scope",
+                "repo:one",
+                "--json",
+                *extra,
+            ],
+        )
         main()
         return json.loads(capsys.readouterr().out)
 
@@ -182,9 +220,13 @@ def test_cli_memory_min_score_lexical_opt_in_without_embedder(tmp_path, monkeypa
 
 def test_cli_output_write_refuses_symlink(tmp_path):
     import pytest
+
     from aurix.cli import _write_output_text
-    target = tmp_path / "target.txt"; target.write_text("keep", encoding="utf-8")
-    link = tmp_path / "out.txt"; link.symlink_to(target)
+
+    target = tmp_path / "target.txt"
+    target.write_text("keep", encoding="utf-8")
+    link = tmp_path / "out.txt"
+    link.symlink_to(target)
     with pytest.raises(OSError):
         _write_output_text(link, "overwrite")
     assert target.read_text(encoding="utf-8") == "keep"
