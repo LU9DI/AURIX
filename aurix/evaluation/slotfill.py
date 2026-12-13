@@ -220,6 +220,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from aurix.evaluation.experimental_rerank import score_band_rerank
 from aurix.evaluation.ige01 import SkillInstance
 from aurix.tools.workspace import list_files, read_text
 
@@ -2908,8 +2909,21 @@ def propose_slotfill_repair(
     confirm: bool = False,
     timeout_seconds: int = 30,
     max_candidates: int = _MAX_CANDIDATES,
+    experimental_score_band_rerank: bool = False,
+    rerank_pool_size: int = 100,
 ) -> dict[str, Any]:
-    """Search mold/slot single-line candidates; only a verified one is proposed."""
+    """Search mold/slot single-line candidates; only a verified one is proposed.
+
+    ``experimental_score_band_rerank`` (opt-in, default off; see
+    aurix.evaluation.experimental_rerank for the honest evidence:
+    OOS gain only at budget 25, none at 50/100, gate FALHOU) first
+    generates up to ``rerank_pool_size`` candidates in default order
+    without oracle calls, re-ranks them by score bands, then verifies
+    in that order up to ``max_candidates``. Generation is cheap, the
+    oracle is the budget. Default pool 100: integrated OOS measurement
+    showed pool 300 destroys the tight-budget gain (see
+    experimental_rerank). Default ordering is untouched when off.
+    """
     if not confirm:
         raise PermissionError(
             "Explicit confirmation is required for slot-fill search because "
@@ -2923,6 +2937,12 @@ def propose_slotfill_repair(
         or not 1 <= max_candidates <= _MAX_CANDIDATES
     ):
         raise ValueError(f"max_candidates must be an integer between 1 and {_MAX_CANDIDATES}")
+    if (
+        isinstance(rerank_pool_size, bool)
+        or not isinstance(rerank_pool_size, int)
+        or not 1 <= rerank_pool_size <= _MAX_CANDIDATES
+    ):
+        raise ValueError(f"rerank_pool_size must be an integer between 1 and {_MAX_CANDIDATES}")
 
     baseline_passed, baseline_stderr = _run_oracle_detailed(
         instance, instance.source, timeout_seconds
@@ -2954,6 +2974,8 @@ def propose_slotfill_repair(
         # at the first correct candidate / budget, so untried generated
         # candidates have no label and are not logged as correct=False.
         "candidate_records": [],
+        "experimental_score_band_rerank": bool(experimental_score_band_rerank),
+        "rerank_pool_generated": 0,
         "proposal": None,
         "proposal_kind": None,
         "proposal_line": None,
@@ -3401,6 +3423,50 @@ def propose_slotfill_repair(
     for stream_id in range(len(streams)):
         push(stream_id)
 
+    rerank_pool: list[dict[str, Any]] = []
+
+    def verify_candidate(entry: dict[str, Any]) -> bool:
+        result["candidates_tried"] += 1
+        if entry["implausible"]:
+            result["type_implausible_candidates_tried"] += 1
+        if entry["kind"] == "composed_molds":
+            result["composed_candidates_tried"] += 1
+        if entry["kind"] == "anchored_edit":
+            result["anchored_candidates_tried"] += 1
+        if entry["kind"] == "anchored_pair":
+            result["anchored_pair_candidates_tried"] += 1
+        if entry["kind"] == "helper_edit":
+            result["helper_candidates_tried"] += 1
+        if entry["kind"] == "deletion_edit":
+            result["deletion_candidates_tried"] += 1
+        if entry["kind"] == "condition_extension":
+            result["condition_extension_candidates_tried"] += 1
+        if entry["kind"] == "ingredient_edit":
+            result["ingredient_candidates_tried"] += 1
+        correct = _run_oracle(instance, entry["candidate"], timeout_seconds)
+        # score = generator ordering score (higher tried earlier; heap
+        # key scalarised, implausible tier dominates), NOT a verifier
+        # score: offline re-ranking replaces it. cost = 1 oracle
+        # execution, the budget unit candidates_tried counts.
+        result["candidate_records"].append(
+            {
+                "order": result["candidates_tried"],
+                "kind": entry["kind"],
+                "line_index": entry["line_index"],
+                "rendered": entry["rendered"],
+                "score": entry["score"],
+                "correct": correct,
+                "cost": 1.0,
+            }
+        )
+        if correct:
+            result["proposal"] = entry["candidate"]
+            result["proposal_line"] = entry["rendered"]
+            result["proposal_kind"] = entry["kind"]
+            result["status"] = "verified_proposal"
+            return True
+        return False
+
     while heap:
         implausible, rank_sum, _, _, _, stream_id = heapq.heappop(heap)
         stream = streams[stream_id]
@@ -3434,50 +3500,34 @@ def propose_slotfill_repair(
             result["candidates_skipped_equivalent"] += 1
             continue
         tried_equivalent.add(equivalent_key)
+        entry = {
+            "implausible": implausible,
+            "kind": stream["kind"],
+            "line_index": line_index,
+            "rendered": rendered,
+            "candidate": candidate,
+            "score": float(-(implausible * 1_000_000 + rank_sum)),
+        }
+        if experimental_score_band_rerank:
+            # Generation only: no oracle budget consumed while pooling.
+            rerank_pool.append(entry)
+            if len(rerank_pool) >= rerank_pool_size:
+                break
+            continue
         if result["candidates_tried"] >= max_candidates:
             result["status"] = "budget_exhausted"
             return result
-        result["candidates_tried"] += 1
-        if implausible:
-            result["type_implausible_candidates_tried"] += 1
-        if stream["kind"] == "composed_molds":
-            result["composed_candidates_tried"] += 1
-        if stream["kind"] == "anchored_edit":
-            result["anchored_candidates_tried"] += 1
-        if stream["kind"] == "anchored_pair":
-            result["anchored_pair_candidates_tried"] += 1
-        if stream["kind"] == "helper_edit":
-            result["helper_candidates_tried"] += 1
-        if stream["kind"] == "deletion_edit":
-            result["deletion_candidates_tried"] += 1
-        if stream["kind"] == "condition_extension":
-            result["condition_extension_candidates_tried"] += 1
-        if stream["kind"] == "ingredient_edit":
-            result["ingredient_candidates_tried"] += 1
-        correct = _run_oracle(instance, candidate, timeout_seconds)
-        # score = generator ordering score (higher tried earlier; heap
-        # key scalarised, implausible tier dominates), NOT a verifier
-        # score: offline re-ranking replaces it. cost = 1 oracle
-        # execution, the budget unit candidates_tried counts.
-        result["candidate_records"].append(
-            {
-                "order": result["candidates_tried"],
-                "kind": stream["kind"],
-                "line_index": line_index,
-                "rendered": rendered,
-                "score": float(-(implausible * 1_000_000 + rank_sum)),
-                "correct": correct,
-                "cost": 1.0,
-            }
-        )
-        if correct:
-            result["proposal"] = candidate
-            result["proposal_line"] = rendered
-            result["proposal_kind"] = stream["kind"]
-            result["status"] = "verified_proposal"
+        if verify_candidate(entry):
             return result
+    if experimental_score_band_rerank:
+        result["rerank_pool_generated"] = len(rerank_pool)
+        for entry in score_band_rerank(rerank_pool, lambda e: e["score"]):
+            if result["candidates_tried"] >= max_candidates:
+                result["status"] = "budget_exhausted"
+                return result
+            if verify_candidate(entry):
+                return result
     return result
-
 
 def candidate_rerank_record(result: dict[str, Any], pool: str) -> dict[str, Any]:
     """Convert a search result's candidate_records to the exact record

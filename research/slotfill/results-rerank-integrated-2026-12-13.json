@@ -1,0 +1,107 @@
+{
+  "experiment": "rerank-integrated-opt-in-oos",
+  "generated_at": "2026-12-13T22:47:53.252757+00:00",
+  "protocol": "PR #124 arm B + integrated experimental re-rank; corpus also excludes experimental_rerank.py",
+  "budget": 300,
+  "pool_sizes": [
+    100,
+    300
+  ],
+  "default_mean_position_pr124": 43.0,
+  "offline_prefix_mean_position_pr124": 31.0,
+  "default_curve_pr124": {
+    "25": {
+      "A": 0,
+      "B": 2
+    },
+    "50": {
+      "A": 3,
+      "B": 3
+    },
+    "100": {
+      "A": 4,
+      "B": 4
+    },
+    "300": {
+      "A": 4,
+      "B": 4
+    }
+  },
+  "rows": [
+    {
+      "instance_id": "aegis-identity-key-0544017",
+      "pool_size": 100,
+      "pool_generated": 100,
+      "status": "verified_proposal",
+      "correct_position": 18
+    },
+    {
+      "instance_id": "aegis-onion-key-0f7008e",
+      "pool_size": 100,
+      "pool_generated": 100,
+      "status": "verified_proposal",
+      "correct_position": 18
+    },
+    {
+      "instance_id": "aegis-revoked-certify-f273c51",
+      "pool_size": 100,
+      "pool_generated": 100,
+      "status": "verified_proposal",
+      "correct_position": 73
+    },
+    {
+      "instance_id": "hpsi-shape-types-d00b350",
+      "pool_size": 100,
+      "pool_generated": 100,
+      "status": "verified_proposal",
+      "correct_position": 78
+    },
+    {
+      "instance_id": "aegis-identity-key-0544017",
+      "pool_size": 300,
+      "pool_generated": 300,
+      "status": "verified_proposal",
+      "correct_position": 26
+    },
+    {
+      "instance_id": "aegis-onion-key-0f7008e",
+      "pool_size": 300,
+      "pool_generated": 300,
+      "status": "verified_proposal",
+      "correct_position": 26
+    },
+    {
+      "instance_id": "aegis-revoked-certify-f273c51",
+      "pool_size": 300,
+      "pool_generated": 300,
+      "status": "verified_proposal",
+      "correct_position": 147
+    },
+    {
+      "instance_id": "hpsi-shape-types-d00b350",
+      "pool_size": 300,
+      "pool_generated": 300,
+      "status": "verified_proposal",
+      "correct_position": 134
+    }
+  ],
+  "summary_by_pool": {
+    "100": {
+      "n": 4,
+      "n_verified": 4,
+      "mean_position": 46.75,
+      "verified_at_25": 2,
+      "verified_at_50": 2,
+      "verified_at_100": 4
+    },
+    "300": {
+      "n": 4,
+      "n_verified": 4,
+      "mean_position": 83.25,
+      "verified_at_25": 0,
+      "verified_at_50": 2,
+      "verified_at_100": 2
+    }
+  },
+  "limit": "n=4 OOS instances; integrated pool re-rank is not the offline prefix lower bound"
+}
