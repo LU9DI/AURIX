@@ -56,3 +56,14 @@ def test_review_only_changes_candidates_and_validates_inputs(tmp_path):
         store.add_candidate("candidate", source="unknown")
     with pytest.raises(ValueError):
         store.add_candidate("candidate", consent_to_train=1)
+
+
+def test_training_export_refuses_symlink_destination(tmp_path):
+    store = LearningStore(tmp_path / "learning.db")
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep\n")
+    link = tmp_path / "train.jsonl"
+    link.symlink_to(victim)
+    with pytest.raises(OSError):
+        store.export_training_jsonl(link)
+    assert victim.read_text() == "keep\n"

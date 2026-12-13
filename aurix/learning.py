@@ -8,6 +8,7 @@ web/model output as trusted truth. Training export is opt-in per record.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -151,7 +152,10 @@ class LearningStore:
             ).fetchall()
         target = Path(destination)
         target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("w", encoding="utf-8") as stream:
+        fd = os.open(
+            target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
             for row in rows:
                 stream.write(
                     json.dumps(
