@@ -15,7 +15,7 @@ from collections import defaultdict
 
 def evaluate(records, *, cost_budget=None, seed=0, resamples=2000):
     # records: dicts pool, correct(bool per candidate list order), scores, cost
-    if not records:
+    if not isinstance(records, (list, tuple)) or not records:
         raise ValueError("no records")
     if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 100:
         raise ValueError("resamples must be an int >= 100")
@@ -31,7 +31,11 @@ def evaluate(records, *, cost_budget=None, seed=0, resamples=2000):
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
     for r in records:
+        if not isinstance(r, dict) or set(r) != {"pool", "correct", "scores", "cost"}:
+            raise ValueError("record must have exactly pool/correct/scores/cost")
         correct, scores = r["correct"], r["scores"]
+        if not isinstance(correct, (list, tuple)) or not isinstance(scores, (list, tuple)):
+            raise ValueError("correct/scores must be candidate lists")  # noqa: TRY004
         if len(correct) != len(scores) or not correct:
             raise ValueError("bad record")
         if any(
@@ -43,7 +47,7 @@ def evaluate(records, *, cost_budget=None, seed=0, resamples=2000):
             raise ValueError("correct must be booleans")
         if not isinstance(r.get("pool"), str) or not r["pool"]:
             raise ValueError("pool must be a non-empty string")
-        cost = r.get("cost", 0)
+        cost = r["cost"]
         if (
             isinstance(cost, bool)
             or not isinstance(cost, (int, float))
@@ -67,7 +71,7 @@ def evaluate(records, *, cost_budget=None, seed=0, resamples=2000):
     pools = {
         k: {"current": a[0] / a[2], "reranked": a[1] / a[2], "n": a[2]} for k, a in per.items()
     }
-    cost_ok = cost_budget is None or all(r.get("cost", 0) <= cost_budget for r in records)
+    cost_ok = cost_budget is None or all(r["cost"] <= cost_budget for r in records)
     adopt = (
         gain > 0
         and ci[0] > 0
