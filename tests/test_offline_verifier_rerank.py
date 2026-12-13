@@ -1,4 +1,5 @@
-import importlib.util, pathlib
+import importlib.util
+import pathlib
 
 spec = importlib.util.spec_from_file_location(
     "ev", pathlib.Path(__file__).parent.parent / "research/offline-verifier-rerank/evaluate.py"
