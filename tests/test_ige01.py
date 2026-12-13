@@ -337,3 +337,14 @@ def test_negated_negation_phrase_declares_nothing():
     assert "return a != b" in repair_intent_comparison_mismatch(src3)
     src4 = 'def g(a, b):\n    """True when a is no more than b."""\n    return a >= b\n'
     assert "return a <= b" in repair_intent_comparison_mismatch(src4)
+
+
+def test_contraction_negation_declares_nothing():
+    # "doesn't/isn't/don’t return the sum" negates the intent; the
+    # contraction was not recognised and the operator got rewritten.
+    for doc in ("Doesn't return the sum.", "This isn't the sum.",
+                "Don\u2019t return the sum."):
+        src = f'def g(a, b):\n    """{doc}"""\n    return a - b\n'
+        assert repair_intent_operator_mismatch(src) is None
+    src = 'def g(a, b):\n    """Return the sum."""\n    return a - b\n'
+    assert "return a + b" in repair_intent_operator_mismatch(src)
