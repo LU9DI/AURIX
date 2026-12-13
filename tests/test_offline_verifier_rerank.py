@@ -192,3 +192,9 @@ def test_min_pool_n_declared_and_blocks_tiny_pool():
     for bad in (None,0,True,1.5):
         with pytest.raises(ValueError):
             evaluate(recs, min_pool_n=bad)
+
+def test_tied_top_score_earns_no_rerank_credit():
+    r = evaluate([rec("real", [False, True], [1, 1])] * 40)
+    assert r["gain"] == 0 and not r["adopt"]
+    r = evaluate([rec("real", [True, False], [1, 1])] * 40)
+    assert r["gain"] == 0
