@@ -324,7 +324,8 @@ def test_compare_reports_rejects_bool_nan_and_duplicate_cases():
     base = {"schema_version": 5, "metadata": {"suite_sha256": "x"},
             "repetitions": 1, "pass_rate": 1.0,
             "per_case": [{"id": "a", "pass_rate": 1.0}]}
-    import copy, math
+    import copy
+    import math
     for mutate in (
         lambda r: r.update(pass_rate=True),
         lambda r: r.update(pass_rate=math.nan),
@@ -333,6 +334,7 @@ def test_compare_reports_rejects_bool_nan_and_duplicate_cases():
         lambda r: r.update(per_case=[{"id": "a", "pass_rate": 1.0},
                                       {"id": "a", "pass_rate": 0.0}]),
     ):
-        bad = copy.deepcopy(base); mutate(bad)
+        bad = copy.deepcopy(base)
+        mutate(bad)
         with pytest.raises(ValueError):
             compare_reports(copy.deepcopy(base), bad)
