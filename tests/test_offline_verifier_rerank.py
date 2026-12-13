@@ -198,3 +198,10 @@ def test_tied_top_score_earns_no_rerank_credit():
     assert r["gain"] == 0 and not r["adopt"]
     r = evaluate([rec("real", [True, False], [1, 1])] * 40)
     assert r["gain"] == 0
+
+def test_alpha_resamples_must_resolve_ci_tails():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 40
+    with pytest.raises(ValueError, match="resolve CI tails"):
+        evaluate(good, alpha=0.001, resamples=100)
+    assert evaluate(good, alpha=0.01, resamples=200)["alpha"] == 0.01

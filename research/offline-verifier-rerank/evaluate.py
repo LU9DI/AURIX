@@ -65,6 +65,11 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         or not 0 < alpha < 1
     ):
         raise ValueError("alpha must be declared: finite, 0 < alpha < 1")
+    # Pre-registered: alpha/resamples must resolve both CI tails; with
+    # alpha*resamples < 2 the lower quantile index is 0 (the minimum
+    # bootstrap), so the declared alpha is not the alpha measured.
+    if alpha * resamples < 2:
+        raise ValueError("alpha/resamples must resolve CI tails: alpha*resamples >= 2")
     # Pre-registered: minimum records per pool declared before scoring;
     # a pool measured on a handful of records cannot clear the
     # no-regression gate (undeclared floor is not 1).
