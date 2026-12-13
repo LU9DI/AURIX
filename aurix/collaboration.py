@@ -18,8 +18,19 @@ from aurix.providers.openai_compatible import OpenAICompatibleProvider
 
 def _configured_peers() -> list[dict[str, Any]]:
     raw = os.getenv("AURIX_PEER_PROVIDERS", "[]")
+
+    def _strict_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(
+                    "AURIX_PEER_PROVIDERS contains a duplicate field"
+                )
+            result[key] = value
+        return result
+
     try:
-        items = json.loads(raw)
+        items = json.loads(raw, object_pairs_hook=_strict_object)
     except json.JSONDecodeError as exc:
         raise ValueError("AURIX_PEER_PROVIDERS must be a JSON array") from exc
     if not isinstance(items, list) or len(items) > 8:
@@ -29,6 +40,11 @@ def _configured_peers() -> list[dict[str, Any]]:
     for item in items:
         if not isinstance(item, dict):
             raise ValueError("Each peer provider must be a JSON object")
+        unknown = set(item) - {"name", "provider", "model", "base_url", "api_key_env"}
+        if unknown:
+            raise ValueError(
+                f"Unknown peer provider field(s): {', '.join(sorted(unknown))}"
+            )
         name = item.get("name")
         kind = item.get("provider", "openai-compatible")
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name):

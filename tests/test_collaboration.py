@@ -74,3 +74,20 @@ def test_openai_compatible_peer_must_have_explicit_endpoint(monkeypatch):
     )
     with pytest.raises(ValueError, match="explicitly set base_url"):
         collaboration.consult_other_ais("task")
+
+
+def test_rejects_unknown_and_duplicate_peer_fields(monkeypatch):
+    # A typo'd key (e.g. "url" for "base_url") must not be silently
+    # ignored while the peer runs with different config than written.
+    monkeypatch.setenv(
+        "AURIX_PEER_PROVIDERS",
+        json.dumps([{"name": "peer", "provider": "ollama", "url": "http://x"}]),
+    )
+    with pytest.raises(ValueError, match="Unknown peer provider field"):
+        collaboration.consult_other_ais("task")
+    monkeypatch.setenv(
+        "AURIX_PEER_PROVIDERS",
+        '[{"name": "peer", "name": "other", "provider": "ollama"}]',
+    )
+    with pytest.raises(ValueError, match="duplicate"):
+        collaboration.consult_other_ais("task")
