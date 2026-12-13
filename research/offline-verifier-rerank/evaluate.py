@@ -13,7 +13,7 @@ import random
 from collections import defaultdict
 
 
-def evaluate(records, *, held_out_pools=None, cost_budget=None, seed=0, resamples=2000):
+def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, seed=0, resamples=2000):
     # Pre-registered: held-out pools declared before scoring; records from
     # undeclared pools reject, declared-but-unmeasured pools block adoption.
     if (
@@ -40,6 +40,16 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, seed=0, resample
         or cost_budget < 0
     ):
         raise ValueError("cost_budget must be declared: finite and >= 0")
+    # Pre-registered: practical-effect floor declared before scoring; a
+    # statistically positive but trivial gain is not adoptable, and an
+    # undeclared floor is not zero.
+    if (
+        isinstance(min_gain, bool)
+        or not isinstance(min_gain, (int, float))
+        or not math.isfinite(min_gain)
+        or min_gain < 0
+    ):
+        raise ValueError("min_gain must be declared: finite and >= 0")
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
     for r in records:
@@ -87,7 +97,7 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, seed=0, resample
     missing = sorted(declared - set(per))
     adopt = (
         not missing
-        and gain > 0
+        and gain > min_gain
         and ci[0] > 0
         and cost_ok
         and all(v["reranked"] >= v["current"] for v in pools.values())
@@ -99,6 +109,7 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, seed=0, resample
         "pools": pools,
         "cost_ok": cost_ok,
         "cost_budget": cost_budget,
+        "min_gain": min_gain,
         "held_out_pools": sorted(declared),
         "missing_pools": missing,
         "adopt": adopt,
