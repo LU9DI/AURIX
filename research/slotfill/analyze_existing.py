@@ -30,7 +30,7 @@ def analyze(rows):
 
     empty = bucket(lambda r: r.get("spectrum_failing_tests") == 0)
     nonempty = bucket(lambda r: (r.get("spectrum_failing_tests") or 0) > 0)
-    rerank_fields = {"scores", "correct", "cost"}
+    rerank_fields = {"scores", "correct", "cost", "candidate_records"}
     empty_rate = empty["verified"] / empty["rows"] if empty["rows"] else 0
     nonempty_rate = nonempty["verified"] / nonempty["rows"] if nonempty["rows"] else 0
     return {

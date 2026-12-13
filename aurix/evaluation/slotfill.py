@@ -2946,6 +2946,14 @@ def propose_slotfill_repair(
         "localized_lines": 0,
         "spectrum_empty_reason": None,
         "localization_source": "none",
+        # Per-candidate log for offline re-ranking (research/offline-
+        # verifier-rerank): one record per oracle execution, in tried
+        # order. Pre-registered failure: len != candidates_tried, order
+        # not 1..n, scores increasing, or a verified proposal whose last
+        # record is not the sole correct one. Prefix only: search stops
+        # at the first correct candidate / budget, so untried generated
+        # candidates have no label and are not logged as correct=False.
+        "candidate_records": [],
         "proposal": None,
         "proposal_kind": None,
         "proposal_line": None,
@@ -3394,7 +3402,7 @@ def propose_slotfill_repair(
         push(stream_id)
 
     while heap:
-        implausible, _, _, _, _, stream_id = heapq.heappop(heap)
+        implausible, rank_sum, _, _, _, stream_id = heapq.heappop(heap)
         stream = streams[stream_id]
         combo = stream["next_combo"]
         stream["next_combo"] += 1
@@ -3446,13 +3454,67 @@ def propose_slotfill_repair(
             result["condition_extension_candidates_tried"] += 1
         if stream["kind"] == "ingredient_edit":
             result["ingredient_candidates_tried"] += 1
-        if _run_oracle(instance, candidate, timeout_seconds):
+        correct = _run_oracle(instance, candidate, timeout_seconds)
+        # score = generator ordering score (higher tried earlier; heap
+        # key scalarised, implausible tier dominates), NOT a verifier
+        # score: offline re-ranking replaces it. cost = 1 oracle
+        # execution, the budget unit candidates_tried counts.
+        result["candidate_records"].append(
+            {
+                "order": result["candidates_tried"],
+                "kind": stream["kind"],
+                "line_index": line_index,
+                "rendered": rendered,
+                "score": float(-(implausible * 1_000_000 + rank_sum)),
+                "correct": correct,
+                "cost": 1.0,
+            }
+        )
+        if correct:
             result["proposal"] = candidate
             result["proposal_line"] = rendered
             result["proposal_kind"] = stream["kind"]
             result["status"] = "verified_proposal"
             return result
     return result
+
+
+def candidate_rerank_record(result: dict[str, Any], pool: str) -> dict[str, Any]:
+    """Convert a search result's candidate_records to the exact record
+    shape research/offline-verifier-rerank/evaluate.py consumes
+    ({pool, correct, scores, cost}); top_k for evaluate() is
+    len(correct), so only equal-length prefixes are comparable there.
+    Generator scores make re-ranking the identity (gain 0 baseline);
+    a verifier experiment substitutes its own scores and measured
+    per-candidate cost. Malformed/absent records reject, never default.
+    """
+    records = result.get("candidate_records") if isinstance(result, dict) else None
+    if not isinstance(pool, str) or not pool.strip():
+        raise ValueError("pool must be a non-empty string")
+    if not isinstance(records, list) or len(records) < 2:
+        raise ValueError("candidate_records must hold at least 2 candidates")
+    correct: list[bool] = []
+    scores: list[float] = []
+    costs: list[float] = []
+    for record in records:
+        if not isinstance(record, dict) or not {"score", "correct", "cost"} <= record.keys():
+            raise ValueError("candidate record must carry score/correct/cost")
+        score, label, cost = record["score"], record["correct"], record["cost"]
+        if (
+            isinstance(score, bool)
+            or not isinstance(score, (int, float))
+            or not math.isfinite(score)
+            or not isinstance(label, bool)
+            or isinstance(cost, bool)
+            or not isinstance(cost, (int, float))
+            or not math.isfinite(cost)
+            or cost < 0
+        ):
+            raise ValueError("candidate score/cost finite, correct boolean")
+        correct.append(label)
+        scores.append(float(score))
+        costs.append(float(cost))
+    return {"pool": pool.strip(), "correct": correct, "scores": scores, "cost": max(costs)}
 
 
 def corpus_from_workspace(

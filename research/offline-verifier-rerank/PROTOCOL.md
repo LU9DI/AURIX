@@ -53,3 +53,12 @@ would have picked a correct candidate more often than the current order.
   [0, 2^31) (bounded cost, portable reproducibility).
 - Tied top scores earn no re-rank credit (current kept); choosing the
   correct tied candidate post hoc would inflate gain.
+- Candidate source: slotfill search logs `candidate_records` (order,
+  kind, line_index, rendered, generator `score`, oracle `correct`,
+  `cost`=1 oracle execution) for every oracle-tried candidate;
+  `candidate_rerank_record` converts to the evaluator shape. Prefix
+  only: search stops at first correct/budget, untried candidates are
+  unlabelled (never logged correct=False), and variable prefix lengths
+  mean only equal-length records share a declared `top_k`. Generator
+  scores are the identity baseline (gain 0), not verifier evidence;
+  verifier scores/cost must be measured and substituted before scoring.
