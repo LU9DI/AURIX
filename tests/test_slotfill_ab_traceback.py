@@ -25,6 +25,7 @@ def test_verdict_gates():
     assert ab.verdict(0.5, 1, 3) == "PASSOU"
     assert ab.verdict(0.0, 0, 2) == "PASSOU"
 
+
 def test_rerank_score_bands_verdict():
     import glob, importlib.util, json, pathlib
     root = pathlib.Path(__file__).parent.parent / "research/slotfill"

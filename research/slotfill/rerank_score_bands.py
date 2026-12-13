@@ -10,6 +10,7 @@ generation, default ordering untouched.
 from __future__ import annotations
 import glob, json, pathlib
 
+
 def rerank(records):
     bands = {}
     for r in records:
@@ -20,6 +21,7 @@ def rerank(records):
         for q in queues:
             if q: out.append(q.pop(0))
     return out
+
 
 def evaluate(data):
     rows = []
@@ -37,6 +39,7 @@ def evaluate(data):
     passed = new <= 0.8 * old and gain50 >= 1
     return dict(rows=rows, mean_old=old, mean_new=new, gain_at_50=gain50,
                 verdict="PASSOU" if passed else "FALHOU")
+
 
 if __name__ == "__main__":
     f = sorted(glob.glob(str(pathlib.Path(__file__).parent /
