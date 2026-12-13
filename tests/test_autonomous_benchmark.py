@@ -81,3 +81,15 @@ def test_autonomous_benchmark_fails_when_model_does_not_propose_patch(tmp_path):
     report = run_autonomous_benchmark(_suite(tmp_path), provider, confirm=True, timeout_seconds=10)
     assert report["failed"] == 1
     assert report["results"][0]["status"] == "no_unique_proposal"
+
+
+def test_suite_rejects_unknown_and_duplicate_fields(tmp_path):
+    suite = _suite(tmp_path)
+    data = json.loads(suite.read_text(encoding="utf-8"))
+    data[0]["expect_candidate_passed_typo"] = True
+    suite.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown field"):
+        load_autonomous_suite(suite)
+    suite.write_text('[{"id": "a", "id": "b"}]', encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate JSON field"):
+        load_autonomous_suite(suite)

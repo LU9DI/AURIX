@@ -21,6 +21,20 @@ _STRING_LIST_FIELDS = (
     "expected_regression_statuses",
 )
 _MAX_REPETITIONS = 10
+_CASE_FIELDS = frozenset({
+    "task", "id", "context", "expected_status", "min_steps", "max_steps",
+    "require_patch_proposal", "require_successful_verification",
+    *_STRING_LIST_FIELDS,
+})
+
+def _strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON field: {key}")
+        result[key] = value
+    return result
+
 
 
 def _validate_case(case: Any, index: int) -> dict[str, Any]:
@@ -30,6 +44,10 @@ def _validate_case(case: Any, index: int) -> dict[str, Any]:
         or not case["task"].strip()
     ):
         raise ValueError(f"Benchmark case {index} requires a non-empty task")
+    unknown = sorted(set(case) - _CASE_FIELDS)
+    if unknown:
+        # A typo'd check field would otherwise pass vacuously.
+        raise ValueError(f"Benchmark case {index}: unknown field(s): {', '.join(unknown)}")
     for field in _STRING_LIST_FIELDS:
         value = case.get(field, [])
         if not isinstance(value, list) or not all(
@@ -60,8 +78,8 @@ def _validate_case(case: Any, index: int) -> dict[str, Any]:
 def load_cases(path: str | Path) -> list[dict[str, Any]]:
     """Load and validate a non-empty JSON benchmark suite."""
     try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_strict_object)
+    except (json.JSONDecodeError, ValueError) as exc:
         raise ValueError(f"Invalid benchmark JSON: {exc}") from exc
     if not isinstance(payload, list) or not payload:
         raise ValueError("Benchmark must be a non-empty JSON array")

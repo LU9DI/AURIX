@@ -26,6 +26,16 @@ from aurix.tools.execution import IsolationMode, run_test_suite
 from aurix.tools.git_safe import run_git
 
 _MAX_CASES = 50
+_CASE_FIELDS = frozenset({"id", "fixture", "task", "expect_baseline_passed", "expect_candidate_passed"})
+
+def _strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON field: {key}")
+        result[key] = value
+    return result
+
 _IGNORES = shutil.ignore_patterns(".git", ".aurix", "__pycache__", ".pytest_cache", ".venv", "venv")
 
 
@@ -35,8 +45,8 @@ def load_autonomous_suite(path: str | Path) -> tuple[Path, list[dict[str, Any]]]
         raise ValueError("Autonomous benchmark suite must be a JSON file")
     root = suite_file.parent.resolve(strict=True)
     try:
-        payload = json.loads(suite_file.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        payload = json.loads(suite_file.read_text(encoding="utf-8"), object_pairs_hook=_strict_object)
+    except (json.JSONDecodeError, ValueError) as exc:
         raise ValueError(f"Invalid autonomous benchmark JSON: {exc}") from exc
     if not isinstance(payload, list) or not payload or len(payload) > _MAX_CASES:
         raise ValueError(f"Autonomous benchmark must contain 1-{_MAX_CASES} cases")
@@ -45,6 +55,9 @@ def load_autonomous_suite(path: str | Path) -> tuple[Path, list[dict[str, Any]]]
     for i, case in enumerate(payload):
         if not isinstance(case, dict):
             raise ValueError(f"Case {i} must be an object")
+        unknown = sorted(set(case) - _CASE_FIELDS)
+        if unknown:
+            raise ValueError(f"Case {i}: unknown field(s): {', '.join(unknown)}")
         case_id, fixture, task = case.get("id"), case.get("fixture"), case.get("task")
         if not isinstance(case_id, str) or not case_id.strip() or case_id in seen:
             raise ValueError(f"Case {i} requires a unique non-empty id")
