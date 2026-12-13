@@ -266,3 +266,9 @@ def test_min_pool_n_above_records_rejected():
     with pytest.raises(ValueError, match="min_pool_n"):
         evaluate(good, min_pool_n=41)
     assert evaluate(good, min_pool_n=40)["min_pool_n"] == 40
+
+def test_scan_total_work_bounded():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 10001
+    with pytest.raises(ValueError, match="scan work"):
+        evaluate(good, top_k=1000, resamples=100)
