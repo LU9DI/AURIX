@@ -1322,3 +1322,61 @@ def test_empty_spectrum_registers_reason_and_traceback_fallback(monkeypatch):
     assert result["localization_source"] == "traceback"
     assert result["status"] == "verified_proposal"
     assert ".lower()" in result["proposal_line"]
+
+
+def test_candidate_records_log_every_oracle_tried_candidate():
+    # Pre-registered failure: records != candidates_tried, order not 1..n,
+    # scores increasing, verified proposal not sole/last correct, cost
+    # not 1 oracle execution each, or converter shape/gain not the exact
+    # evaluate.py identity baseline (generator scores re-rank to current).
+    import importlib.util
+    import pathlib
+
+    from aurix.evaluation.slotfill import candidate_rerank_record
+
+    result = propose_slotfill_repair(SLUG, CORPUS, confirm=True)
+    records = result["candidate_records"]
+    assert result["status"] == "verified_proposal"
+    assert len(records) == result["candidates_tried"] == 3
+    assert [r["order"] for r in records] == [1, 2, 3]
+    assert [r["score"] for r in records] == [0.0, -1.0, -2.0]
+    assert [r["correct"] for r in records] == [False, False, True]
+    assert [r["cost"] for r in records] == [1.0, 1.0, 1.0]
+    assert records[-1]["rendered"] == result["proposal_line"]
+    assert records[-1]["kind"] == result["proposal_kind"]
+
+    capped = propose_slotfill_repair(SLUG, CORPUS, confirm=True, max_candidates=2)
+    assert capped["status"] == "budget_exhausted"
+    assert len(capped["candidate_records"]) == capped["candidates_tried"] == 2
+    assert not any(r["correct"] for r in capped["candidate_records"])
+
+    record = candidate_rerank_record(result, "real")
+    assert record == {
+        "pool": "real",
+        "correct": [False, False, True],
+        "scores": [0.0, -1.0, -2.0],
+        "cost": 1.0,
+    }
+    spec = importlib.util.spec_from_file_location(
+        "ev_rerank",
+        pathlib.Path(__file__).parent.parent
+        / "research/offline-verifier-rerank/evaluate.py",
+    )
+    ev = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ev)
+    out = ev.evaluate(
+        [record] * 40,
+        held_out_pools=["real"],
+        cost_budget=1,
+        min_gain=0,
+        seed=0,
+        resamples=2000,
+        top_k=3,
+        alpha=0.05,
+        min_pool_n=1,
+    )
+    assert out["gain"] == 0 and not out["adopt"] and out["cost_ok"]
+    for bad in ({}, {"candidate_records": records[:1]},
+                {"candidate_records": [dict(records[0], correct="yes")] * 2}):
+        with pytest.raises(ValueError):
+            candidate_rerank_record(bad, "real")

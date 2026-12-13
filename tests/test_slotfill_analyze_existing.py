@@ -34,3 +34,9 @@ def test_no_headroom_when_empty_verifies():
         [row("a", "verified_proposal", 0, 10), row("b", "budget_exhausted", 1)]
     )
     assert not r["fallback_headroom"]
+
+
+def test_new_candidate_records_count_as_rerank_fields():
+    r = an.analyze([dict(row("a", "verified_proposal", 1, 3),
+                         candidate_records=[{"score": 0.0, "correct": True, "cost": 1.0}])])
+    assert r["rows_with_rerank_fields"] == 1
