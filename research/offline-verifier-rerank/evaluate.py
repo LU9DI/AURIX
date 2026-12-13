@@ -75,6 +75,10 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
     # bootstrap), so the declared alpha is not the alpha measured.
     if alpha * resamples < 2:
         raise ValueError("alpha/resamples must resolve CI tails: alpha*resamples >= 2")
+    # Pre-registered: total bootstrap work bounded; records*resamples
+    # unbounded is an evaluator DoS even with each factor capped alone.
+    if len(records) * resamples > 10_000_000:
+        raise ValueError("bootstrap work bound: records*resamples <= 10000000")
     # Pre-registered: minimum records per pool declared before scoring;
     # a pool measured on a handful of records cannot clear the
     # no-regression gate (undeclared floor is not 1).
