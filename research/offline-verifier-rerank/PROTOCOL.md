@@ -1,0 +1,20 @@
+# Offline verifier re-ranking experiment (protocol only)
+
+Status: pre-registered protocol, NOT implemented. Default generator
+ordering is unchanged; the local stack e131736 is untouched. Any change
+to default ordering remains Lucas's decision.
+
+## Idea
+Train/score a cheap verifier on held-out generator failures and measure
+whether re-ranking the existing top-k (offline, logged candidates only)
+would have picked a correct candidate more often than the current order.
+
+## Pre-registered failure criteria (fail = do not adopt, report as-is)
+- Held-out split declared before scoring; no tuning on the held-out set.
+- FAIL if re-ranked top-1 accuracy <= current-order top-1 accuracy, or
+  if the gain is within the pre-declared noise band (paired bootstrap CI
+  includes 0), or if verifier cost exceeds the declared per-candidate
+  budget, or if gains come only from scaffold/bench formulas rather than
+  the declared held-out pool.
+- Report per-pool results separately; no pooled headline hiding a
+  regression on real-code candidates.
