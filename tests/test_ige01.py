@@ -348,3 +348,14 @@ def test_contraction_negation_declares_nothing():
         assert repair_intent_operator_mismatch(src) is None
     src = 'def g(a, b):\n    """Return the sum."""\n    return a - b\n'
     assert "return a + b" in repair_intent_operator_mismatch(src)
+
+
+def test_cannot_negation_declares_nothing():
+    # "cannot return the sum" negates the intent like a contraction;
+    # it was not recognised and the operator got rewritten.
+    src = 'def g(a, b):\n    """Cannot return the sum."""\n    return a - b\n'
+    assert repair_intent_operator_mismatch(src) is None
+    src = 'def g(a, b):\n    """Cannot be at least b."""\n    return a < b\n'
+    assert repair_intent_comparison_mismatch(src) is None
+    src = 'def g(a, b):\n    """Return the sum."""\n    return a - b\n'
+    assert "return a + b" in repair_intent_operator_mismatch(src)
