@@ -249,6 +249,27 @@ def _declared(docstring: str, phrase: str) -> bool:
     return False
 
 
+def _own_returns(function: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.Return]:
+    """Returns belonging to function itself, not a nested scope.
+
+    The outer docstring declares nothing about a nested function's
+    return; counting it via ast.walk rewrote inner code the intent
+    never described.
+    """
+    returns: list[ast.Return] = []
+    stack: list[ast.AST] = list(function.body)
+    while stack:
+        node = stack.pop()
+        if isinstance(
+            node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+        ):
+            continue
+        if isinstance(node, ast.Return):
+            returns.append(node)
+        stack.extend(ast.iter_child_nodes(node))
+    return returns
+
+
 def _arith_intents(docstring: str) -> list[str]:
     """Whole-word arithmetic intents; "summary"/"production" declare none."""
     return [w for w in _INTENT_OPERATORS if _declared(docstring, w)]
@@ -269,7 +290,7 @@ def repair_intent_operator_mismatch(source: str) -> str | None:
     if len(intents) != 1:
         return None
     expected_type, expected_symbol = _INTENT_OPERATORS[intents[0]]
-    returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+    returns = _own_returns(function)
     if len(returns) != 1 or not isinstance(returns[0].value, ast.BinOp):
         return None
     binop = returns[0].value
@@ -382,7 +403,7 @@ def repair_intent_comparison_mismatch(source: str) -> str | None:
     if intent is None:
         return None
     expected_type, expected_symbol = intent
-    returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+    returns = _own_returns(function)
     if len(returns) != 1 or not isinstance(returns[0].value, ast.Compare):
         return None
     compare = returns[0].value
@@ -449,7 +470,7 @@ def repair_intent_composed_mismatch(source: str) -> str | None:
     comparison = _comparison_intent(docstring)
     if len(arith) != 1 or comparison is None:
         return None
-    returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+    returns = _own_returns(function)
     if len(returns) != 1 or not isinstance(returns[0].value, ast.Compare):
         return None
     compare = returns[0].value
@@ -469,7 +490,7 @@ def repair_intent_composed_mismatch(source: str) -> str | None:
         return None
     tree2 = ast.parse(step)
     fn2 = [n for n in tree2.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))][0]
-    ret2 = [n for n in ast.walk(fn2) if isinstance(n, ast.Return)][0]
+    ret2 = _own_returns(fn2)[0]
     binop2 = ret2.value.left  # type: ignore[union-attr]
     lines = step.splitlines(keepends=True)
     left_end = binop2.left.end_lineno
