@@ -359,3 +359,14 @@ def test_cannot_negation_declares_nothing():
     assert repair_intent_comparison_mismatch(src) is None
     src = 'def g(a, b):\n    """Return the sum."""\n    return a - b\n'
     assert "return a + b" in repair_intent_operator_mismatch(src)
+
+
+def test_exclusion_negation_declares_nothing():
+    # "anything except the sum" / "rather than the sum" exclude the
+    # intent; neither was recognised and the operator got rewritten.
+    src = 'def g(a, b):\n    """Return anything except the sum."""\n    return a - b\n'
+    assert repair_intent_operator_mismatch(src) is None
+    src = 'def g(a, b):\n    """Return the product rather than the sum."""\n    return a - b\n'
+    assert "return a * b" in repair_intent_operator_mismatch(src)
+    src = 'def g(a, b):\n    """Return the sum rather than the difference."""\n    return a - b\n'
+    assert "return a + b" in repair_intent_operator_mismatch(src)
