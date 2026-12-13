@@ -33,3 +33,7 @@ would have picked a correct candidate more often than the current order.
 - Bootstrap `seed`/`resamples` are declared before scoring: undeclared
   rejects with ValueError (no silent defaults to re-roll the CI post
   hoc), and the result echoes both for audit/reproduction.
+- Candidate pool size is declared via `top_k` before scoring: undeclared
+  rejects with ValueError, every record must carry exactly `top_k`
+  candidates (mixing/expanding k post hoc inflates gain), and the result
+  echoes `top_k` for audit.

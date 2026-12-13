@@ -13,7 +13,7 @@ import random
 from collections import defaultdict
 
 
-def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, seed=None, resamples=None):
+def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, seed=None, resamples=None, top_k=None):
     # Pre-registered: held-out pools declared before scoring; records from
     # undeclared pools reject, declared-but-unmeasured pools block adoption.
     if (
@@ -52,6 +52,10 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         or min_gain < 0
     ):
         raise ValueError("min_gain must be declared: finite and >= 0")
+    # Pre-registered: candidate pool size top_k declared before scoring;
+    # mixing/expanding k post hoc (only where the verifier wins) inflates gain.
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 2:
+        raise ValueError("top_k must be declared: int >= 2")
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
     for r in records:
@@ -60,8 +64,8 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         correct, scores = r["correct"], r["scores"]
         if not isinstance(correct, (list, tuple)) or not isinstance(scores, (list, tuple)):
             raise ValueError("correct/scores must be candidate lists")  # noqa: TRY004
-        if len(correct) != len(scores) or not correct:
-            raise ValueError("bad record")
+        if len(correct) != len(scores) or len(correct) != top_k:
+            raise ValueError("record candidate count must equal declared top_k")
         if any(
             isinstance(s, bool) or not isinstance(s, (int, float)) or not math.isfinite(s)
             for s in scores
@@ -114,6 +118,7 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
         "min_gain": min_gain,
         "seed": seed,
         "resamples": resamples,
+        "top_k": top_k,
         "held_out_pools": sorted(declared),
         "missing_pools": missing,
         "adopt": adopt,
