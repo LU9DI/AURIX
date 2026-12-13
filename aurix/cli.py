@@ -38,7 +38,6 @@ from aurix.tools.verification import verify_proposal
 from aurix.tools.workspace import build_workspace_context
 
 
-
 def _write_output_text(path: Path, text: str) -> None:
     """Write CLI output without following a pre-planted symlink."""
     path.parent.mkdir(parents=True, exist_ok=True)
