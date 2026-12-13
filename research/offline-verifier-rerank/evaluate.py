@@ -7,6 +7,8 @@ ordering is not touched.
 """
 
 from __future__ import annotations
+
+import math
 import random
 from collections import defaultdict
 
@@ -15,14 +17,40 @@ def evaluate(records, *, cost_budget=None, seed=0, resamples=2000):
     # records: dicts pool, correct(bool per candidate list order), scores, cost
     if not records:
         raise ValueError("no records")
+    if isinstance(resamples, bool) or not isinstance(resamples, int) or resamples < 100:
+        raise ValueError("resamples must be an int >= 100")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("seed must be an int")  # noqa: TRY004 - uniform ValueError API
+    if cost_budget is not None and (
+        isinstance(cost_budget, bool)
+        or not isinstance(cost_budget, (int, float))
+        or not math.isfinite(cost_budget)
+        or cost_budget < 0
+    ):
+        raise ValueError("cost_budget must be finite and >= 0")
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
     for r in records:
         correct, scores = r["correct"], r["scores"]
         if len(correct) != len(scores) or not correct:
             raise ValueError("bad record")
-        if any(isinstance(s, bool) or not isinstance(s, (int, float)) for s in scores):
-            raise ValueError("scores must be numeric")
+        if any(
+            isinstance(s, bool) or not isinstance(s, (int, float)) or not math.isfinite(s)
+            for s in scores
+        ):
+            raise ValueError("scores must be finite numbers")
+        if any(not isinstance(c, bool) for c in correct):
+            raise ValueError("correct must be booleans")
+        if not isinstance(r.get("pool"), str) or not r["pool"]:
+            raise ValueError("pool must be a non-empty string")
+        cost = r.get("cost", 0)
+        if (
+            isinstance(cost, bool)
+            or not isinstance(cost, (int, float))
+            or not math.isfinite(cost)
+            or cost < 0
+        ):
+            raise ValueError("cost must be finite and >= 0")
         cur = bool(correct[0])
         best = max(range(len(scores)), key=lambda i: scores[i])
         re = bool(correct[best])

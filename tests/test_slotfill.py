@@ -446,7 +446,7 @@ def test_spectrum_localization_scores_and_search_order():
             "    assert helper(1) == 2\n"
         ),
     )
-    scores, failing, passing = _spectrum_scores(instance, 30)
+    scores, failing, passing, _reason = _spectrum_scores(instance, 30)
     assert (failing, passing) == (1, 1)
     assert scores[1] == 1.0  # defective return, only the failing test covers it
     assert scores.get(5, 0.0) == 0.0  # only the passing test covers it
@@ -502,7 +502,7 @@ def test_spectrum_survives_pytest_raises_failure():
             "        check(0)\n"
         ),
     )
-    scores, failing, passing = _spectrum_scores(instance, 30)
+    scores, failing, _passing, _reason = _spectrum_scores(instance, 30)
     assert failing == 1
     assert scores[1] == 1.0
 
@@ -540,7 +540,7 @@ def test_oracle_and_spectrum_survive_missing_pytest(tmp_path, monkeypatch):
             "        check(0)\n"
         ),
     )
-    scores, failing, passing = _spectrum_scores(instance, 30)
+    scores, failing, _passing, _reason = _spectrum_scores(instance, 30)
     assert failing == 1
     assert scores[1] == 1.0
     # The defective source fails the oracle; a fixed source passes it,
@@ -1280,3 +1280,45 @@ def test_helper_condition_candidates():
         ["onion_public_key"],
     ) == ["if _validate_public_key(onion_public_key, ''):"]
     assert _helper_condition_candidates("return x", sigs, ["x"]) == []
+
+
+def test_empty_spectrum_registers_reason_and_traceback_fallback(monkeypatch):
+    # Held-out: spectrum 0/0 in 10/14 budget_exhausted cases, reason lost.
+    # Pre-registered failure: empty spectrum must register why, and the
+    # baseline traceback must localize within the same budget instead of
+    # diluting it unlocalized. Default ordering with a spectrum is intact.
+    from aurix.evaluation import slotfill
+    from aurix.evaluation.slotfill import _spectrum_scores
+
+    broken = SkillInstance(
+        instance_id="broken-import",
+        module_name="broken_target",
+        source="def f(value):\n    return value\n",
+        test_source="import nonexistent_module_xyz\n\ndef test_f():\n    assert True\n",
+    )
+    scores, failing, passing, reason = _spectrum_scores(broken, 30)
+    assert (scores, failing, passing) == ({}, 0, 0)
+    assert reason and "nonexistent_module_xyz" in reason
+
+    decoys = "".join(
+        f"def decoy_{i}(value):\n    return value + {i}\n\n\n" for i in range(8)
+    )
+    crowded = SkillInstance(
+        instance_id="crowded-tb",
+        module_name="crowded_tb_target",
+        source=decoys + "def shout(text):\n    return text.strip()\n",
+        test_source=(
+            "from crowded_tb_target import shout\n\n"
+            "def test_shout():\n"
+            "    assert shout('  Aurix ') == 'aurix'\n"
+        ),
+    )
+    monkeypatch.setattr(
+        slotfill, "_spectrum_scores", lambda *a: ({}, 0, 0, "runner_no_output: boom")
+    )
+    corpus = ["def clean(name):\n    return name.strip().lower()\n"]
+    result = propose_slotfill_repair(crowded, corpus, confirm=True, max_candidates=5)
+    assert result["spectrum_empty_reason"] == "runner_no_output: boom"
+    assert result["localization_source"] == "traceback"
+    assert result["status"] == "verified_proposal"
+    assert ".lower()" in result["proposal_line"]

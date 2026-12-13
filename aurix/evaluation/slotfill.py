@@ -278,6 +278,12 @@ sys.exit(1 if failed else 0)
 
 
 def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int) -> bool:
+    return _run_oracle_detailed(instance, source, timeout_seconds)[0]
+
+
+def _run_oracle_detailed(
+    instance: SkillInstance, source: str, timeout_seconds: int
+) -> tuple[bool, str]:
     with tempfile.TemporaryDirectory(prefix="aurix-slotfill-") as tmp:
         root = Path(tmp)
         (root / f"{instance.module_name}.py").write_text(source, encoding="utf-8")
@@ -294,8 +300,8 @@ def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int) -> b
                 check=False,
             )
         except subprocess.TimeoutExpired:
-            return False
-        return completed.returncode == 0
+            return False, ""
+        return completed.returncode == 0, completed.stderr
 
 # Spectrum runner: run each test_* once on the baseline, tracing only the
 # target module's lines. Modules are re-imported fresh per test so a test
@@ -342,12 +348,13 @@ print("AURIX_SPECTRUM:" + json.dumps(results))
 
 def _spectrum_scores(
     instance: SkillInstance, timeout_seconds: int
-) -> tuple[dict[int, float], int, int]:
+) -> tuple[dict[int, float], int, int, str | None]:
     """Ochiai suspiciousness per 0-based target line, from baseline tests.
 
-    Returns (scores, failing_tests, passing_tests). Any failure — timeout,
-    unparseable output, no failing test — yields empty scores, which the
-    search treats as the unlocalized ordering; localization must never
+    Returns (scores, failing_tests, passing_tests, empty_reason). Any
+    failure — timeout, unparseable output, no failing test — yields empty
+    scores plus the reason (held-out: spectrum 0/0 in 10/14
+    budget_exhausted cases with the cause lost); localization must never
     block or break generation.
     """
     try:
@@ -378,14 +385,17 @@ def _spectrum_scores(
             if line.startswith("AURIX_SPECTRUM:"):
                 payload = line[len("AURIX_SPECTRUM:"):]
         if payload is None:
-            return {}, 0, 0
+            tail = completed.stderr.strip().splitlines()
+            detail = f": {tail[-1][:200]}" if tail else ""
+            return {}, 0, 0, f"runner_no_output{detail}"
         results = json.loads(payload)
         if not isinstance(results, list):
-            return {}, 0, 0
+            return {}, 0, 0, "bad_payload"
         failing = [r for r in results if isinstance(r, dict) and r.get("passed") is False]
         passing = [r for r in results if isinstance(r, dict) and r.get("passed") is True]
         if not failing:
-            return {}, 0, len(passing)
+            reason = "no_failing_tests" if passing else "no_tests"
+            return {}, 0, len(passing), reason
 
         def covered_lines(rows: list[dict[str, Any]]) -> Counter[int]:
             counts: Counter[int] = Counter()
@@ -405,14 +415,56 @@ def _spectrum_scores(
             / math.sqrt((count + passed_cover[line_index]) * total_failing)
             for line_index, count in failed_cover.items()
         }
-        return scores, total_failing, len(passing)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return {}, 0, 0
+        return scores, total_failing, len(passing), None if scores else "no_covered_lines"
+    except subprocess.TimeoutExpired:
+        return {}, 0, 0, "timeout"
+    except (OSError, ValueError) as exc:
+        return {}, 0, 0, f"error: {type(exc).__name__}: {exc}"[:200]
 
 
 _TOKEN = re.compile(
     r"""(?P<string>'[^'\n]*'|"[^"\n]*")|(?P<number>\d+(?:\.\d+)?)|(?P<name>[A-Za-z_]\w*)"""
 )
+def _traceback_scores(stderr: str, instance: SkillInstance) -> dict[int, float]:
+    """Fallback localization from the baseline oracle traceback.
+
+    Only used when the spectrum is empty; budget and spectrum ordering are
+    unchanged. Target-module frames score 1.0. A wrong-value assert has no
+    target frame, so also score the body lines of target functions called
+    by the failing tests named in the traceback.
+    """
+    frames = re.findall(
+        rf'File "[^"]*/{re.escape(instance.module_name)}\.py", line (\d+)', stderr
+    )
+    scores = {int(line) - 1: 1.0 for line in frames}
+    failing_tests = set(
+        re.findall(
+            rf'File "[^"]*/test_{re.escape(instance.module_name)}\.py", '
+            r"line \d+, in (test_\w+)",
+            stderr,
+        )
+    )
+    if not failing_tests:
+        return scores
+    try:
+        test_tree = ast.parse(instance.test_source)
+        source_tree = ast.parse(instance.source)
+    except SyntaxError:
+        return scores
+    called = {
+        node.func.id
+        for fn in test_tree.body
+        if isinstance(fn, ast.FunctionDef) and fn.name in failing_tests
+        for node in ast.walk(fn)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    for fn in source_tree.body:
+        if isinstance(fn, ast.FunctionDef) and fn.name in called:
+            for node in fn.body:
+                scores[node.lineno - 1] = 1.0
+    return scores
+
+
 _MAX_CANDIDATES = 300
 _MAX_COMBOS_PER_MOLD = 64
 _MAX_VALUES_PER_TYPE = 12
@@ -2872,7 +2924,9 @@ def propose_slotfill_repair(
     ):
         raise ValueError(f"max_candidates must be an integer between 1 and {_MAX_CANDIDATES}")
 
-    baseline_passed = _run_oracle(instance, instance.source, timeout_seconds)
+    baseline_passed, baseline_stderr = _run_oracle_detailed(
+        instance, instance.source, timeout_seconds
+    )
     result: dict[str, Any] = {
         "instance_id": instance.instance_id,
         "baseline_passed": baseline_passed,
@@ -2890,6 +2944,8 @@ def propose_slotfill_repair(
         "spectrum_failing_tests": 0,
         "spectrum_passing_tests": 0,
         "localized_lines": 0,
+        "spectrum_empty_reason": None,
+        "localization_source": "none",
         "proposal": None,
         "proposal_kind": None,
         "proposal_line": None,
@@ -2898,11 +2954,18 @@ def propose_slotfill_repair(
     if baseline_passed:
         return result
 
-    spectrum, failing_tests, passing_tests = _spectrum_scores(
+    spectrum, failing_tests, passing_tests, empty_reason = _spectrum_scores(
         instance, timeout_seconds
     )
     result["spectrum_failing_tests"] = failing_tests
     result["spectrum_passing_tests"] = passing_tests
+    result["spectrum_empty_reason"] = empty_reason
+    if spectrum:
+        result["localization_source"] = "spectrum"
+    else:
+        spectrum = _traceback_scores(baseline_stderr, instance)
+        if spectrum:
+            result["localization_source"] = "traceback"
     result["localized_lines"] = len(spectrum)
 
     molds = extract_molds(corpus)
