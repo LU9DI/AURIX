@@ -356,7 +356,12 @@ def _comparison_intent(docstring: str) -> tuple[type[ast.cmpop], str] | None:
             if _declared(docstring, phrase) and not _NEGATION.search(
                 docstring[: match.start()]
             ) or phrase.split()[0] in {"no", "not"}:
-                found.append((op_type, symbol))
+                # Repeating the same intent ("at least b, at least the
+                # threshold", or "less than or equal to" + "at most")
+                # is one declaration, not ambiguity; only distinct
+                # operators abstain.
+                if (op_type, symbol) not in found:
+                    found.append((op_type, symbol))
             for pos in range(match.start(), match.end()):
                 masked[pos] = " "
             start = match.end()

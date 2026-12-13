@@ -181,6 +181,11 @@ def test_comparison_skill_rewrites_only_operator():
     assert "return n <= 3" in (repair_intent_comparison_mismatch(src) or "")
     src = 'def ok(n):\n    """True if n is not equal to 3."""\n    return n == 3\n'
     assert "return n != 3" in (repair_intent_comparison_mismatch(src) or "")
+    # Same intent repeated / restated with a synonym is one declaration.
+    src = 'def ok(n):\n    """True if n is at least 3, at least the floor."""\n    return n > 3\n'
+    assert "return n >= 3" in (repair_intent_comparison_mismatch(src) or "")
+    src = 'def ok(n):\n    """True if n is less than or equal to 3, at most 3."""\n    return n < 3\n'
+    assert "return n <= 3" in (repair_intent_comparison_mismatch(src) or "")
 
 
 def test_comparison_skill_abstains_on_ambiguity():
