@@ -1,0 +1,59 @@
+{
+  "protocol": "slotfill-heldout-r13-hpsi-no-docstring-guide",
+  "aurix_version": "0.85.0",
+  "generated_at": "2026-12-13T01:38:36.602907+00:00",
+  "corpus_limit": 50,
+  "candidate_budget": 300,
+  "round": 13,
+  "results": [
+    {
+      "instance_id": "hpsi-tensor-name-87164e2",
+      "baseline_passed": false,
+      "candidates_tried": 73,
+      "candidates_skipped_invalid": 5,
+      "candidates_skipped_equivalent": 0,
+      "composed_candidates_tried": 0,
+      "anchored_candidates_tried": 4,
+      "anchored_pair_candidates_tried": 0,
+      "helper_candidates_tried": 5,
+      "deletion_candidates_tried": 3,
+      "condition_extension_candidates_tried": 3,
+      "ingredient_candidates_tried": 0,
+      "type_implausible_candidates_tried": 0,
+      "spectrum_failing_tests": 1,
+      "spectrum_passing_tests": 0,
+      "localized_lines": 2,
+      "proposal_kind": "helper_edit",
+      "proposal_line": "if not is_valid_tensor_name(name):",
+      "status": "verified_proposal",
+      "corpus_modules": 50
+    },
+    {
+      "instance_id": "hpsi-shape-types-d00b350",
+      "baseline_passed": false,
+      "candidates_tried": 300,
+      "candidates_skipped_invalid": 78,
+      "candidates_skipped_equivalent": 9,
+      "composed_candidates_tried": 83,
+      "anchored_candidates_tried": 33,
+      "anchored_pair_candidates_tried": 8,
+      "helper_candidates_tried": 0,
+      "deletion_candidates_tried": 10,
+      "condition_extension_candidates_tried": 0,
+      "ingredient_candidates_tried": 5,
+      "type_implausible_candidates_tried": 0,
+      "spectrum_failing_tests": 1,
+      "spectrum_passing_tests": 0,
+      "localized_lines": 6,
+      "proposal_kind": null,
+      "proposal_line": null,
+      "status": "budget_exhausted",
+      "corpus_modules": 50
+    }
+  ],
+  "limitations": [
+    "Selection rule declared before measuring; third selected commit (5685fa1) is docstring/export only, disclosed and excluded, leaving two instances.",
+    "No generator/ranking/budget change and no calibration.",
+    "Oracle tests written from fix semantics, disclosed."
+  ]
+}
