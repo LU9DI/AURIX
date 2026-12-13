@@ -285,3 +285,10 @@ def test_alpha_above_half_rejected():
     with pytest.raises(ValueError, match="alpha"):
         evaluate(good, alpha=0.9)
     assert evaluate(good, alpha=0.5)["alpha"] == 0.5
+
+def test_pools_times_min_pool_n_must_not_exceed_records():
+    import pytest
+    good = [rec("a", [False, True], [0, 1])] * 20 + [rec("b", [False, True], [0, 1])] * 20
+    with pytest.raises(ValueError, match="min_pool_n"):
+        evaluate(good, held_out_pools=["a", "b"], min_pool_n=21)
+    assert evaluate(good, held_out_pools=["a", "b"], min_pool_n=20)["adopt"]
