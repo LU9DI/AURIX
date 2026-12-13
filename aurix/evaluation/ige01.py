@@ -233,9 +233,9 @@ _ARITHMETIC = (ast.Add, ast.Sub, ast.Mult, ast.Div)
 # Negation scope ends at a clause boundary: in "not the sum, return the
 # product" (or "...but the product") only "sum" is negated.
 # Contractions negate too: "doesn't/isn't/don’t return the sum" declares
-# no sum intent (straight or curly apostrophe).
+# no sum intent (straight or curly apostrophe), and so does "cannot".
 _NEGATION = re.compile(
-    r"(?:\b(?:not|never|no|without)\b|\b\w+n['\u2019]t\b)"
+    r"(?:\b(?:not|never|no|without|cannot)\b|\b\w+n['\u2019]t\b)"
     r"(?:(?!\bbut\b)[^.;:,]){0,24}$"
 )
 
