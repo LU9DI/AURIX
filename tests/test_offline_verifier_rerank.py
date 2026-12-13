@@ -21,6 +21,7 @@ def evaluate(records, **kw):
         or ["real"],
     )
     kw.setdefault("cost_budget", 1)
+    kw.setdefault("min_gain", 0)
     return ev.evaluate(records, **kw)
 
 
@@ -90,12 +91,12 @@ def test_held_out_pools_must_be_declared_before_scoring():
         ev.evaluate(good)
     for pools in ([], ["real", "real"], [""], "real", [1]):
         with pytest.raises(ValueError):
-            ev.evaluate(good, held_out_pools=pools, cost_budget=1)
+            ev.evaluate(good, held_out_pools=pools, cost_budget=1, min_gain=0)
     with pytest.raises(ValueError):  # undeclared scaffold pool leaks in
-        ev.evaluate(good + [rec("scaffold", [False, True], [0, 1])], held_out_pools=["real"], cost_budget=1)
-    r = ev.evaluate(good, held_out_pools=["real", "bench"], cost_budget=1)  # declared, unmeasured
+        ev.evaluate(good + [rec("scaffold", [False, True], [0, 1])], held_out_pools=["real"], cost_budget=1, min_gain=0)
+    r = ev.evaluate(good, held_out_pools=["real", "bench"], cost_budget=1, min_gain=0)  # declared, unmeasured
     assert r["missing_pools"] == ["bench"] and not r["adopt"]
-    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=0)
     assert r["held_out_pools"] == ["real"] and r["missing_pools"] == [] and r["adopt"]
 
 
@@ -104,11 +105,28 @@ def test_cost_budget_must_be_declared_before_scoring():
 
     good = [rec("real", [False, True], [0, 1], cost=999)] * 40
     with pytest.raises(ValueError):  # undeclared budget is not unlimited
-        ev.evaluate(good, held_out_pools=["real"])
+        ev.evaluate(good, held_out_pools=["real"], min_gain=0)
     for budget in (True, -1, "1"):
         with pytest.raises(ValueError):
-            ev.evaluate(good, held_out_pools=["real"], cost_budget=budget)
-    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1)
+            ev.evaluate(good, held_out_pools=["real"], cost_budget=budget, min_gain=0)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=0)
     assert r["cost_budget"] == 1 and not r["cost_ok"] and not r["adopt"]
-    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=999)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=999, min_gain=0)
     assert r["cost_ok"] and r["adopt"]
+
+
+def test_min_gain_must_be_declared_before_scoring():
+    import math
+
+    import pytest
+
+    good = [rec("real", [False, True], [0, 1])] * 40  # gain == 1, CI excludes 0
+    with pytest.raises(ValueError):  # undeclared floor is not zero
+        ev.evaluate(good, held_out_pools=["real"], cost_budget=1)
+    for floor in (True, -0.1, math.nan, math.inf, "0"):
+        with pytest.raises(ValueError):
+            ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=floor)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=0.5)
+    assert r["min_gain"] == 0.5 and r["adopt"]
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1, min_gain=1)
+    assert not r["adopt"]  # gain == floor: trivial-vs-declared, do not adopt

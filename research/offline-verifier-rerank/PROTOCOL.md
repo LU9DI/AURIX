@@ -26,3 +26,7 @@ would have picked a correct candidate more often than the current order.
 - Cost budget is declared via `cost_budget` before scoring: no declared
   budget rejects with ValueError (undeclared is not unlimited); the result
   echoes `cost_budget` for audit.
+- Practical-effect floor is declared via `min_gain` before scoring: no
+  declared floor rejects with ValueError (undeclared is not zero); adoption
+  requires `gain > min_gain` in addition to the bootstrap CI excluding 0,
+  and the result echoes `min_gain` for audit.
