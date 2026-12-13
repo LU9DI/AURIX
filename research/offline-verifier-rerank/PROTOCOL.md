@@ -23,3 +23,6 @@ would have picked a correct candidate more often than the current order.
 - Held-out pools are declared via `held_out_pools` before scoring:
   undeclared-pool records reject; a declared pool with no records blocks
   adoption (`missing_pools`), never silently dropped.
+- Cost budget is declared via `cost_budget` before scoring: no declared
+  budget rejects with ValueError (undeclared is not unlimited); the result
+  echoes `cost_budget` for audit.

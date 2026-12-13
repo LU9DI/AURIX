@@ -31,13 +31,15 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, seed=0, resample
         raise ValueError("resamples must be an int >= 100")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("seed must be an int")  # noqa: TRY004 - uniform ValueError API
-    if cost_budget is not None and (
+    # Pre-registered: per-candidate budget declared before scoring; an
+    # undeclared budget is not an unlimited one (never adopt on cost_ok).
+    if (
         isinstance(cost_budget, bool)
         or not isinstance(cost_budget, (int, float))
         or not math.isfinite(cost_budget)
         or cost_budget < 0
     ):
-        raise ValueError("cost_budget must be finite and >= 0")
+        raise ValueError("cost_budget must be declared: finite and >= 0")
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
     for r in records:
@@ -81,7 +83,7 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, seed=0, resample
     pools = {
         k: {"current": a[0] / a[2], "reranked": a[1] / a[2], "n": a[2]} for k, a in per.items()
     }
-    cost_ok = cost_budget is None or all(r["cost"] <= cost_budget for r in records)
+    cost_ok = all(r["cost"] <= cost_budget for r in records)
     missing = sorted(declared - set(per))
     adopt = (
         not missing
@@ -96,6 +98,7 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, seed=0, resample
         "ci95": ci,
         "pools": pools,
         "cost_ok": cost_ok,
+        "cost_budget": cost_budget,
         "held_out_pools": sorted(declared),
         "missing_pools": missing,
         "adopt": adopt,

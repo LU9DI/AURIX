@@ -20,6 +20,7 @@ def evaluate(records, **kw):
         )
         or ["real"],
     )
+    kw.setdefault("cost_budget", 1)
     return ev.evaluate(records, **kw)
 
 
@@ -89,10 +90,25 @@ def test_held_out_pools_must_be_declared_before_scoring():
         ev.evaluate(good)
     for pools in ([], ["real", "real"], [""], "real", [1]):
         with pytest.raises(ValueError):
-            ev.evaluate(good, held_out_pools=pools)
+            ev.evaluate(good, held_out_pools=pools, cost_budget=1)
     with pytest.raises(ValueError):  # undeclared scaffold pool leaks in
-        ev.evaluate(good + [rec("scaffold", [False, True], [0, 1])], held_out_pools=["real"])
-    r = ev.evaluate(good, held_out_pools=["real", "bench"])  # declared, unmeasured
+        ev.evaluate(good + [rec("scaffold", [False, True], [0, 1])], held_out_pools=["real"], cost_budget=1)
+    r = ev.evaluate(good, held_out_pools=["real", "bench"], cost_budget=1)  # declared, unmeasured
     assert r["missing_pools"] == ["bench"] and not r["adopt"]
-    r = ev.evaluate(good, held_out_pools=["real"])
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1)
     assert r["held_out_pools"] == ["real"] and r["missing_pools"] == [] and r["adopt"]
+
+
+def test_cost_budget_must_be_declared_before_scoring():
+    import pytest
+
+    good = [rec("real", [False, True], [0, 1], cost=999)] * 40
+    with pytest.raises(ValueError):  # undeclared budget is not unlimited
+        ev.evaluate(good, held_out_pools=["real"])
+    for budget in (True, -1, "1"):
+        with pytest.raises(ValueError):
+            ev.evaluate(good, held_out_pools=["real"], cost_budget=budget)
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=1)
+    assert r["cost_budget"] == 1 and not r["cost_ok"] and not r["adopt"]
+    r = ev.evaluate(good, held_out_pools=["real"], cost_budget=999)
+    assert r["cost_ok"] and r["adopt"]
