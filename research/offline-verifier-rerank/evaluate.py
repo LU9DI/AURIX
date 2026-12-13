@@ -84,8 +84,10 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
     # Pre-registered: minimum records per pool declared before scoring;
     # a pool measured on a handful of records cannot clear the
     # no-regression gate (undeclared floor is not 1).
-    if isinstance(min_pool_n, bool) or not isinstance(min_pool_n, int) or min_pool_n < 1:
-        raise ValueError("min_pool_n must be declared: int >= 1")
+    if isinstance(min_pool_n, bool) or not isinstance(min_pool_n, int) or not 1 <= min_pool_n <= len(records):
+        # Above total records no pool can ever clear it (typo, e.g. a
+        # percent); silently insufficient forever is not a gate.
+        raise ValueError("min_pool_n must be declared: int in [1, len(records)]")
     per = defaultdict(lambda: [0, 0, 0])
     diffs = []
     for r in records:

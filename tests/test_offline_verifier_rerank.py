@@ -259,3 +259,10 @@ def test_min_gain_above_one_rejected():
     with pytest.raises(ValueError, match="min_gain"):
         evaluate(good, min_gain=5)
     assert evaluate(good, min_gain=0.05)["min_gain"] == 0.05
+
+def test_min_pool_n_above_records_rejected():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 40
+    with pytest.raises(ValueError, match="min_pool_n"):
+        evaluate(good, min_pool_n=41)
+    assert evaluate(good, min_pool_n=40)["min_pool_n"] == 40
