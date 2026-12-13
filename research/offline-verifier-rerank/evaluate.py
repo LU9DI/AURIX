@@ -27,6 +27,10 @@ def evaluate(records, *, held_out_pools=None, cost_budget=None, min_gain=None, s
     # Pool identity is the stripped name everywhere: declaring " real "
     # and logging "real" is one pool, not a missing+undeclared pair.
     declared = {p.strip() for p in held_out_pools}
+    # More declared pools than records can never all be measured:
+    # missing_pools would block adoption forever (declaration typo).
+    if isinstance(records, (list, tuple)) and len(declared) > len(records):
+        raise ValueError("held_out_pools must not exceed records")
     # records: dicts pool, correct(bool per candidate list order), scores, cost
     if not isinstance(records, (list, tuple)) or not records:
         raise ValueError("no records")
