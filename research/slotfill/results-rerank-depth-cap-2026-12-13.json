@@ -1,0 +1,65 @@
+{
+  "experiment": "rerank-depth-cap-integrated-oos",
+  "generated_at": "2026-12-13T22:55:33.830598+00:00",
+  "protocol": "PR #125 integrated protocol, pool 100, depth_cap=2",
+  "thresholds": {
+    "min_verified_at_25": 2,
+    "min_verified_at_50": 3,
+    "mean_position_below": 43.0,
+    "min_verified_at_100": 4,
+    "pool_size": 100,
+    "depth_cap": 2,
+    "budget": 300,
+    "fixed_before_running": "2026-12-13"
+  },
+  "baselines": {
+    "default_mean_position": 43.0,
+    "default_verified_at_25_50_100": [
+      0,
+      3,
+      4
+    ],
+    "uncapped_pool100_mean_position": 46.75,
+    "uncapped_pool100_verified_at_25_50_100": [
+      2,
+      2,
+      4
+    ]
+  },
+  "rows": [
+    {
+      "instance_id": "aegis-identity-key-0544017",
+      "pool_generated": 100,
+      "status": "verified_proposal",
+      "correct_position": 18
+    },
+    {
+      "instance_id": "aegis-onion-key-0f7008e",
+      "pool_generated": 100,
+      "status": "verified_proposal",
+      "correct_position": 18
+    },
+    {
+      "instance_id": "aegis-revoked-certify-f273c51",
+      "pool_generated": 100,
+      "status": "verified_proposal",
+      "correct_position": 76
+    },
+    {
+      "instance_id": "hpsi-shape-types-d00b350",
+      "pool_generated": 100,
+      "status": "verified_proposal",
+      "correct_position": 45
+    }
+  ],
+  "summary": {
+    "n": 4,
+    "n_verified": 4,
+    "mean_position": 39.25,
+    "verified_at_25": 2,
+    "verified_at_50": 3,
+    "verified_at_100": 4
+  },
+  "verdict": "PASSOU",
+  "limit": "n=4 OOS instances, same pool as PR #124/#125; not a general improvement claim"
+}

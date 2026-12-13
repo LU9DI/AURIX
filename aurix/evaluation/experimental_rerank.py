@@ -45,26 +45,56 @@ EVIDENCE = {
                             "verified_at_50": 2, "verified_at_100": 4},
     "integrated_pool_300": {"mean_position": 83.25, "verified_at_25": 0,
                             "verified_at_50": 2, "verified_at_100": 2},
+    # depth_cap=2, pool 100, same OOS pool, gate pre-registered in
+    # research/slotfill/rerank_depth_cap_measure.py: PASSOU all four
+    # (@25 2>=2, @50 3>=3, mean 39.25<43.0, @100 4/4). Still n=4,
+    # still opt-in; one instance got worse (70 -> 76).
+    "integrated_pool_100_depth_cap_2": {
+        "mean_position": 39.25, "verified_at_25": 2,
+        "verified_at_50": 3, "verified_at_100": 4,
+        "gate_verdict": "PASSOU"},
 }
 
 
-def score_band_rerank(items: Sequence[T], score: Callable[[T], float]) -> list[T]:
+def score_band_rerank(items: Sequence[T], score: Callable[[T], float],
+                      depth_cap: int = 0) -> list[T]:
     """Round-robin across exact-score bands, best band first.
 
     Stable: original order is kept inside each band, and the result is
     a permutation of the input (nothing added, dropped, or duplicated).
+
+    ``depth_cap`` > 0 (experimental, opt-in): only the first
+    ``depth_cap`` items of each band join the round-robin head; the
+    rest follow in original (default) order. Rationale, fixed before
+    measuring: uncapped round-robin lets every deep low band jump the
+    queue, which destroyed mean position at pool 300 (83.25) and
+    verified@50 at pool 100 (2 vs default 3) in the integrated OOS
+    measurement above. A cap of 2 (one probe + one follow-up per band)
+    should keep the shallow-band gain at budget 25 while the tail
+    returns to default order instead of being diluted. Pre-registered
+    gate (research/slotfill/rerank_depth_cap_measure.py, fixed
+    2026-12-13 before running): PASSOU iff on the same OOS pool,
+    pool 100, depth_cap=2: verified@25 >= 2 AND verified@50 >= 3 AND
+    mean correct position < 43.0 (default) AND 4/4 verified@100.
     """
-    bands: dict[float, list[T]] = {}
-    for item in items:
-        bands.setdefault(score(item), []).append(item)
+    if isinstance(depth_cap, bool) or not isinstance(depth_cap, int) \
+            or depth_cap < 0:
+        raise ValueError("depth_cap must be a non-negative integer")
+    bands: dict[float, list[int]] = {}
+    for index, item in enumerate(items):
+        bands.setdefault(score(item), []).append(index)
     queues = [bands[s] for s in sorted(bands, reverse=True)]
-    out: list[T] = []
+    head_indices: list[int] = []
     depth = 0
-    remaining = len(items)
-    while remaining:
+    head = sum(len(q) if not depth_cap else min(len(q), depth_cap)
+               for q in queues)
+    while len(head_indices) < head:
         for queue in queues:
-            if depth < len(queue):
-                out.append(queue[depth])
-                remaining -= 1
+            limit = len(queue) if not depth_cap else min(len(queue), depth_cap)
+            if depth < limit:
+                head_indices.append(queue[depth])
         depth += 1
-    return out
+    if depth_cap:
+        seen = set(head_indices)
+        head_indices.extend(i for i in range(len(items)) if i not in seen)
+    return [items[i] for i in head_indices]

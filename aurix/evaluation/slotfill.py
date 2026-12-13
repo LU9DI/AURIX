@@ -2911,6 +2911,7 @@ def propose_slotfill_repair(
     max_candidates: int = _MAX_CANDIDATES,
     experimental_score_band_rerank: bool = False,
     rerank_pool_size: int = 100,
+    rerank_depth_cap: int = 0,
 ) -> dict[str, Any]:
     """Search mold/slot single-line candidates; only a verified one is proposed.
 
@@ -2922,7 +2923,10 @@ def propose_slotfill_repair(
     in that order up to ``max_candidates``. Generation is cheap, the
     oracle is the budget. Default pool 100: integrated OOS measurement
     showed pool 300 destroys the tight-budget gain (see
-    experimental_rerank). Default ordering is untouched when off.
+    experimental_rerank). ``rerank_depth_cap`` > 0 caps how many
+    candidates per score band join the round-robin head (rest keep
+    default order); 0 = uncapped PR #122 rule. Default ordering is
+    untouched when the component is off.
     """
     if not confirm:
         raise PermissionError(
@@ -2943,6 +2947,12 @@ def propose_slotfill_repair(
         or not 1 <= rerank_pool_size <= _MAX_CANDIDATES
     ):
         raise ValueError(f"rerank_pool_size must be an integer between 1 and {_MAX_CANDIDATES}")
+    if (
+        isinstance(rerank_depth_cap, bool)
+        or not isinstance(rerank_depth_cap, int)
+        or rerank_depth_cap < 0
+    ):
+        raise ValueError("rerank_depth_cap must be a non-negative integer")
 
     baseline_passed, baseline_stderr = _run_oracle_detailed(
         instance, instance.source, timeout_seconds
@@ -2976,6 +2986,7 @@ def propose_slotfill_repair(
         "candidate_records": [],
         "experimental_score_band_rerank": bool(experimental_score_band_rerank),
         "rerank_pool_generated": 0,
+        "rerank_depth_cap": rerank_depth_cap,
         "proposal": None,
         "proposal_kind": None,
         "proposal_line": None,
@@ -3521,7 +3532,8 @@ def propose_slotfill_repair(
             return result
     if experimental_score_band_rerank:
         result["rerank_pool_generated"] = len(rerank_pool)
-        for entry in score_band_rerank(rerank_pool, lambda e: e["score"]):
+        for entry in score_band_rerank(rerank_pool, lambda e: e["score"],
+                                       depth_cap=rerank_depth_cap):
             if result["candidates_tried"] >= max_candidates:
                 result["status"] = "budget_exhausted"
                 return result
