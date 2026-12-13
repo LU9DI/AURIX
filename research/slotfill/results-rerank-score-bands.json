@@ -1,0 +1,23 @@
+{
+  "rows": [
+    {
+      "instance_id": "aegis-checkpoint-recursion-168aa72",
+      "old_pos": 27,
+      "new_pos": 23
+    },
+    {
+      "instance_id": "aegis-remote-override-a1ed52e",
+      "old_pos": 189,
+      "new_pos": 178
+    },
+    {
+      "instance_id": "hpsi-tensor-name-87164e2",
+      "old_pos": 107,
+      "new_pos": 45
+    }
+  ],
+  "mean_old": 107.66666666666667,
+  "mean_new": 82.0,
+  "gain_at_50": 1,
+  "verdict": "PASSOU"
+}
