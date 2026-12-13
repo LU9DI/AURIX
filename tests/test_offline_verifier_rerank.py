@@ -243,3 +243,11 @@ def test_held_out_pools_bounded():
     for pools in ([f"p{i}" for i in range(1001)], ["x" * 201]):
         with pytest.raises(ValueError, match="held_out_pools"):
             evaluate(good, held_out_pools=pools)
+
+
+def test_bootstrap_total_work_bounded():
+    import pytest
+    good = [rec("real", [False, True], [0, 1])] * 101
+    with pytest.raises(ValueError, match="bootstrap work"):
+        evaluate(good, resamples=100_000)
+    assert evaluate(good, resamples=2000)["n"] == 101
