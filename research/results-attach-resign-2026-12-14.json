@@ -1,0 +1,27 @@
+{
+  "experiment": "attach-audit-resign-keypair",
+  "generated_at": "2026-12-14T15:48:56.375018+00:00",
+  "thresholds": {
+    "gate": "20/20 hybrid attach correct-keypair updated+pinned-valid+audit1+history1 AND 20/20 idempotent unchanged identical AND 20/20 wrong-keypair refused identical AND no-keypair hybrid refused identical AND tampered hybrid refused identical AND sha256+keypair upgrade pinned-valid AND sha256 no-keypair stays sha256 valid AND tampered sha256+keypair refused identical AND CLI misuse exit2",
+    "fixed_before_running": "2026-12-14"
+  },
+  "checks": {
+    "hybrid_attach_20_of_20": true,
+    "idempotent_20_of_20": true,
+    "wrong_keypair_20_of_20_refused": true,
+    "no_keypair_hybrid_refused": true,
+    "tampered_hybrid_refused": true,
+    "sha256_upgrade_pinned_valid": true,
+    "sha256_default_stays_valid": true,
+    "tampered_sha256_refused": true,
+    "cli_misuse_exit2": true
+  },
+  "verdict": "PASSOU",
+  "numbers": {
+    "hybrid_attach_updated": "20/20",
+    "idempotent_unchanged": "20/20",
+    "wrong_keypair_refused": "20/20",
+    "cli_misuse_exit": 2
+  },
+  "limit": "chave publica fixada fora de banda; custodia da chave privada e do operador; sem vetores oficiais"
+}
