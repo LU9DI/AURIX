@@ -206,6 +206,7 @@ from __future__ import annotations
 import ast
 import builtins
 import functools
+import hashlib
 import heapq
 import itertools
 import json
@@ -240,31 +241,45 @@ from aurix.tools.workspace import list_files, read_text
 # runners therefore install a minimal raises/fail stub -- only when the real
 # pytest cannot be imported -- with Failed deriving from BaseException like
 # the real outcome, so semantics match what the spectrum code already handles.
-_PYTEST_STUB = """
-import sys as _sys, types as _types
-try:
-    import pytest as _pytest  # noqa: F401
-except BaseException:
-    _stub = _types.ModuleType("pytest")
-    class _Failed(BaseException):
-        pass
-    class _Raises:
-        def __init__(self, exc):
-            self._exc = exc
-        def __enter__(self):
-            return self
-        def __exit__(self, exc_type, exc, tb):
-            if exc_type is None:
-                raise _Failed("DID NOT RAISE")
-            return issubclass(exc_type, self._exc)
-    _stub.Failed = _Failed
-    _stub.raises = lambda exc: _Raises(exc)
-    def _fail(msg=""):
-        raise _Failed(msg)
-    _stub.fail = _fail
-    _sys.modules["pytest"] = _stub
+_STUB_BODY = """
+_stub = _types.ModuleType("pytest")
+class _Failed(BaseException):
+    pass
+class _Raises:
+    def __init__(self, exc, match=None):
+        self._exc = exc
+        self._match = match
+    def __enter__(self):
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is None:
+            raise _Failed("DID NOT RAISE")
+        if not issubclass(exc_type, self._exc):
+            return False
+        if self._match is not None and not _re.search(
+                self._match, str(exc)):
+            raise _Failed("exception message did not match")
+        return True
+_stub.Failed = _Failed
+_stub.raises = lambda exc, match=None: _Raises(exc, match)
+def _fail(msg=""):
+    raise _Failed(msg)
+_stub.fail = _fail
+_sys.modules["pytest"] = _stub
 """
-_RUNNER = _PYTEST_STUB + """
+_PYTEST_STUB = (
+    "\nimport re as _re, sys as _sys, types as _types\n"
+    "try:\n    import pytest as _pytest  # noqa: F401\n"
+    "except BaseException:\n"
+    + "".join("    " + line + "\n" if line else "\n"
+              for line in _STUB_BODY.strip("\n").splitlines()))
+# Opt-in (experimental_oracle_pytest_stub): install the same minimal
+# stub WITHOUT importing the real pytest (~0.3s CPU per launch, paid
+# only for raises/fail). propose_slotfill_repair fail-closed validates
+# that source/test_source use no other pytest attribute first.
+_PYTEST_STUB_ONLY = (
+    "\nimport re as _re, sys as _sys, types as _types\n" + _STUB_BODY)
+_RUNNER_BODY = """
 import importlib, sys, traceback
 module = importlib.import_module(sys.argv[1])
 fail_fast = len(sys.argv) > 2 and sys.argv[2] == "fail-fast"
@@ -293,18 +308,56 @@ print("AURIX_ORACLE_PASSED:%d:%s" % (len(passed_names), ",".join(passed_names)))
 print("AURIX_ORACLE_EXCEPTIONS:%s" % ",".join(exceptions))
 sys.exit(1 if failed else 0)
 """
+_RUNNER = _PYTEST_STUB + _RUNNER_BODY
+_RUNNER_STUB = _PYTEST_STUB_ONLY + _RUNNER_BODY
 
 
-def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int) -> bool:
-    return _run_oracle_detailed(instance, source, timeout_seconds)[0]
+def _validate_pytest_stub(instance: SkillInstance) -> None:
+    """Fail closed if the stub cannot serve this instance's pytest use."""
+    for label, text in (("source", instance.source),
+                        ("test_source", instance.test_source)):
+        try:
+            tree = ast.parse(text)
+        except SyntaxError as exc:
+            raise ValueError(
+                "experimental_oracle_pytest_stub requires parseable "
+                f"{label}: {exc}") from exc
+        aliases = {"pytest"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "pytest" and alias.asname:
+                        aliases.add(alias.asname)
+            elif isinstance(node, ast.ImportFrom) and node.module == "pytest":
+                for alias in node.names:
+                    if alias.name not in ("raises", "fail"):
+                        raise ValueError(
+                            "experimental_oracle_pytest_stub supports only "
+                            f"pytest.raises/fail, not pytest.{alias.name} "
+                            f"in {label}")
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Attribute)
+                    and isinstance(node.value, ast.Name)
+                    and node.value.id in aliases
+                    and node.attr not in ("raises", "fail")):
+                raise ValueError(
+                    "experimental_oracle_pytest_stub supports only "
+                    f"pytest.raises/fail, not pytest.{node.attr} in {label}")
+
+
+def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int,
+                *, pytest_stub: bool = False) -> bool:
+    return _run_oracle_detailed(instance, source, timeout_seconds,
+                                pytest_stub=pytest_stub)[0]
 
 
 def _run_oracle_counted(
     instance: SkillInstance, source: str, timeout_seconds: int,
-    *, fail_fast: bool = False,
+    *, fail_fast: bool = False, pytest_stub: bool = False,
 ) -> tuple[bool, int]:
     passed, _stderr, executed, _tp, _names = _run_oracle_detailed(
-        instance, source, timeout_seconds, fail_fast=fail_fast)
+        instance, source, timeout_seconds, fail_fast=fail_fast,
+        pytest_stub=pytest_stub)
     return passed, executed
 
 
@@ -321,6 +374,7 @@ def _test_count(test_source: str) -> int:
 def _run_oracle_detailed(
     instance: SkillInstance, source: str, timeout_seconds: int,
     *, fail_fast: bool = False, with_exceptions: bool = False,
+    pytest_stub: bool = False,
 ) -> tuple:
     """(passed, stderr, tests executed, tests passed, passed names).
     ``fail_fast`` stops candidate
@@ -336,7 +390,8 @@ def _run_oracle_detailed(
             instance.test_source, encoding="utf-8"
         )
         try:
-            argv = [sys.executable, "-c", _RUNNER,
+            argv = [sys.executable, "-c",
+                    _RUNNER_STUB if pytest_stub else _RUNNER,
                     f"test_{instance.module_name}"]
             if fail_fast:
                 argv.append("fail-fast")
@@ -390,7 +445,7 @@ def _run_oracle_detailed(
 # One deliberate divergence: SystemExit/KeyboardInterrupt inside a test
 # counts as that candidate failing, where the default runner re-raises
 # (sys.exit(0) would read as a pass there).
-_BATCH_RUNNER = _PYTEST_STUB + """
+_BATCH_RUNNER_BODY = """
 import importlib.util, json, os, signal, sys
 payload = json.load(sys.stdin)
 class _BatchTimeout(BaseException):
@@ -489,12 +544,14 @@ for index, source in enumerate(payload["candidates"]):
         break
 protocol.close()
 """
+_BATCH_RUNNER = _PYTEST_STUB + _BATCH_RUNNER_BODY
+_BATCH_RUNNER_STUB = _PYTEST_STUB_ONLY + _BATCH_RUNNER_BODY
 
 
 def _run_oracle_batch(
     instance: SkillInstance, sources: Sequence[str], timeout_seconds: int,
     *, fail_fast: bool = False, detailed: bool = False,
-    exceptions: bool = False,
+    exceptions: bool = False, pytest_stub: bool = False,
 ) -> tuple[list[tuple], int]:
     """Verify candidates in one subprocess; (results, launches).
 
@@ -524,7 +581,9 @@ def _run_oracle_batch(
                     "candidates": list(sources),
                 })
                 process = subprocess.Popen(
-                    [sys.executable, "-c", _BATCH_RUNNER], cwd=tmp,
+                    [sys.executable, "-c",
+                     _BATCH_RUNNER_STUB if pytest_stub
+                     else _BATCH_RUNNER], cwd=tmp,
                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL, text=True,
                     start_new_session=True)
@@ -590,17 +649,19 @@ def _run_oracle_batch(
         if exceptions:
             passed, _err, executed, _tp, _names, exc_names = (
                 _run_oracle_detailed(instance, source, timeout_seconds,
-                                     fail_fast=fail_fast,
+                                     fail_fast=fail_fast, pytest_stub=pytest_stub,
                                      with_exceptions=True))
             results.append((passed, executed, exc_names))
         elif detailed:
             passed, _err, executed, tests_passed, names = (
                 _run_oracle_detailed(instance, source, timeout_seconds,
-                                     fail_fast=fail_fast))
+                                     fail_fast=fail_fast,
+                                     pytest_stub=pytest_stub))
             results.append((passed, executed, tests_passed, names))
         else:
             passed, executed = _run_oracle_counted(
-                instance, source, timeout_seconds, fail_fast=fail_fast)
+                instance, source, timeout_seconds, fail_fast=fail_fast,
+                pytest_stub=pytest_stub)
             results.append((passed, executed))
         if passed:
             break
@@ -613,7 +674,7 @@ def _run_oracle_batch(
 # Output is one sentinel-prefixed JSON line; test prints cannot forge it
 # into a different parse because only the last sentinel line is read and
 # every field is re-validated by the parent.
-_SPECTRUM_RUNNER = _PYTEST_STUB + """
+_SPECTRUM_RUNNER_BODY = """
 import importlib, json, sys
 test_module_name, target_file = sys.argv[1], sys.argv[2]
 covered = set()
@@ -648,10 +709,13 @@ for name in names:
     results.append({"name": name, "passed": passed, "covered": sorted(covered)})
 print("AURIX_SPECTRUM:" + json.dumps(results))
 """
+_SPECTRUM_RUNNER = _PYTEST_STUB + _SPECTRUM_RUNNER_BODY
+_SPECTRUM_RUNNER_STUB = _PYTEST_STUB_ONLY + _SPECTRUM_RUNNER_BODY
 
 
 def _spectrum_scores(
-    instance: SkillInstance, timeout_seconds: int
+    instance: SkillInstance, timeout_seconds: int,
+    *, pytest_stub: bool = False,
 ) -> tuple[dict[int, float], int, int, str | None]:
     """Ochiai suspiciousness per 0-based target line, from baseline tests.
 
@@ -674,7 +738,8 @@ def _spectrum_scores(
                 [
                     sys.executable,
                     "-c",
-                    _SPECTRUM_RUNNER,
+                    _SPECTRUM_RUNNER_STUB if pytest_stub
+                    else _SPECTRUM_RUNNER,
                     f"test_{instance.module_name}",
                     f"{instance.module_name}.py",
                 ],
@@ -1118,6 +1183,64 @@ def extract_fragments(
             counts.items(), key=lambda item: (-item[1], item[0][0])
         )
     ]
+
+
+@dataclass(frozen=True)
+class PreparedSlotfillCorpus:
+    """Immutable corpus preparation, reusable across instances.
+
+    ``prepare_slotfill_corpus`` freezes exactly what
+    ``propose_slotfill_repair`` otherwise recomputes per instance
+    (molds, mold frequencies, IDF document frequencies, donor
+    fragments, single-mold shapes); passing this object as ``corpus``
+    skips that recomputation with identical generation. Counters are
+    stored as sorted tuples so reuse cannot mutate the preparation.
+    """
+
+    corpus: tuple[str, ...]
+    molds: tuple[Mold, ...]
+    frequencies: tuple[tuple[Mold, int], ...]
+    document_frequency: tuple[tuple[str, int], ...]
+    fragments: tuple[Fragment, ...]
+    single_mold_shapes: frozenset[str]
+    fingerprint: str
+
+
+def prepare_slotfill_corpus(
+    corpus: Sequence[str],
+) -> PreparedSlotfillCorpus:
+    """Prepare ``corpus`` once for reuse; see PreparedSlotfillCorpus."""
+    if isinstance(corpus, PreparedSlotfillCorpus):
+        return corpus
+    sources = tuple(corpus)
+    if not sources or not all(isinstance(src, str) for src in sources):
+        raise ValueError(
+            "prepare_slotfill_corpus requires a non-empty corpus of strings")
+    molds = extract_molds(sources)
+    frequencies: Counter[Mold] = Counter()
+    for source in sources:
+        for corpus_line in source.splitlines():
+            mold = extract_mold(corpus_line)
+            if mold is not None:
+                frequencies[mold] += 1
+    document_frequency: Counter[str] = Counter()
+    for mold in molds:
+        document_frequency.update(mold.literal_tokens)
+    digest = hashlib.sha256()
+    for source in sources:
+        encoded = source.encode("utf-8")
+        digest.update(len(encoded).to_bytes(8, "big"))
+        digest.update(encoded)
+    return PreparedSlotfillCorpus(
+        corpus=sources,
+        molds=tuple(molds),
+        frequencies=tuple(sorted(
+            frequencies.items(), key=lambda item: "".join(item[0].parts))),
+        document_frequency=tuple(sorted(document_frequency.items())),
+        fragments=tuple(extract_fragments(molds, frequencies)),
+        single_mold_shapes=frozenset("".join(mold.parts) for mold in molds),
+        fingerprint=digest.hexdigest(),
+    )
 
 
 def _mold_from_shape(shape: str) -> Mold:
@@ -4577,9 +4700,80 @@ def _arity_candidate(rendered: str, context) -> bool:
     return False
 
 
+
+@dataclass(frozen=True)
+class SlotfillOptions:
+    """Consolidated propose_slotfill_repair options (confirm excluded).
+
+    Fields/defaults mirror the propose signature (anti-drift test);
+    ``confirm`` stays an explicit argument so executing oracle tests
+    is never bundled into a stored options object. Pass as
+    ``options=`` instead of loose kwargs; combining with any
+    non-default explicit kwarg raises ValueError (fail-closed).
+    """
+
+    timeout_seconds: int = 30
+    max_candidates: int = 300
+    experimental_score_band_rerank: bool = False
+    rerank_pool_size: int = 100
+    rerank_depth_cap: int = 0
+    rerank_head_cap: int = 0
+    experimental_operator_negation: bool = False
+    experimental_arithmetic: bool = False
+    experimental_transposition: bool = False
+    experimental_off_by_one: bool = False
+    experimental_off_by_one_late_slot: bool = False
+    experimental_not_toggle_late_slot: bool = False
+    experimental_antonym_late_slot: bool = False
+    experimental_sign_toggle_late_slot: bool = False
+    experimental_index_toggle_late_slot: bool = False
+    experimental_sorted_toggle_late_slot: bool = False
+    experimental_ternary_swap_late_slot: bool = False
+    experimental_len_toggle_late_slot: bool = False
+    experimental_abs_toggle_late_slot: bool = False
+    experimental_round_toggle_late_slot: bool = False
+    experimental_strip_toggle_late_slot: bool = False
+    experimental_kind_round_robin: bool = False
+    experimental_min_edit_rerank: bool = False
+    experimental_line_round_robin: bool = False
+    experimental_kind_rr_head10: bool = False
+    experimental_kind_line_rr_head10: bool = False
+    experimental_kind_cap_head10: bool = False
+    experimental_oracle_feedback_rerank: bool = False
+    experimental_exception_feedback_rerank: bool = False
+    experimental_crash_demote_rerank: bool = False
+    experimental_diversity_rerank: bool = False
+    experimental_undefined_name_filter: bool = False
+    experimental_oracle_fail_fast: bool = False
+    experimental_arity_filter: bool = False
+    experimental_oracle_batch: bool = False
+    experimental_oracle_pytest_stub: bool = False
+    oracle_batch_size: int = 10
+    experimental_preset: str | None = None
+
+    def to_kwargs(self) -> dict[str, Any]:
+        return {name: getattr(self, name) for name in _OPTION_FIELDS}
+
+    @classmethod
+    def from_kwargs(cls, **kwargs: Any) -> SlotfillOptions:
+        unknown = sorted(set(kwargs) - set(_OPTION_FIELDS))
+        if unknown:
+            raise ValueError(f"unknown SlotfillOptions keys: {unknown}")
+        return cls(**kwargs)
+
+    def replace(self, **changes: Any) -> SlotfillOptions:
+        unknown = sorted(set(changes) - set(_OPTION_FIELDS))
+        if unknown:
+            raise ValueError(f"unknown SlotfillOptions keys: {unknown}")
+        return SlotfillOptions(**{**self.to_kwargs(), **changes})
+
+
+_OPTION_FIELDS = ("timeout_seconds", "max_candidates", "experimental_score_band_rerank", "rerank_pool_size", "rerank_depth_cap", "rerank_head_cap", "experimental_operator_negation", "experimental_arithmetic", "experimental_transposition", "experimental_off_by_one", "experimental_off_by_one_late_slot", "experimental_not_toggle_late_slot", "experimental_antonym_late_slot", "experimental_sign_toggle_late_slot", "experimental_index_toggle_late_slot", "experimental_sorted_toggle_late_slot", "experimental_ternary_swap_late_slot", "experimental_len_toggle_late_slot", "experimental_abs_toggle_late_slot", "experimental_round_toggle_late_slot", "experimental_strip_toggle_late_slot", "experimental_kind_round_robin", "experimental_min_edit_rerank", "experimental_line_round_robin", "experimental_kind_rr_head10", "experimental_kind_line_rr_head10", "experimental_kind_cap_head10", "experimental_oracle_feedback_rerank", "experimental_exception_feedback_rerank", "experimental_crash_demote_rerank", "experimental_diversity_rerank", "experimental_undefined_name_filter", "experimental_oracle_fail_fast", "experimental_arity_filter", "experimental_oracle_batch", "experimental_oracle_pytest_stub", "oracle_batch_size", "experimental_preset")
+
+
 def propose_slotfill_repair(
     instance: SkillInstance,
-    corpus: Sequence[str],
+    corpus: Sequence[str] | PreparedSlotfillCorpus,
     *,
     confirm: bool = False,
     timeout_seconds: int = 30,
@@ -4617,10 +4811,23 @@ def propose_slotfill_repair(
     experimental_oracle_fail_fast: bool = False,
     experimental_arity_filter: bool = False,
     experimental_oracle_batch: bool = False,
+    experimental_oracle_pytest_stub: bool = False,
     oracle_batch_size: int = 10,
     experimental_preset: str | None = None,
+    options: SlotfillOptions | None = None,
 ) -> dict[str, Any]:
     """Search mold/slot single-line candidates; only a verified one is proposed.
+
+    ``options`` (opt-in, default None) is a ``SlotfillOptions``
+    carrying every kwarg below except ``confirm``; combining it with
+    any non-default explicit kwarg raises ValueError (fail-closed)
+    and the result records ``options`` as a dict (None otherwise;
+    gate research/slotfill/slotfill_options_e2e.py).
+    ``corpus`` is a sequence of Python sources, or a
+    ``PreparedSlotfillCorpus`` from ``prepare_slotfill_corpus`` to
+    reuse one preparation across instances (identical generation,
+    result records ``corpus_prepared``/``corpus_fingerprint``; gate
+    research/slotfill/prepared_corpus_e2e.py).
 
     ``experimental_score_band_rerank`` (opt-in, default off; see
     aurix.evaluation.experimental_rerank for the honest evidence:
@@ -4767,12 +4974,84 @@ def propose_slotfill_repair(
     near-duplicates of crash-only probes are demoted to the end of
     their plausibility tier, preset relative order preserved and
     nobody promoted by similarity.
+    ``experimental_oracle_pytest_stub`` (opt-in, default off) installs
+    the minimal raises/fail stub in every oracle runner (baseline,
+    spectrum, candidates, batch) WITHOUT importing the real pytest
+    (~0.3s CPU per launch; gate research/slotfill/
+    oracle_pytest_stub_e2e.py); source/test_source using any other
+    pytest attribute raises ValueError before any launch
+    (fail-closed), and a candidate line importing pytest receives the
+    stub. Default still imports the real pytest when available.
     ``experimental_arity_filter`` (opt-in, default off) is static
     elimination like the undefined-name filter, with the known-arity
     rule (see ``_arity_candidate``): impossible-arity calls to local
     module functions or tabled builtins are skipped without oracle
     budget, default order otherwise preserved.
     """
+    if options is not None:
+        if not isinstance(options, SlotfillOptions):
+            raise ValueError("options must be a SlotfillOptions or None")
+        _defaults = SlotfillOptions()
+        _explicit = [name for name in _OPTION_FIELDS
+                     if locals()[name] != getattr(_defaults, name)]
+        if _explicit:
+            raise ValueError(
+                "options cannot combine with explicit non-default "
+                f"kwargs: {_explicit}")
+        timeout_seconds = options.timeout_seconds
+        max_candidates = options.max_candidates
+        experimental_score_band_rerank = options.experimental_score_band_rerank
+        rerank_pool_size = options.rerank_pool_size
+        rerank_depth_cap = options.rerank_depth_cap
+        rerank_head_cap = options.rerank_head_cap
+        experimental_operator_negation = options.experimental_operator_negation
+        experimental_arithmetic = options.experimental_arithmetic
+        experimental_transposition = options.experimental_transposition
+        experimental_off_by_one = options.experimental_off_by_one
+        experimental_off_by_one_late_slot = (
+            options.experimental_off_by_one_late_slot)
+        experimental_not_toggle_late_slot = (
+            options.experimental_not_toggle_late_slot)
+        experimental_antonym_late_slot = options.experimental_antonym_late_slot
+        experimental_sign_toggle_late_slot = (
+            options.experimental_sign_toggle_late_slot)
+        experimental_index_toggle_late_slot = (
+            options.experimental_index_toggle_late_slot)
+        experimental_sorted_toggle_late_slot = (
+            options.experimental_sorted_toggle_late_slot)
+        experimental_ternary_swap_late_slot = (
+            options.experimental_ternary_swap_late_slot)
+        experimental_len_toggle_late_slot = (
+            options.experimental_len_toggle_late_slot)
+        experimental_abs_toggle_late_slot = (
+            options.experimental_abs_toggle_late_slot)
+        experimental_round_toggle_late_slot = (
+            options.experimental_round_toggle_late_slot)
+        experimental_strip_toggle_late_slot = (
+            options.experimental_strip_toggle_late_slot)
+        experimental_kind_round_robin = options.experimental_kind_round_robin
+        experimental_min_edit_rerank = options.experimental_min_edit_rerank
+        experimental_line_round_robin = options.experimental_line_round_robin
+        experimental_kind_rr_head10 = options.experimental_kind_rr_head10
+        experimental_kind_line_rr_head10 = (
+            options.experimental_kind_line_rr_head10)
+        experimental_kind_cap_head10 = options.experimental_kind_cap_head10
+        experimental_oracle_feedback_rerank = (
+            options.experimental_oracle_feedback_rerank)
+        experimental_exception_feedback_rerank = (
+            options.experimental_exception_feedback_rerank)
+        experimental_crash_demote_rerank = (
+            options.experimental_crash_demote_rerank)
+        experimental_diversity_rerank = options.experimental_diversity_rerank
+        experimental_undefined_name_filter = (
+            options.experimental_undefined_name_filter)
+        experimental_oracle_fail_fast = options.experimental_oracle_fail_fast
+        experimental_arity_filter = options.experimental_arity_filter
+        experimental_oracle_batch = options.experimental_oracle_batch
+        experimental_oracle_pytest_stub = (
+            options.experimental_oracle_pytest_stub)
+        oracle_batch_size = options.oracle_batch_size
+        experimental_preset = options.experimental_preset
     if experimental_preset is not None:
         if experimental_preset not in ("head10_batch25", "batch25"):
             raise ValueError(
@@ -4803,6 +5082,7 @@ def propose_slotfill_repair(
                 experimental_diversity_rerank,
                 experimental_undefined_name_filter,
                 experimental_oracle_fail_fast, experimental_arity_filter,
+                experimental_oracle_pytest_stub,
                 experimental_oracle_batch)) or oracle_batch_size != 10 \
                 or rerank_pool_size != 100 or rerank_depth_cap != 0 \
                 or rerank_head_cap != 0:
@@ -4813,6 +5093,10 @@ def propose_slotfill_repair(
             experimental_kind_rr_head10 = True
         experimental_oracle_batch = True
         oracle_batch_size = 25
+    prepared_corpus = (
+        corpus if isinstance(corpus, PreparedSlotfillCorpus) else None)
+    if prepared_corpus is not None:
+        corpus = prepared_corpus.corpus
     if not confirm:
         raise PermissionError(
             "Explicit confirmation is required for slot-fill search because "
@@ -4886,8 +5170,11 @@ def propose_slotfill_repair(
     ):
         raise ValueError("rerank_head_cap must be a non-negative integer")
 
+    if experimental_oracle_pytest_stub:
+        _validate_pytest_stub(instance)
     baseline_passed, baseline_stderr, _baseline_executed, _bp, _bn = (
-        _run_oracle_detailed(instance, instance.source, timeout_seconds))
+        _run_oracle_detailed(instance, instance.source, timeout_seconds,
+                             pytest_stub=experimental_oracle_pytest_stub))
     result: dict[str, Any] = {
         "instance_id": instance.instance_id,
         "baseline_passed": baseline_passed,
@@ -4957,6 +5244,10 @@ def propose_slotfill_repair(
         # candidates have no label and are not logged as correct=False.
         "candidate_records": [],
         "experimental_preset": experimental_preset,
+        "options": options.to_kwargs() if options is not None else None,
+        "corpus_prepared": prepared_corpus is not None,
+        "corpus_fingerprint": (
+            prepared_corpus.fingerprint if prepared_corpus else None),
         "experimental_kind_rr_head10": bool(experimental_kind_rr_head10),
         "experimental_kind_line_rr_head10": bool(
             experimental_kind_line_rr_head10),
@@ -4988,6 +5279,8 @@ def propose_slotfill_repair(
         "experimental_arity_filter": bool(experimental_arity_filter),
         "arity_skipped": 0,
         "experimental_oracle_batch": bool(experimental_oracle_batch),
+        "experimental_oracle_pytest_stub": bool(
+            experimental_oracle_pytest_stub),
         "oracle_batch_size": oracle_batch_size,
         "oracle_subprocess_launches": 0,
         "experimental_score_band_rerank": bool(experimental_score_band_rerank),
@@ -5004,7 +5297,8 @@ def propose_slotfill_repair(
         return result
 
     spectrum, failing_tests, passing_tests, empty_reason = _spectrum_scores(
-        instance, timeout_seconds
+        instance, timeout_seconds,
+        pytest_stub=experimental_oracle_pytest_stub
     )
     result["spectrum_failing_tests"] = failing_tests
     result["spectrum_passing_tests"] = passing_tests
@@ -5017,7 +5311,8 @@ def propose_slotfill_repair(
             result["localization_source"] = "traceback"
     result["localized_lines"] = len(spectrum)
 
-    molds = extract_molds(corpus)
+    molds = (list(prepared_corpus.molds) if prepared_corpus
+             else extract_molds(corpus))
     values = _recall_values(instance.source, corpus, instance.test_source)
     test_strings, test_numbers = _assert_literals(instance.test_source)
     exception_names = list(
@@ -5038,20 +5333,26 @@ def propose_slotfill_repair(
 
     # Corpus frequency is a structural prior: common line shapes are more
     # plausible repairs than one-off shapes with the same literal overlap.
-    frequencies: Counter[Mold] = Counter()
-    for source in corpus:
-        for corpus_line in source.splitlines():
-            mold = extract_mold(corpus_line)
-            if mold is not None:
-                frequencies[mold] += 1
-    # IDF weights: sharing a rare attribute/keyword with the target line is
-    # stronger structural evidence than sharing "(" or ".".
-    document_frequency: Counter[str] = Counter()
-    for mold in molds:
-        document_frequency.update(mold.literal_tokens)
+    if prepared_corpus is not None:
+        frequencies = Counter(dict(prepared_corpus.frequencies))
+        document_frequency = Counter(
+            dict(prepared_corpus.document_frequency))
+    else:
+        frequencies = Counter()
+        for source in corpus:
+            for corpus_line in source.splitlines():
+                mold = extract_mold(corpus_line)
+                if mold is not None:
+                    frequencies[mold] += 1
+        # IDF weights: sharing a rare attribute/keyword with the target
+        # line is stronger structural evidence than sharing "(" or ".".
+        document_frequency = Counter()
+        for mold in molds:
+            document_frequency.update(mold.literal_tokens)
     total_molds = max(len(molds), 1)
 
-    all_fragments = extract_fragments(molds, frequencies)
+    all_fragments = (list(prepared_corpus.fragments) if prepared_corpus
+                     else extract_fragments(molds, frequencies))
     donor_fragments = [
         fragment
         for fragment in all_fragments
@@ -5072,7 +5373,9 @@ def propose_slotfill_repair(
         for fragment in all_fragments
         if fragment.kind == "attribute_access"
     ][:_MAX_ATTRIBUTE_ACCESS_FRAGMENTS]
-    single_mold_shapes = {"".join(mold.parts) for mold in molds}
+    single_mold_shapes = (
+        set(prepared_corpus.single_mold_shapes) if prepared_corpus
+        else {"".join(mold.parts) for mold in molds})
     intent_words: set[str] = set()
     try:
         target_tree = ast.parse(instance.source)
@@ -5631,18 +5934,21 @@ def propose_slotfill_repair(
                 _run_oracle_detailed(
                     instance, entry["candidate"], timeout_seconds,
                     fail_fast=experimental_oracle_fail_fast,
+                    pytest_stub=experimental_oracle_pytest_stub,
                     with_exceptions=True))
             feedback_sink.append((entry, exc_names))
         elif feedback_sink is not None:
             correct, _err, executed, tests_passed, names = (
                 _run_oracle_detailed(
                     instance, entry["candidate"], timeout_seconds,
-                    fail_fast=experimental_oracle_fail_fast))
+                    fail_fast=experimental_oracle_fail_fast,
+                    pytest_stub=experimental_oracle_pytest_stub))
             feedback_sink.append((entry, tests_passed, names))
         else:
             correct, executed = _run_oracle_counted(
                 instance, entry["candidate"], timeout_seconds,
-                fail_fast=experimental_oracle_fail_fast)
+                fail_fast=experimental_oracle_fail_fast,
+                pytest_stub=experimental_oracle_pytest_stub)
         return record_candidate(entry, correct, executed)
 
     def verify_entries(entries_iter, on_record=None,
@@ -5689,6 +5995,7 @@ def propose_slotfill_repair(
             outcomes, launches = _run_oracle_batch(
                 instance, [e["candidate"] for e in batch],
                 timeout_seconds, fail_fast=experimental_oracle_fail_fast,
+                pytest_stub=experimental_oracle_pytest_stub,
                 detailed=feedback_sink is not None
                 and feedback_kind == "passed",
                 exceptions=feedback_sink is not None
