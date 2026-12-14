@@ -49,7 +49,11 @@ retirado, curto/generico nao censura e mesmo titulo em
 aplicada nova fica. Metadado e copia: source do cache e
 id/links de aprendido retirados purgam, link retirado sai
 de entrada manual, sources.source retirado suprime e
-entrada de aplicada fica intacta.
+entrada de aplicada fica intacta. Variante Unicode
+(zero-width/fullwidth/acento) casa igual na
+comparacao; legitimo/aplicada nessas grafias ficam.
+Retirado codificado (base64/base64url/hex, 1 nivel)
+casa igual; codificado legitimo/aplicada ficam.
 Viagem: contato e export_held (mule/
 gateway) nao transportam revogado/substituido/barrado, sem
 hops nem vencido; exportar consome 1 hop na copia.
@@ -66,10 +70,14 @@ sem radio, servico, aparelho, credencial ou dado privado.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import copy
 import hashlib
 import hmac
 import json
+import re
+import unicodedata
 from collections.abc import Callable
 from typing import Any
 
@@ -89,11 +97,50 @@ def _checksum(state: dict[str, Any]) -> str:
 
 
 def _norm(text: str) -> str:
-    return " ".join(text.casefold().split())
+    # Comparacao anti-evasao: NFKC (fullwidth/compat), sem
+    # format chars (zero-width/bidi) nem marcas combinantes
+    # (acento trocado nao disfarca retirado). So comparacao:
+    # texto servido/aplicada nunca e reescrito.
+    folded = unicodedata.normalize("NFKC", text)
+    stripped = "".join(
+        ch for ch in unicodedata.normalize("NFKD", folded)
+        if unicodedata.category(ch) not in ("Cf", "Mn", "Me"))
+    return " ".join(stripped.casefold().split())
+
+
+_B64_TOKEN = re.compile(r"[A-Za-z0-9+/=_-]{20,}")
+_HEX_TOKEN = re.compile(r"[0-9a-fA-F]{40,}")
+
+
+def _decoded_variants(text: str) -> list[str]:
+    """Textos decodificados de tokens base64/hex (1 nivel).
+
+    Codificar nao disfarca retirado: candidato que decodifica
+    p/ texto retirado casa igual. Token invalido/binario e
+    ignorado; base64 legitimo de outro conteudo nao censura.
+    """
+    out: list[str] = []
+    for token in _HEX_TOKEN.findall(text):
+        if len(token) % 2 == 0:
+            try:
+                out.append(bytes.fromhex(token).decode())
+            except (ValueError, UnicodeDecodeError):
+                pass
+    for token in _B64_TOKEN.findall(text):
+        padded = token.rstrip("=")
+        padded += "=" * (-len(padded) % 4)
+        try:
+            raw = base64.b64decode(padded, altchars=b"-_",
+                                   validate=False)
+            out.append(raw.decode())
+        except (binascii.Error, ValueError, UnicodeDecodeError):
+            pass
+    return out
 
 
 def _matches_retired(text: Any, retired: set[str],
-                     applied: set[str]) -> bool:
+                     applied: set[str],
+                     _decoded: bool = False) -> bool:
     """Contencao normalizada dois sentidos; aplicada e excecao."""
     if not isinstance(text, str):
         return False
@@ -111,6 +158,10 @@ def _matches_retired(text: Any, retired: set[str],
                 return True
         elif gone in norm or (len(norm) >= 20 and norm in gone):
             return True
+    if not _decoded:
+        return any(_matches_retired(decoded, retired, applied,
+                                    _decoded=True)
+                   for decoded in _decoded_variants(text))
     return False
 
 

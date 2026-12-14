@@ -1,0 +1,29 @@
+{
+  "cache_variant_max": 0,
+  "learned_variant_max": 0,
+  "ask_variant_leak_max": 0,
+  "offline_variant_max": 0,
+  "legit_ok": 3,
+  "applied_variant_kept": 1,
+  "snapshot_variant_max": 0,
+  "restore_variant_leak_max": 0,
+  "audit_payload_max": 0,
+  "external_max": 0,
+  "thresholds": {
+    "cache_variant_max": 0,
+    "learned_variant_max": 0,
+    "ask_variant_leak_max": 0,
+    "offline_variant_max": 0,
+    "legit_ok": 3,
+    "applied_variant_kept": 1,
+    "snapshot_variant_max": 0,
+    "restore_variant_leak_max": 0,
+    "audit_payload_max": 0,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "variante zwsp/fullwidth/acento de retirado purga e nao serve nem enfileira; aplicada acentuada fica"
+}
