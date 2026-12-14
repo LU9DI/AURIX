@@ -38,8 +38,10 @@ THRESHOLDS = {"budget": BUDGET, "arms": list(ARMS),
 def _load(name):
     p = pathlib.Path(__file__).parent / name
     s = importlib.util.spec_from_file_location(p.stem, p)
-    m = importlib.util.module_from_spec(s); sys.modules[p.stem] = m
-    s.loader.exec_module(m); return m
+    m = importlib.util.module_from_spec(s)
+    sys.modules[p.stem] = m
+    s.loader.exec_module(m)
+    return m
 def _pool():
     x, h = _load("run_heldout_xrepo.py"), _load("run_heldout_r13.py")
     f = _load("kind_round_robin_fresh_e2e.py")
@@ -65,19 +67,22 @@ def _run(job):
 def main():
     jobs = []
     for i, inst in enumerate(_pool()):
-        arms = list(ARMS); jobs += [(inst, a) for a in arms[i % 2:] + arms[:i % 2]]
+        arms = list(ARMS)
+        jobs += [(inst, a) for a in arms[i % 2:] + arms[:i % 2]]
     ckpt = pathlib.Path(__file__).parent / f".{NAME}-checkpoint.jsonl"
     done = {}
     if ckpt.exists():
         for line in ckpt.read_text(encoding="utf-8").splitlines():
-            r = json.loads(line); done[(r["instance_id"], r["arm"])] = r
+            r = json.loads(line)
+            done[(r["instance_id"], r["arm"])] = r
     todo = [j for j in jobs if (j[0].instance_id, j[1]) not in done]
     print(f"resume: {len(done)} done, {len(todo)} todo", flush=True)
     with multiprocessing.get_context("fork").Pool(4) as w, \
             ckpt.open("a", encoding="utf-8") as fh:
         for row in w.imap_unordered(_run, todo):
             done[(row["instance_id"], row["arm"])] = row
-            fh.write(json.dumps(row) + "\n"); fh.flush()
+            fh.write(json.dumps(row) + "\n")
+            fh.flush()
             print("done", row["instance_id"], row["arm"], row["verified"],
                   row["oracle_calls"], row["launches"], len(done), flush=True)
     rows = [done[(j[0].instance_id, j[1])] for j in jobs]

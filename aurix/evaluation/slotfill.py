@@ -3779,25 +3779,51 @@ def _canonical_line_key(rendered: str) -> str:
 
 
 def _kind_round_robin(pool: list[dict[str, Any]],
-                      key: str = "kind") -> list[dict[str, Any]]:
+                      key: str | tuple[str, ...] = "kind"
+                      ) -> list[dict[str, Any]]:
     """Reorder a generated pool round-robin by candidate ``kind``.
 
     Kinds cycle in first-appearance order, within-kind order preserved;
     type-implausible entries stay behind every plausible one (mirrors
     the heap tier). Pure permutation: same entries, no oracle calls.
+    ``key`` may be a tuple of entry fields for joint buckets, e.g.
+    ``("kind", "line_index")`` so one line cannot flood a kind.
     """
     out: list[dict[str, Any]] = []
     for implausible in (0, 1):
-        groups: dict[str, list[dict[str, Any]]] = {}
+        groups: dict[Any, list[dict[str, Any]]] = {}
         for entry in pool:
             if entry["implausible"] == implausible:
-                groups.setdefault(entry[key], []).append(entry)
+                bucket = (tuple(entry[field] for field in key)
+                          if isinstance(key, tuple) else entry[key])
+                groups.setdefault(bucket, []).append(entry)
         queues = list(groups.values())
         while queues:
             queues = [q for q in queues if q]
             for queue in queues:
                 out.append(queue.pop(0))
     return out
+
+def _kind_cap_tail(tail: list[dict[str, Any]], cap: int = 8
+                   ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split a kind-RR tail into capped head and deferred overflow.
+
+    At most ``cap`` plausible entries per ``kind`` stay; overflow and
+    every type-implausible entry defer (relative order preserved in
+    both lists), so fresh continuation candidates can fill the budget
+    instead of the 9th+ entry of a flooding kind. Pure partition.
+    """
+    capped: list[dict[str, Any]] = []
+    deferred: list[dict[str, Any]] = []
+    counts: Counter[str] = Counter()
+    for entry in tail:
+        if not entry["implausible"] and counts[entry["kind"]] < cap:
+            counts[entry["kind"]] += 1
+            capped.append(entry)
+        else:
+            deferred.append(entry)
+    return capped, deferred
+
 
 def _token_edit_distance(a: str, b: str) -> int:
     """Levenshtein distance over token values of two lines."""
@@ -4186,6 +4212,8 @@ def propose_slotfill_repair(
     experimental_min_edit_rerank: bool = False,
     experimental_line_round_robin: bool = False,
     experimental_kind_rr_head10: bool = False,
+    experimental_kind_line_rr_head10: bool = False,
+    experimental_kind_cap_head10: bool = False,
     experimental_diversity_rerank: bool = False,
     experimental_undefined_name_filter: bool = False,
     experimental_oracle_fail_fast: bool = False,
@@ -4249,7 +4277,23 @@ def propose_slotfill_repair(
     ``experimental_kind_rr_head10`` (opt-in, default off) keeps the
     first 10 of the pool in exact default order (head protection
     against round-robin dilution of an early correct candidate) and
-    reorders positions 11-100 round-robin by ``kind``.
+    reorders positions 11-100 round-robin by ``kind``. The re-rank
+    pool honours ``rerank_pool_size`` (default 100, unchanged);
+    larger pools widen coverage into the round-robin at dilution
+    risk (pool200 held-out gate FALHOU 6=6: research/slotfill/
+    kind_rr_head10_pool200_e2e.py).
+    ``experimental_kind_line_rr_head10`` (opt-in, default off) is
+    head10 with joint ``(kind, line_index)`` round-robin buckets in
+    positions 11-100, so a single line cannot flood one kind
+    (held-out gate FALHOU 6=6: research/slotfill/
+    kind_line_rr_head10_e2e.py).
+    ``experimental_kind_cap_head10`` (opt-in, default off) is head10
+    plus a kind-RR tail capped at 8 plausible entries per kind;
+    overflow/implausible entries defer behind the default-order
+    continuation, so fresh candidates past the pool fill the budget
+    instead of a flooding kind (``kind_cap_deferred`` /
+    ``kind_cap_continuation_tried`` count both; held-out gate:
+    research/slotfill/kind_cap_head10_e2e.py).
     ``experimental_diversity_rerank`` (opt-in, default off) likewise
     reorders the first 100 by greedy max-min token-set diversity
     (see ``_diversity_rerank``), then continues in default order.
@@ -4322,7 +4366,10 @@ def propose_slotfill_repair(
                 experimental_len_toggle_late_slot,
                 experimental_kind_round_robin,
                 experimental_min_edit_rerank, experimental_line_round_robin,
-                experimental_kind_rr_head10, experimental_diversity_rerank,
+                experimental_kind_rr_head10,
+                experimental_kind_line_rr_head10,
+                experimental_kind_cap_head10,
+                experimental_diversity_rerank,
                 experimental_undefined_name_filter,
                 experimental_oracle_fail_fast, experimental_arity_filter,
                 experimental_oracle_batch)) or oracle_batch_size != 10 \
@@ -4370,13 +4417,16 @@ def propose_slotfill_repair(
             experimental_kind_round_robin,
             experimental_min_edit_rerank, experimental_line_round_robin,
             experimental_kind_rr_head10,
+            experimental_kind_line_rr_head10,
+            experimental_kind_cap_head10,
             experimental_diversity_rerank)) > 1:
         # Previously the first matching branch silently won and the
         # other re-rank was ignored; fail closed instead.
         raise ValueError(
             "re-rank components are mutually exclusive; enable at "
             "most one of score_band/kind_round_robin/min_edit/"
-            "line_round_robin/kind_rr_head10/diversity")
+            "line_round_robin/kind_rr_head10/kind_line_rr_head10/"
+            "kind_cap_head10/diversity")
     if experimental_oracle_batch and (
         experimental_off_by_one_late_slot
         or experimental_not_toggle_late_slot
@@ -4461,6 +4511,11 @@ def propose_slotfill_repair(
         "candidate_records": [],
         "experimental_preset": experimental_preset,
         "experimental_kind_rr_head10": bool(experimental_kind_rr_head10),
+        "experimental_kind_line_rr_head10": bool(
+            experimental_kind_line_rr_head10),
+        "experimental_kind_cap_head10": bool(experimental_kind_cap_head10),
+        "kind_cap_deferred": 0,
+        "kind_cap_continuation_tried": 0,
         "experimental_diversity_rerank": bool(experimental_diversity_rerank),
         "experimental_undefined_name_filter": bool(
             experimental_undefined_name_filter),
@@ -5199,22 +5254,43 @@ def propose_slotfill_repair(
     entries = generate_entries()
     if (experimental_kind_round_robin or experimental_min_edit_rerank
             or experimental_line_round_robin or experimental_kind_rr_head10
+            or experimental_kind_line_rr_head10
+            or experimental_kind_cap_head10
             or experimental_diversity_rerank):
         pool = []
         for entry in entries:
             pool.append(entry)
-            if len(pool) >= 100:
+            if len(pool) >= rerank_pool_size:
                 break
         reordered = (_diversity_rerank(pool)
                      if experimental_diversity_rerank
                      else _min_edit_rerank(pool, lines)
                      if experimental_min_edit_rerank
+                     else pool[:10] + _kind_round_robin(
+                         pool[10:], ("kind", "line_index"))
+                     if experimental_kind_line_rr_head10
                      else pool[:10] + _kind_round_robin(pool[10:], "kind")
                      if experimental_kind_rr_head10
                      else _kind_round_robin(
                          pool, "line_index" if experimental_line_round_robin
                          else "kind"))
         result["rerank_pool_generated"] = len(pool)
+        if experimental_kind_cap_head10:
+            capped, deferred = _kind_cap_tail(
+                _kind_round_robin(pool[10:], "kind"))
+            result["kind_cap_deferred"] = len(deferred)
+
+            def _count_fresh() -> None:
+                result["kind_cap_continuation_tried"] += 1
+
+            outcome = verify_entries(pool[:10] + capped)
+            if outcome == "exhausted":
+                outcome = verify_entries(entries, on_record=_count_fresh)
+            if outcome == "exhausted":
+                outcome = verify_entries(deferred)
+            if outcome == "budget":
+                result["status"] = "budget_exhausted"
+            return result
         if experimental_oracle_batch:
             # Same re-ranked order + default-order continuation,
             # batched verification (verify_entries); sequential path
