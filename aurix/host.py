@@ -53,7 +53,10 @@ entrada de aplicada fica intacta. Variante Unicode
 (zero-width/fullwidth/acento/homoglyph cirilico-grego)
 e separador inserido (pontuacao/simbolo entre caracteres)
 e leetspeak inequivoco (0/3/4/5/7/@/$) casam igual na
-comparacao; legitimo/aplicada nessas grafias ficam.
+comparacao; repeticao de letras e espaco+caixa inseridos
+de retirado longo idem (colapsada/compacta so na
+contencao >=20, curto exato intacto);
+legitimo/aplicada nessas grafias ficam.
 Retirado codificado (base64/base64url/hex/percent/
 entidade HTML, 1 nivel) casa igual; codificado
 legitimo/aplicada ficam.
@@ -172,6 +175,12 @@ def _decoded_variants(text: str) -> list[str]:
     return out
 
 
+def _collapsed(norm: str) -> str:
+    # Repeticao de letras nao disfarca retirado longo:
+    # "veelhoo" colapsa p/ "velho" so nesta comparacao.
+    return re.sub(r"(.)\1+", r"\1", norm)
+
+
 def _matches_retired(text: Any, retired: set[str],
                      applied: set[str],
                      _decoded: bool = False) -> bool:
@@ -192,6 +201,21 @@ def _matches_retired(text: Any, retired: set[str],
                 return True
         elif gone in norm or (len(norm) >= 20 and norm in gone):
             return True
+    # Auxiliares so p/ contencao longa: curto com letra dupla
+    # legitima ("carro") nao casa retirado curto ("caro") e
+    # espaco+caixa inseridos ("VELH OTOK...") nao disfarcam.
+    for fold in (_collapsed, lambda n: n.replace(" ", "")):
+        folded = fold(norm)
+        if len(folded) >= 20 and any(
+                folded in fold(_norm(body))
+                for body in applied if body):
+            continue
+        for body in retired:
+            gone = fold(_norm(body))
+            if len(gone) >= 20 and (gone in folded or
+                                    (len(folded) >= 20
+                                     and folded in gone)):
+                return True
     if not _decoded:
         return any(_matches_retired(decoded, retired, applied,
                                     _decoded=True)
