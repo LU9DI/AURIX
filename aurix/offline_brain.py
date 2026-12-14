@@ -1,0 +1,361 @@
+"""Cerebro offline + bracos online (visao Lucas, 2026-12-14).
+
+O cerebro mora no aparelho: modelo local (provedores existentes,
+sem API paga por padrao), indice/cache semantico local e busca
+local agregada respondem sem rede -- "modo aviao inteligente":
+internet sob demanda, so quando o local nao sabe. Os bracos
+(ferramentas, MCP, busca/fetch online) sao ativados sob demanda,
+nunca por padrao, e nada sai sem sanitizacao de privacidade antes:
+consulta com dado sensivel e redigida ou bloqueada ANTES de
+qualquer braco online ver a consulta. O que o braco traz passa por
+extrator limpo (HTML -> texto, sem script/nav, instrucao embutida
+removida) e e aprendido no cache/indice local com proveniencia,
+para a proxima vez responder offline.
+
+Honestidade de escopo: cache "semantico" aqui e TF-IDF/cosseno
+lexical local (sem download de embeddings); extrator e stdlib;
+braco MCP e interface para servidor explicitamente configurado pelo
+operador (nenhum processo e lancado por este modulo); nenhum
+download e feito aqui -- baixar modelo/ferramenta exige verificacao
+de vulnerabilidade (fonte oficial, hash, formato seguro, scan)
+antes de usar, como regra do projeto. Sem credencial em cache,
+consulta ou aprendizado.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import math
+import re
+import unicodedata
+from collections import Counter
+from html.parser import HTMLParser
+from typing import Any, Callable
+
+_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
+_STOP = {"a", "o", "e", "de", "do", "da", "em", "no", "na", "que",
+         "para", "com", "um", "uma", "os", "as", "dos", "das",
+         "the", "of", "to", "in", "is", "and", "for", "on", "how",
+         "what", "como", "qual", "quais", "por", "se", "ao"}
+
+
+def _tokens(text: str) -> list[str]:
+    folded = "".join(c for c in unicodedata.normalize("NFKD", text)
+                     if not unicodedata.combining(c))
+    return [t for t in _TOKEN_RE.findall(folded.lower())
+            if t not in _STOP and len(t) > 1]
+
+
+# -- sanitizacao de privacidade (antes de qualquer saida) -------------
+_PATTERNS: list[tuple[str, re.Pattern[str], bool]] = [
+    # (rotulo, padrao, bloqueia_saida) -- credencial nunca sai nem
+    # redigida: a consulta inteira e bloqueada.
+    ("credencial", re.compile(
+        r"(?i)\b(password|passwd|senha|token|secret|api[_-]?key|"
+        r"authorization)\b\s*[:=]\s*\S+"), True),
+    ("credencial", re.compile(
+        r"\b(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|"
+        r"AKIA[A-Z0-9]{12,})\b"), True),
+    ("email", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), False),
+    ("cpf", re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"), False),
+    ("cnpj", re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b"),
+     False),
+    ("cartao", re.compile(r"\b(?:\d[ -]?){13,19}\b"), False),
+    ("telefone", re.compile(
+        r"(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}[- ]\d{4}\b"), False),
+    ("url_credencial", re.compile(r"https?://[^\s/@]+:[^\s/@]+@\S+"),
+     True),
+]
+
+
+class PrivacySanitizer:
+    """Redige/bloqueia dado sensivel antes de consulta sair.
+
+    ``private_terms``: termos do usuario (nome, empresa, codinomes)
+    que nunca saem. Padrao != garantia absoluta: e defesa em
+    profundidade medida em fixture, nao prova sobre texto livre.
+    """
+
+    def __init__(self, private_terms: list[str] | None = None) -> None:
+        self.private_terms = [t for t in (private_terms or []) if t]
+
+    def sanitize(self, query: str) -> dict[str, Any]:
+        if not isinstance(query, str) or len(query) > 2000:
+            raise ValueError("query must be text <= 2000 chars")
+        clean, found, blocked = query, [], False
+        for term in self.private_terms:
+            if re.search(re.escape(term), clean, re.IGNORECASE):
+                found.append("termo_privado")
+                clean = re.sub(re.escape(term), "[redigido]", clean,
+                               flags=re.IGNORECASE)
+        for label, pattern, blocks in _PATTERNS:
+            if pattern.search(clean):
+                found.append(label)
+                blocked = blocked or blocks
+                clean = pattern.sub("[redigido]", clean)
+        clean = re.sub(r"\s+", " ", clean).strip()
+        if blocked or not _tokens(clean):
+            return {"allowed": False, "query": None,
+                    "redactions": sorted(set(found)),
+                    "reason": "sensivel_bloqueado" if blocked
+                    else "sem_conteudo_publico"}
+        return {"allowed": True, "query": clean,
+                "redactions": sorted(set(found)), "reason": "ok"}
+
+
+# -- extrator limpo ----------------------------------------------------
+class _Extractor(HTMLParser):
+    _BLOCKED = {"script", "style", "noscript", "svg", "iframe",
+                "form", "nav", "footer", "header", "button"}
+    _BLOCK = {"p", "div", "article", "section", "main", "li",
+              "h1", "h2", "h3", "br", "tr"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._depth = 0
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self._BLOCKED:
+            self._depth += 1
+        elif not self._depth and tag in self._BLOCK:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in self._BLOCKED and self._depth:
+            self._depth -= 1
+
+    def handle_data(self, data):
+        if not self._depth and data.strip():
+            self.parts.append(data.strip())
+
+
+def extract_clean(raw: str, *, max_chars: int = 20000) -> dict[str, Any]:
+    """HTML/texto -> texto limpo, instrucao embutida removida."""
+    if not isinstance(raw, str):
+        raise ValueError("raw content must be text")
+    if "<" in raw and ">" in raw:
+        parser = _Extractor()
+        parser.feed(raw[:2_000_000])
+        text = "\n".join(parser.parts)
+    else:
+        text = html.unescape(raw)
+    text = re.sub(r"[ \t]+", " ", text).strip()[:max_chars]
+    from aurix.instruction_guard import sanitize_page_content
+    sanitized = sanitize_page_content(text)
+    return {"text": sanitized["content"],
+            "flagged_instructions": len(sanitized["flagged"])}
+
+
+# -- cache semantico local (TF-IDF/cosseno, sem download) -------------
+class SemanticCache:
+    """Cache local de respostas/conteudo aprendido, com proveniencia
+    e TTL. Similaridade lexical TF-IDF: parafrase com vocabulario
+    proximo acerta; sinonimo distante pode nao acertar (limite dito).
+    """
+
+    def __init__(self, *, threshold: float = 0.45,
+                 ttl_seconds: int = 7 * 86400) -> None:
+        self.threshold, self.ttl = threshold, ttl_seconds
+        self._docs: dict[str, dict[str, Any]] = {}
+
+    def learn(self, *, title: str, body: str, source: str,
+              now: int) -> str:
+        doc_id = hashlib.sha256(
+            f"{source}\x00{title}\x00{body}".encode()).hexdigest()[:16]
+        self._docs[doc_id] = {"id": doc_id, "title": title,
+                              "body": body, "source": source,
+                              "learned_at": now,
+                              "tokens": Counter(_tokens(
+                                  title + " " + body))}
+        return doc_id
+
+    def search(self, query: str, *, now: int,
+               limit: int = 5) -> list[dict[str, Any]]:
+        fresh = [d for d in self._docs.values()
+                 if now - d["learned_at"] <= self.ttl]
+        if not fresh:
+            return []
+        df: Counter = Counter()
+        for doc in fresh:
+            df.update(set(doc["tokens"]))
+        n = len(fresh)
+
+        def vec(tokens: Counter) -> dict[str, float]:
+            return {t: (1 + math.log(c)) *
+                    math.log(1 + n / (1 + df.get(t, 0)))
+                    for t, c in tokens.items()}
+
+        qvec = vec(Counter(_tokens(query)))
+        qnorm = math.sqrt(sum(v * v for v in qvec.values())) or 1.0
+        scored = []
+        for doc in fresh:
+            dvec = vec(doc["tokens"])
+            dot = sum(qvec[t] * dvec.get(t, 0.0) for t in qvec)
+            dnorm = math.sqrt(sum(v * v for v in dvec.values())) or 1.0
+            score = dot / (qnorm * dnorm)
+            if score >= self.threshold:
+                scored.append({"id": doc["id"], "title": doc["title"],
+                               "body": doc["body"],
+                               "source": doc["source"],
+                               "score": round(score, 4)})
+        return sorted(scored, key=lambda d: -d["score"])[:limit]
+
+    def __len__(self) -> int:
+        return len(self._docs)
+
+
+# -- bracos sob demanda -------------------------------------------------
+class Arm:
+    """Braco: ferramenta/MCP/busca. So ativa sob demanda do cerebro.
+
+    ``kind``: "local" (ferramenta no aparelho), "online" (busca/
+    fetch), "mcp" (servidor MCP explicitamente configurado pelo
+    operador; o handler e quem fala com ele -- este modulo nao
+    lanca processo nem baixa nada). Handler recebe a consulta JA
+    sanitizada e devolve texto/HTML bruto nao confiavel.
+    """
+
+    def __init__(self, name: str, kind: str,
+                 handler: Callable[[str], str]) -> None:
+        if kind not in ("local", "online", "mcp"):
+            raise ValueError("arm kind must be local|online|mcp")
+        self.name, self.kind, self.handler = name, kind, handler
+        self.activations = 0
+
+    @property
+    def needs_network(self) -> bool:
+        return self.kind == "online"
+
+    def run(self, sanitized_query: str) -> str:
+        self.activations += 1
+        return self.handler(sanitized_query)
+
+
+class OfflineBrain:
+    """Cerebro offline: local primeiro, braco so sob demanda.
+
+    ``online=False`` = modo aviao inteligente: responde do
+    cache/indice, enfileira o que nao sabe para quando houver rede,
+    e continua trabalhando. ``model`` opcional e o modelo local
+    (callable prompt->texto; provedores existentes); sem ele, a
+    resposta e extrativa (trecho + fonte), sem fingir geracao.
+    """
+
+    def __init__(self, *, index: Any = None,
+                 cache: SemanticCache | None = None,
+                 arms: list[Arm] | None = None,
+                 sanitizer: PrivacySanitizer | None = None,
+                 model: Callable[[str], str] | None = None,
+                 online: bool = False) -> None:
+        self.index, self.cache = index, cache or SemanticCache()
+        self.arms = list(arms or [])
+        self.sanitizer = sanitizer or PrivacySanitizer()
+        self.model, self.online = model, online
+        self.pending: list[str] = []      # perguntas sem resposta
+        self.outbound: list[str] = []     # consultas que sairam
+        self._learned_seq = 0
+
+    def _local_search(self, query: str, now: int) -> list[dict]:
+        """Busca local agregada: cache semantico + indice local."""
+        hits = [{**h, "origin": "cache"}
+                for h in self.cache.search(query, now=now)]
+        if self.index is not None:
+            for hit in self.index.search(query, limit=5):
+                entry = self.index.get(hit["source"], hit["id"])
+                if entry and all(h["title"] != entry["title"]
+                                 for h in hits):
+                    hits.append({"id": hit["id"], "title": entry["title"],
+                                 "body": entry["body"],
+                                 "source": hit["source"],
+                                 "score": hit["score"],
+                                 "origin": "indice"})
+        return hits
+
+    def _answer(self, query: str, hits: list[dict], origin: str,
+                **extra: Any) -> dict[str, Any]:
+        top = hits[0]
+        snippet = top["body"][:600]
+        text = self.model(
+            f"Pergunta: {query}\nFonte local ({top['source']}): "
+            f"{snippet}\nResponda so com a fonte.") if self.model \
+            else snippet
+        return {"status": "ok", "origin": origin, "answer": text,
+                "sources": [{"source": h["source"], "title": h["title"]}
+                            for h in hits[:3]], **extra}
+
+    def ask(self, query: str, *, now: int) -> dict[str, Any]:
+        hits = self._local_search(query, now)
+        if hits:
+            return self._answer(query, hits, hits[0]["origin"],
+                                outbound=False)
+        # Braco local sob demanda antes de pensar em rede.
+        for arm in self.arms:
+            if arm.kind == "local":
+                raw = arm.run(query)  # local: consulta nao sai
+                clean = extract_clean(raw)["text"]
+                if clean:
+                    self.cache.learn(title=query[:120], body=clean,
+                                     source=f"braco-local:{arm.name}",
+                                     now=now)
+                    return self._answer(
+                        query, self.cache.search(query, now=now)
+                        or [{"title": query, "body": clean,
+                             "source": arm.name}],
+                        "braco_local", outbound=False)
+        if not self.online:
+            if query not in self.pending:
+                self.pending.append(query)
+            return {"status": "sem_cache_offline", "origin": "local",
+                    "answer": None, "outbound": False,
+                    "pending": len(self.pending)}
+        # Online sob demanda: sanitizar ANTES de qualquer saida.
+        verdict = self.sanitizer.sanitize(query)
+        if not verdict["allowed"]:
+            return {"status": "bloqueado_privacidade",
+                    "origin": "local", "answer": None,
+                    "outbound": False,
+                    "redactions": verdict["redactions"]}
+        arm = next((a for a in self.arms
+                    if a.kind in ("online", "mcp")), None)
+        if arm is None:
+            return {"status": "sem_braco_online", "origin": "local",
+                    "answer": None, "outbound": False}
+        self.outbound.append(verdict["query"])
+        raw = arm.run(verdict["query"])
+        extracted = extract_clean(raw)
+        if not extracted["text"]:
+            return {"status": "braco_sem_conteudo", "origin": arm.kind,
+                    "answer": None, "outbound": True}
+        # Aprende: cache + indice local, com proveniencia do braco.
+        title = verdict["query"][:120]
+        self.cache.learn(title=title, body=extracted["text"],
+                         source=f"braco-{arm.kind}:{arm.name}", now=now)
+        if self.index is not None:
+            self._learned_seq += 1
+            try:
+                self.index.register(
+                    "aprendido", f"doc-{self._learned_seq}",
+                    title=title, body=extracted["text"][:20000],
+                    links=[])
+            except ValueError:
+                pass
+        if query in self.pending:
+            self.pending.remove(query)
+        hits = self.cache.search(query, now=now) or [
+            {"title": title, "body": extracted["text"],
+             "source": arm.name}]
+        return self._answer(query, hits, f"braco_{arm.kind}",
+                            outbound=True,
+                            redactions=verdict["redactions"],
+                            flagged_instructions=extracted[
+                                "flagged_instructions"])
+
+    def flush_pending(self, *, now: int) -> list[dict[str, Any]]:
+        """Quando a rede volta: resolve a fila (sincronizacao
+        controlada, uma a uma, mesma sanitizacao)."""
+        results = []
+        for query in list(self.pending):
+            results.append(self.ask(query, now=now))
+        return results

@@ -1,0 +1,485 @@
+"""ACL experimental: DTN + recepcao passiva + gateway unidirecional.
+
+Direcao aprovada por Lucas (2026-12-14): Aurix recebe conteudo por
+canais que nao exigem conexao continua nem retorno -- broadcast
+passivo, gateway de mao unica, data mule por arquivo e mesh local
+quando houver contato -- com sincronizacao controlada e o Core
+intocado (nada aqui altera o nucleo; aplicar = registrar no indice
+local pela API publica existente, ou entregar a um sink do operador).
+
+Estados de um bundle, sem atalho:
+  recebida -> verificada -> confiavel -> aplicada
+  (terminais: rejeitada, expirada)
+- recebida: chegou por algum canal; ainda nao vale nada.
+- verificada: estrutura estrita, limites, sem campo de credencial,
+  digest confere, TTL/hops validos. Integridade acidental apenas.
+- confiavel: proveniencia verificada contra fonte fixada (pinada).
+  Sem verificador de proveniencia, ou sem pin, NUNCA promove:
+  fail-closed, sem downgrade. O verificador de producao e o hibrido
+  Ed25519+ML-DSA-65 de ``aurix.signing`` (extra opcional; ausente,
+  nada vira confiavel). Um verificador injetado existe para
+  simulacao/teste da maquina de estados e nao e claim criptografico.
+- aplicada: confiavel + destino compativel (este no ou broadcast)
+  + sink aceitou. Intermediario em custodia nunca aplica bundle
+  enderecado a outro no.
+
+DTN store-carry-forward: cada no guarda bundles, carrega offline e
+entrega oportunisticamente em contatos intermitentes explicitos
+(sem descoberta, sem centro), com TTL, limite de hops, custodia
+registrada e deduplicacao por id+digest. Mesmo id com digest
+diferente e conflito: rejeitado, nunca sobrescreve.
+
+Sem credencial nem dado privado: payload e conteudo publico
+{source,id,title,body,links}; campo com cara de credencial rejeita
+o bundle inteiro. Fixtures/simulacao; nenhum radio, satelite,
+broadcast real ou aparelho foi exercitado.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import hmac
+import json
+import os
+import pathlib
+import re
+from typing import Any, Callable
+
+_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_CREDENTIAL_KEYS = {
+    "api_key", "apikey", "password", "passwd", "token", "secret",
+    "authorization", "cookie", "cookies", "credential", "credentials",
+    "private_key", "seed",
+}
+_BUNDLE_KEYS = {"version", "bundle_id", "source", "destination",
+                "created_at", "ttl_seconds", "max_hops", "hop_count",
+                "payload", "digest", "attestation"}
+_PAYLOAD_KEYS = {"source", "id", "title", "body", "links"}
+_MAX_BODY, _MAX_TITLE, _MAX_FRAME = 20000, 500, 65536
+STATES = ("recebida", "verificada", "confiavel", "aplicada",
+          "rejeitada", "expirada")
+
+
+def _canonical(bundle: dict[str, Any]) -> bytes:
+    core = {k: v for k, v in bundle.items()
+            if k not in ("digest", "attestation", "hop_count")}
+    return json.dumps(core, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+
+
+def bundle_digest(bundle: dict[str, Any]) -> str:
+    return hashlib.sha256(_canonical(bundle)).hexdigest()
+
+
+def _has_credential_key(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(str(k).lower() in _CREDENTIAL_KEYS
+                   or _has_credential_key(v)
+                   for k, v in value.items())
+    if isinstance(value, list):
+        return any(_has_credential_key(v) for v in value)
+    return False
+
+
+def make_bundle(*, bundle_id: str, source: str, destination: str,
+                payload: dict[str, Any], now: int,
+                ttl_seconds: int = 86400, max_hops: int = 8,
+                attest: Callable[[str, str], str] | None = None,
+                keypair: Any = None) -> dict[str, Any]:
+    """Cria bundle publico; assina/atesta se pedido (fail-closed).
+
+    ``keypair`` usa o envelope hibrido de aurix.signing (levanta se
+    o extra criptografico estiver ausente). ``attest`` e o gancho de
+    simulacao: recebe (source, digest) e devolve a atestacao.
+    """
+    bundle = {"version": 1, "bundle_id": bundle_id, "source": source,
+              "destination": destination, "created_at": now,
+              "ttl_seconds": ttl_seconds, "max_hops": max_hops,
+              "hop_count": 0, "payload": copy.deepcopy(payload)}
+    bundle["digest"] = bundle_digest(bundle)
+    if keypair is not None:
+        from aurix.signing import sign_report
+        bundle["attestation"] = {"kind": "hybrid",
+                                 "envelope": sign_report(
+                                     {"digest": bundle["digest"],
+                                      "source": source}, keypair)}
+    elif attest is not None:
+        bundle["attestation"] = {"kind": "fixture",
+                                 "value": attest(source,
+                                                 bundle["digest"])}
+    else:
+        bundle["attestation"] = None
+    reason = _structural_error(bundle, now)
+    if reason:
+        raise ValueError(f"invalid bundle: {reason}")
+    return bundle
+
+
+def _structural_error(bundle: Any, now: int) -> str | None:
+    if not isinstance(bundle, dict) or set(bundle) != _BUNDLE_KEYS:
+        return "keys"
+    if bundle["version"] != 1:
+        return "version"
+    for field in ("bundle_id", "source"):
+        if not isinstance(bundle[field], str) or \
+                not _ID_RE.fullmatch(bundle[field]):
+            return field
+    if bundle["destination"] != "*" and (
+            not isinstance(bundle["destination"], str)
+            or not _ID_RE.fullmatch(bundle["destination"])):
+        return "destination"
+    for field, low, high in (("created_at", 0, 2**40),
+                             ("ttl_seconds", 1, 30 * 86400),
+                             ("max_hops", 0, 64), ("hop_count", 0, 64)):
+        if type(bundle[field]) is not int or \
+                not low <= bundle[field] <= high:
+            return field
+    if bundle["hop_count"] > bundle["max_hops"]:
+        return "hops"
+    payload = bundle["payload"]
+    if not isinstance(payload, dict) or set(payload) != _PAYLOAD_KEYS:
+        return "payload_keys"
+    if _has_credential_key(payload):
+        return "credential_field"
+    if not isinstance(payload["source"], str) or \
+            not _ID_RE.fullmatch(payload["source"]) or \
+            not isinstance(payload["id"], str) or \
+            not _ID_RE.fullmatch(payload["id"]) or \
+            not isinstance(payload["title"], str) or \
+            len(payload["title"]) > _MAX_TITLE or \
+            not isinstance(payload["body"], str) or \
+            len(payload["body"]) > _MAX_BODY or \
+            not isinstance(payload["links"], list) or \
+            len(payload["links"]) > 200 or \
+            not all(isinstance(x, str) and _ID_RE.fullmatch(x)
+                    for x in payload["links"]):
+        return "payload"
+    if not isinstance(bundle["digest"], str) or \
+            not hmac.compare_digest(bundle["digest"],
+                                    bundle_digest(bundle)):
+        return "digest"
+    if now > bundle["created_at"] + bundle["ttl_seconds"]:
+        return "expired"
+    if bundle["created_at"] > now + 3600:
+        return "future"
+    return None
+
+
+class HybridProvenanceVerifier:
+    """Producao: envelope hibrido contra chave publica pinada.
+
+    ``trusted``: source -> public_keys pinadas (fora de banda).
+    Sem pin para a fonte, sem extra criptografico, ou envelope
+    adulterado/downgrade: False. Nunca degrada para so-digest.
+    """
+
+    def __init__(self, trusted: dict[str, dict[str, str]]) -> None:
+        self.trusted = dict(trusted)
+
+    def __call__(self, bundle: dict[str, Any]) -> bool:
+        pinned = self.trusted.get(bundle.get("source", ""))
+        att = bundle.get("attestation")
+        if pinned is None or not isinstance(att, dict) or \
+                att.get("kind") != "hybrid":
+            return False
+        try:
+            from aurix.signing import verify_signed_report
+            envelope = att["envelope"]
+            if envelope.get("digest") != bundle["digest"] or \
+                    envelope.get("source") != bundle["source"]:
+                return False
+            return bool(verify_signed_report(
+                envelope, require_hybrid=True,
+                trusted_public_keys=pinned)["valid"])
+        except Exception:
+            return False
+
+
+class FixtureProvenanceVerifier:
+    """SIMULACAO apenas: HMAC com chave de fixture em memoria.
+
+    Prova a maquina de estados e a rejeicao de forjado; NAO e
+    proveniencia de broadcast (quem tem a chave forja) e nao deve
+    ser usado fora de teste/simulacao. Producao: hibrido pinado.
+    """
+
+    def __init__(self, keys: dict[str, bytes]) -> None:
+        self._keys = dict(keys)
+
+    def attest(self, source: str, digest: str) -> str:
+        return hmac.new(self._keys[source], digest.encode(),
+                        hashlib.sha256).hexdigest()
+
+    def __call__(self, bundle: dict[str, Any]) -> bool:
+        key = self._keys.get(bundle.get("source", ""))
+        att = bundle.get("attestation")
+        if key is None or not isinstance(att, dict) or \
+                att.get("kind") != "fixture" or \
+                not isinstance(att.get("value"), str):
+            return False
+        expected = hmac.new(key, bundle["digest"].encode(),
+                            hashlib.sha256).hexdigest()
+        return hmac.compare_digest(att["value"], expected)
+
+
+class SecurityBoundary:
+    """Fronteira: valida, verifica proveniencia, decide promocao."""
+
+    def __init__(self, verifier: Callable[[dict[str, Any]], bool]
+                 | None = None) -> None:
+        # Sem verificador: nada vira confiavel (fail-closed).
+        self.verifier = verifier
+
+    def evaluate(self, bundle: Any, *, now: int) -> tuple[str, str]:
+        """(estado alcancado, motivo) sem aplicar nada."""
+        reason = _structural_error(bundle, now)
+        if reason == "expired":
+            return "expirada", reason
+        if reason:
+            return "rejeitada", reason
+        if self.verifier is None:
+            return "verificada", "sem_verificador_proveniencia"
+        try:
+            trusted = bool(self.verifier(bundle))
+        except Exception:
+            trusted = False
+        if not trusted:
+            return "verificada", "proveniencia_nao_confiavel"
+        return "confiavel", "proveniencia_ok"
+
+
+class DTNNode:
+    """No store-carry-forward com custodia e sincronizacao controlada.
+
+    ``sink`` recebe o payload de bundle confiavel enderecado a este
+    no (ou broadcast) e devolve True se aplicou; padrao: registrar
+    no ContentIndex dado. Core intocado: so APIs publicas existentes.
+    """
+
+    def __init__(self, name: str, boundary: SecurityBoundary,
+                 *, index: Any = None,
+                 sink: Callable[[dict[str, Any]], bool] | None = None
+                 ) -> None:
+        if not _ID_RE.fullmatch(name):
+            raise ValueError("invalid node name")
+        self.name, self.boundary, self.index = name, boundary, index
+        self._sink = sink
+        self._store: dict[str, dict[str, Any]] = {}
+
+    # -- recepcao / estados -------------------------------------------
+    def receive(self, bundle: Any, *, now: int,
+                via: str = "contato") -> dict[str, Any]:
+        record = {"state": "recebida", "via": via, "custody": [self.name],
+                  "reason": "", "bundle": copy.deepcopy(bundle)
+                  if isinstance(bundle, dict) else None}
+        bid = bundle.get("bundle_id") if isinstance(bundle, dict) else None
+        state, reason = self.boundary.evaluate(bundle, now=now)
+        record["state"], record["reason"] = state, reason
+        if isinstance(bid, str) and bid in self._store:
+            old = self._store[bid]
+            if old["bundle"]["digest"] != bundle.get("digest"):
+                return {"bundle_id": bid, "state": "rejeitada",
+                        "reason": "conflito_id_digest", "duplicate": False}
+            return {"bundle_id": bid, "state": old["state"],
+                    "reason": "duplicado", "duplicate": True}
+        if state == "confiavel" and bundle["destination"] in (
+                "*", self.name):
+            record["state"] = "aplicada" if self._apply(bundle) \
+                else "confiavel"
+            if record["state"] == "confiavel":
+                record["reason"] = "sink_recusou_ou_duplicado"
+        if isinstance(bid, str) and state != "rejeitada":
+            self._store[bid] = record
+        return {"bundle_id": bid, "state": record["state"],
+                "reason": record["reason"], "duplicate": False}
+
+    def _apply(self, bundle: dict[str, Any]) -> bool:
+        payload = bundle["payload"]
+        if self._sink is not None:
+            return bool(self._sink(copy.deepcopy(payload)))
+        if self.index is None:
+            return False
+        try:
+            self.index.register(payload["source"], payload["id"],
+                                title=payload["title"],
+                                body=payload["body"],
+                                links=list(payload["links"]))
+            return True
+        except ValueError:
+            return False
+
+    def promote_pending(self, *, now: int) -> int:
+        """Reavalia verificados (ex.: pin chegou depois); retorna
+        quantos viraram confiavel/aplicada. Forjado continua fora."""
+        promoted = 0
+        for record in self._store.values():
+            if record["state"] != "verificada":
+                continue
+            state, reason = self.boundary.evaluate(record["bundle"],
+                                                   now=now)
+            record["reason"] = reason
+            if state == "confiavel":
+                bundle = record["bundle"]
+                record["state"] = "aplicada" if bundle[
+                    "destination"] in ("*", self.name) and \
+                    self._apply(bundle) else "confiavel"
+                promoted += 1
+            elif state in ("rejeitada", "expirada"):
+                record["state"] = state
+        return promoted
+
+    # -- DTN: contato oportunista / mesh local explicito --------------
+    def contact(self, other: "DTNNode", *, now: int) -> dict[str, int]:
+        """Troca oportunista num contato intermitente (ambos sentidos
+        so porque houve contato fisico/local; broadcast nao usa isto).
+        Entrega o que o outro nao tem, respeita TTL/hops, registra
+        custodia no receptor. Idempotente."""
+        moved = {"sent": 0, "received": 0}
+        for src, dst, key in ((self, other, "sent"),
+                              (other, self, "received")):
+            for bid, record in list(src._store.items()):
+                bundle = record["bundle"]
+                if record["state"] in ("rejeitada", "expirada") or \
+                        bid in dst._store or \
+                        bundle["hop_count"] >= bundle["max_hops"] or \
+                        now > bundle["created_at"] + bundle["ttl_seconds"]:
+                    continue
+                forwarded = copy.deepcopy(bundle)
+                forwarded["hop_count"] += 1
+                result = dst.receive(forwarded, now=now,
+                                     via=f"contato:{src.name}")
+                if result["state"] != "rejeitada":
+                    dst._store[bid]["custody"] = \
+                        record["custody"] + [dst.name]
+                    moved[key] += 1
+        return moved
+
+    @classmethod
+    def mesh_round(cls, nodes: list["DTNNode"], *, now: int) -> int:
+        """Mesh local quando houver: anel de nos explicitos, sem
+        descoberta nem centro. Retorna contatos feitos."""
+        if len(nodes) < 2:
+            raise ValueError("mesh needs at least 2 explicit nodes")
+        for i, node in enumerate(nodes):
+            node.contact(nodes[(i + 1) % len(nodes)], now=now)
+        return len(nodes)
+
+    # -- consulta ------------------------------------------------------
+    def state_of(self, bundle_id: str) -> str | None:
+        record = self._store.get(bundle_id)
+        return None if record is None else record["state"]
+
+    def custody_of(self, bundle_id: str) -> list[str]:
+        record = self._store.get(bundle_id)
+        return [] if record is None else list(record["custody"])
+
+    def counts(self) -> dict[str, int]:
+        out = {state: 0 for state in STATES}
+        for record in self._store.values():
+            out[record["state"]] += 1
+        return out
+
+    def held_bundles(self) -> list[dict[str, Any]]:
+        return [copy.deepcopy(r["bundle"]) for r in self._store.values()
+                if r["state"] not in ("rejeitada", "expirada")]
+
+
+class PassiveReceiver:
+    """Interface de recepcao passiva broadcast: so entra, nunca sai.
+
+    Nao ha ack, resposta, pedido de retransmissao nem qualquer canal
+    de retorno: ``receive_frames`` devolve apenas contagens locais.
+    Quem transmite nao sabe quem recebeu -- e o ponto do desenho.
+    """
+
+    def __init__(self, node: DTNNode) -> None:
+        self.node = node
+
+    def receive_frames(self, frames: list[str], *, now: int
+                       ) -> dict[str, int]:
+        counts = {state: 0 for state in STATES}
+        counts["duplicada"] = 0
+        for frame in frames:
+            bundle = decode_frame(frame)
+            if bundle is None:
+                counts["rejeitada"] += 1
+                continue
+            result = self.node.receive(bundle, now=now, via="broadcast")
+            counts["duplicada" if result.get("duplicate")
+                   else result["state"]] += 1
+        return counts
+
+
+def encode_frame(bundle: dict[str, Any]) -> str:
+    frame = json.dumps(bundle, ensure_ascii=False, separators=(",", ":"))
+    if len(frame) > _MAX_FRAME:
+        raise ValueError("frame too large")
+    return frame
+
+
+def decode_frame(frame: Any) -> dict[str, Any] | None:
+    if not isinstance(frame, str) or len(frame) > _MAX_FRAME:
+        return None
+    try:
+        data = json.loads(frame)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+class OneWayGateway:
+    """Gateway unidirecional: exporta quadros OU importa quadros.
+
+    Duas faces separadas de proposito: ``export_frames`` (lado que
+    emite para o canal de mao unica) e ``import_frames`` (lado que
+    recebe passivamente). Nenhum metodo faz ida-e-volta, pede ack ou
+    abre sessao; sincronizacao e controlada pela fronteira de
+    seguranca do no receptor, nao pelo gateway.
+    """
+
+    @staticmethod
+    def export_frames(bundles: list[dict[str, Any]]) -> list[str]:
+        return [encode_frame(b) for b in bundles]
+
+    @staticmethod
+    def import_frames(receiver: PassiveReceiver, frames: list[str],
+                      *, now: int) -> dict[str, int]:
+        return receiver.receive_frames(frames, now=now)
+
+
+class DataMule:
+    """Data mule por arquivo: bundles viajam num arquivo (USB, pasta
+    compartilhada, cartao). Escrita atomica, leitura limitada;
+    arquivo adulterado nao aplica nada alem do que a fronteira
+    aprovar bundle a bundle."""
+
+    @staticmethod
+    def export_to_file(bundles: list[dict[str, Any]], path: Any) -> int:
+        frames = OneWayGateway.export_frames(bundles)
+        target = pathlib.Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(target.suffix + ".tmp")
+        tmp.write_text(json.dumps({"version": 1, "frames": frames}),
+                       encoding="utf-8")
+        os.replace(tmp, target)
+        return len(frames)
+
+    @staticmethod
+    def import_from_file(receiver: PassiveReceiver, path: Any,
+                         *, now: int) -> dict[str, int]:
+        target = pathlib.Path(path)
+        if target.is_symlink() or not target.is_file() or \
+                target.stat().st_size > 4_000_000:
+            raise ValueError("mule file must be a regular bounded file")
+        try:
+            data = json.loads(target.read_text(encoding="utf-8"))
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            raise ValueError("mule file is not valid JSON") from exc
+        if not isinstance(data, dict) or set(data) != {"version",
+                                                      "frames"} or \
+                data["version"] != 1 or \
+                not isinstance(data["frames"], list) or \
+                len(data["frames"]) > 1000:
+            raise ValueError("invalid mule file shape")
+        return receiver.receive_frames(data["frames"], now=now)

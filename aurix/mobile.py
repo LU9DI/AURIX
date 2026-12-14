@@ -171,7 +171,8 @@ class MobileSession:
 
     def execute_plan(self, actions: list[MobileAction], *,
                      confirmed: set[int] | None = None,
-                     before_step: Any = None) -> dict[str, Any]:
+                     before_step: Any = None,
+                     after_step: Any = None) -> dict[str, Any]:
         """Multi-step plan: preflight all, then recheck every step.
 
         A forbidden/unconfirmed/out-of-platform step anywhere means
@@ -196,6 +197,8 @@ class MobileSession:
                 return {"completed": completed, "stopped_at": i,
                         "reason": str(exc)}
             completed += 1
+            if after_step is not None:  # only executed steps reach here
+                after_step(i, action)
         return {"completed": completed, "stopped_at": None,
                 "reason": ""}
 

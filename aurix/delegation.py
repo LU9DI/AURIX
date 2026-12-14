@@ -275,7 +275,8 @@ class OfflineOutbox:
 
     def flush(self, transport: Callable[[AgentMessage], AgentMessage],
               *, ledger: DelegationLedger, now: int,
-              online: bool) -> dict[str, int]:
+              online: bool, collect: list | None = None,
+              dropped_ids: list | None = None) -> dict[str, int]:
         if not online:
             return {"sent": 0, "dropped": 0,
                     "retained": len(self._queue)}
@@ -287,6 +288,8 @@ class OfflineOutbox:
                              amount=1, now=now)
             except PermissionError:
                 dropped += 1  # revoked/expired/over-budget: never sent
+                if dropped_ids is not None:
+                    dropped_ids.append(message.message_id)
                 continue
             try:
                 reply = transport(message)
@@ -302,6 +305,8 @@ class OfflineOutbox:
                 continue
             ledger.spend(grant_id, scope=message.scope, amount=1,
                          now=now)  # budget only on correlated success
+            if collect is not None:
+                collect.append((message, reply))
             sent += 1
         self._queue = retained
         return {"sent": sent, "dropped": dropped,

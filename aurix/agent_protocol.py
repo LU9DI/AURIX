@@ -294,8 +294,12 @@ class LocalAgentNode:
     """A local peer answering structured messages via a handler.
 
     The handler is operator-supplied code (a local model, another
-    Aurix, a fixture). Replay and wrong-recipient/scope messages
-    are refused; result text is sanitized as untrusted data.
+    Aurix, a fixture). An exact replay returns the cached reply
+    without re-running the handler (retry after a transport failure
+    is safe); the same id with different content, and wrong
+    recipient/scope, are refused. Handler failures are not cached.
+    Result text is sanitized as untrusted data. Cache is bounded
+    (oldest evicted), so exactly-once holds only within the window.
     """
 
     _DEDUP_CAP = 1024
@@ -308,7 +312,8 @@ class LocalAgentNode:
         self.allowed_scopes = ({"consult", "discover"}
                                if allowed_scopes is None
                                else set(allowed_scopes))
-        self._seen: OrderedDict[tuple[str, str], None] = OrderedDict()
+        self._seen: OrderedDict[tuple[str, str],
+                                tuple[str, AgentMessage]] = OrderedDict()
 
     def handle(self, message: AgentMessage) -> AgentMessage:
         if not isinstance(message, AgentMessage):
@@ -320,11 +325,16 @@ class LocalAgentNode:
         if message.kind not in ("hello", "task", "ping"):
             raise ValueError("a result/error needs no reply")
         key = (message.sender, message.message_id)
+        fingerprint = json.dumps(message.to_dict(), sort_keys=True,
+                                 ensure_ascii=False)
         if key in self._seen:
-            raise ValueError("agent message replay refused")
-        self._seen[key] = None
-        while len(self._seen) > self._DEDUP_CAP:
-            self._seen.popitem(last=False)
+            cached_fp, cached = self._seen[key]
+            if cached_fp != fingerprint:
+                raise ValueError(
+                    "message_id reused with different content")
+            self._seen.move_to_end(key)
+            return AgentMessage.from_dict(
+                json.loads(json.dumps(cached.to_dict())))
         payload = self.handler(message)
         if not isinstance(payload, dict):
             raise ValueError("agent handler must return a JSON object")
@@ -337,12 +347,16 @@ class LocalAgentNode:
                 flagged += len(sanitized["flagged"])
             else:
                 clean[key2] = value
-        return AgentMessage(
+        reply = AgentMessage(
             message_id=f"{message.message_id[:57]}-reply",
             sender=self.card.agent_id, recipient=message.sender,
             kind="result", scope=message.scope, payload=clean,
             correlation_id=message.message_id,
             flagged_instructions=flagged)
+        self._seen[key] = (fingerprint, reply)  # only on success
+        while len(self._seen) > self._DEDUP_CAP:
+            self._seen.popitem(last=False)
+        return reply
 
 
 class AgentClient:

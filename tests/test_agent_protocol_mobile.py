@@ -29,8 +29,12 @@ def test_discovery_surface_and_structured_task():
                          transports={"agent-1": node.handle})
     reply = client.task("agent-1", "oi", message_id="m1")
     assert reply.correlation_id == "m1" and reply.payload["answer"] == "ok"
-    with pytest.raises(ValueError):  # replay
-        client.task("agent-1", "oi", message_id="m1")
+    # Exact replay: cached reply, handler not re-run (counting node
+    # is covered in the idempotency gate); different content refused.
+    again = client.task("agent-1", "oi", message_id="m1")
+    assert again.payload == reply.payload
+    with pytest.raises(ValueError):
+        client.task("agent-1", "outro", message_id="m1")
 
 
 def test_scope_terms_privacy_refused_before_transport():
