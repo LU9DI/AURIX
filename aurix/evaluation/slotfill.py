@@ -913,6 +913,25 @@ _MAX_LEN_TOGGLE_PER_LINE = 1
 # Gate: research/slotfill/abs_toggle_late_slot_e2e.py.
 _ABS_TOGGLE_RANK = 5
 _MAX_ABS_TOGGLE_PER_LINE = 1
+# Round-toggle neighbours (opt-in only, experimental_round_toggle_late_slot):
+# remove existing round(expr[, n]) or wrap a numeric-looking
+# return/assign value in round(...) -- rounding error; no stream
+# generates it (abs/sign/len/sorted are magnitude/sign/cardinality/
+# order, arithmetic is binary, literal edits substitute assert
+# numbers only). Late slots 41/43/45/47/49 like abs-toggle.
+# Gate: research/slotfill/round_toggle_late_slot_e2e.py.
+_ROUND_TOGGLE_RANK = 5
+_MAX_ROUND_TOGGLE_PER_LINE = 1
+# Strip-toggle neighbours (opt-in only, experimental_strip_toggle_late_slot):
+# remove an existing no-arg .strip() call (chains included) or
+# append .strip() to a text-like return/assign value --
+# whitespace-normalisation error; no stream generates it (antonym
+# swaps upper/lower/lstrip/rstrip but never inserts/removes strip,
+# helper edits wrap only target-defined helpers). Late slots
+# 41/43/45/47/49 like round-toggle.
+# Gate: research/slotfill/strip_toggle_late_slot_e2e.py.
+_STRIP_TOGGLE_RANK = 5
+_MAX_STRIP_TOGGLE_PER_LINE = 1
 _MAX_LITERAL_ASSERT_VALUES = 8
 _MAX_LITERAL_EDITS_PER_LINE = 32
 # In-scope helper-call edits (wrap a subexpression in a one-argument
@@ -1819,6 +1838,119 @@ def _abs_toggle_candidates(stripped: str) -> list[str]:
     candidate = stripped
     for begin, end, text in sorted(group, reverse=True):
         candidate = candidate[:begin] + text + candidate[end:]
+    return [candidate] if candidate != stripped else []
+
+def _round_toggle_candidates(stripped: str) -> list[str]:
+    """Round-toggle neighbours of one line (opt-in).
+
+    Earliest of: unwrapping a bare ``round(expr)``/``round(expr, n)``
+    call (one/two positional args, no keywords) anywhere on the line,
+    or wrapping a numeric-looking return/assign value (BinOp/Call/
+    Name/Attribute/Subscript/numeric constant, not bool/str/None/
+    comparison) in ``round(...)``. AST spans, cap 1/line.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    edits: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "round" and 1 <= len(node.args) <= 2
+                and not node.keywords and node.lineno == node.end_lineno):
+            arg = node.args[0]
+            edits.append((node.col_offset - offset,
+                          arg.col_offset - offset, ""))
+            edits.append((arg.end_col_offset - offset,
+                          node.end_col_offset - offset, ""))
+        elif isinstance(node, (ast.Return, ast.Assign, ast.AnnAssign)):
+            expr = node.value
+            numeric = isinstance(expr, (ast.BinOp, ast.Call, ast.Name,
+                                        ast.Attribute, ast.Subscript)) or (
+                isinstance(expr, ast.Constant)
+                and isinstance(expr.value, (int, float))
+                and not isinstance(expr.value, bool))
+            if expr is not None and numeric and not (
+                    isinstance(expr, ast.Call)
+                    and isinstance(expr.func, ast.Name)
+                    and expr.func.id == "round") \
+                    and expr.end_lineno == expr.lineno:
+                edits.append((expr.col_offset - offset,
+                              expr.col_offset - offset, "round("))
+                edits.append((expr.end_col_offset - offset,
+                              expr.end_col_offset - offset, ")"))
+    edits = sorted({e for e in edits
+                    if 0 <= e[0] <= e[1] <= len(stripped)})
+    if not edits:
+        return []
+    first = edits[0]
+    group = [first]
+    partner = ")" if first[2] == "round(" else ""
+    if first[2] in ("round(", ""):
+        group += [e for e in edits[1:] if e[2] == partner][:1]
+        if len(group) < 2:
+            return []
+    candidate = stripped
+    for begin, end, text in sorted(group, reverse=True):
+        candidate = candidate[:begin] + text + candidate[end:]
+    return [candidate] if candidate != stripped else []
+
+def _strip_toggle_candidates(stripped: str) -> list[str]:
+    """Strip-toggle neighbours of one line (opt-in).
+
+    Earliest of: removing a no-arg ``.strip()`` method call anywhere
+    on the line (``expr.strip()`` -> ``expr``, chains included), or
+    appending ``.strip()`` to a return/assign Name/Attribute/
+    Subscript/Call/str-constant value not already ending in
+    ``.strip()``. AST spans, cap 1/line.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    edits: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "strip" and not node.args
+                and not node.keywords
+                and node.lineno == node.end_lineno):
+            receiver = node.func.value
+            edits.append((receiver.end_col_offset - offset,
+                          node.end_col_offset - offset, ""))
+        elif isinstance(node, (ast.Return, ast.Assign, ast.AnnAssign)):
+            expr = node.value
+            text_like = isinstance(
+                expr, (ast.Name, ast.Attribute, ast.Subscript, ast.Call)) or (
+                isinstance(expr, ast.Constant)
+                and isinstance(expr.value, str))
+            already = (isinstance(expr, ast.Call)
+                       and isinstance(expr.func, ast.Attribute)
+                       and expr.func.attr == "strip")
+            if expr is not None and text_like and not already \
+                    and expr.end_lineno == expr.lineno:
+                edits.append((expr.end_col_offset - offset,
+                              expr.end_col_offset - offset, ".strip()"))
+    edits = sorted({e for e in edits
+                    if 0 <= e[0] <= e[1] <= len(stripped)})
+    if not edits:
+        return []
+    begin, end, text = edits[0]
+    candidate = stripped[:begin] + text + stripped[end:]
     return [candidate] if candidate != stripped else []
 
 
@@ -4469,6 +4601,8 @@ def propose_slotfill_repair(
     experimental_ternary_swap_late_slot: bool = False,
     experimental_len_toggle_late_slot: bool = False,
     experimental_abs_toggle_late_slot: bool = False,
+    experimental_round_toggle_late_slot: bool = False,
+    experimental_strip_toggle_late_slot: bool = False,
     experimental_kind_round_robin: bool = False,
     experimental_min_edit_rerank: bool = False,
     experimental_line_round_robin: bool = False,
@@ -4529,7 +4663,11 @@ def propose_slotfill_repair(
     ``experimental_len_toggle_late_slot`` the len-toggle family
     (see ``_len_toggle_candidates``), and
     ``experimental_abs_toggle_late_slot`` the abs-toggle family
-    (see ``_abs_toggle_candidates``).
+    (see ``_abs_toggle_candidates``), and
+    ``experimental_round_toggle_late_slot`` the round-toggle family
+    (see ``_round_toggle_candidates``), and
+    ``experimental_strip_toggle_late_slot`` the strip-toggle family
+    (see ``_strip_toggle_candidates``).
     ``experimental_kind_round_robin`` (opt-in, default off) generates the
     first 100 candidates in default order without oracle calls, reorders
     them round-robin by ``kind`` (see ``_kind_round_robin``), then
@@ -4601,13 +4739,16 @@ def propose_slotfill_repair(
     (launches 1+size; hangs are per-candidate SIGALRM, no fallback),
     so 10 stays the opt-in default and larger is explicit.
     ``experimental_preset="head10_batch25"`` (opt-in, default None)
-    names the one approved combination -- kind-RR head10 re-rank
+    names the approved combination -- kind-RR head10 re-rank
     (held-out @50 6>4) verified in batches of 25 (held-out gate
-    PASSOU) -- instead of three loose flags. Unknown preset, or a
-    preset combined with any explicit experimental flag / non-default
-    batch or pool sizing, raises ValueError (fail-closed); the result
-    records ``experimental_preset``. Gate: research/slotfill/
-    preset_head10_batch25_e2e.py.
+    PASSOU) -- instead of three loose flags;
+    ``experimental_preset="batch25"`` names batches of 25 alone in
+    default order (batch25 held-out gate PASSOU), instead of two
+    loose flags. Unknown preset, or a preset combined with any
+    explicit experimental flag / non-default batch or pool sizing,
+    raises ValueError (fail-closed); the result records
+    ``experimental_preset``. Gates: research/slotfill/
+    preset_head10_batch25_e2e.py, preset_batch25_e2e.py.
     ``experimental_oracle_feedback_rerank`` (opt-in, default off)
     verifies the first 15 preset-order pool entries as a probe,
     reads how many oracle tests each passed, and reorders the
@@ -4633,10 +4774,10 @@ def propose_slotfill_repair(
     budget, default order otherwise preserved.
     """
     if experimental_preset is not None:
-        if experimental_preset != "head10_batch25":
+        if experimental_preset not in ("head10_batch25", "batch25"):
             raise ValueError(
                 f"unknown experimental_preset {experimental_preset!r}; "
-                "only 'head10_batch25' exists")
+                "only 'head10_batch25' and 'batch25' exist")
         if any((experimental_score_band_rerank,
                 experimental_operator_negation, experimental_arithmetic,
                 experimental_transposition, experimental_off_by_one,
@@ -4649,6 +4790,8 @@ def propose_slotfill_repair(
                 experimental_ternary_swap_late_slot,
                 experimental_len_toggle_late_slot,
                 experimental_abs_toggle_late_slot,
+                experimental_round_toggle_late_slot,
+                experimental_strip_toggle_late_slot,
                 experimental_kind_round_robin,
                 experimental_min_edit_rerank, experimental_line_round_robin,
                 experimental_kind_rr_head10,
@@ -4666,7 +4809,8 @@ def propose_slotfill_repair(
             raise ValueError(
                 "experimental_preset cannot combine with explicit "
                 "experimental flags or non-default batch/pool sizing")
-        experimental_kind_rr_head10 = True
+        if experimental_preset == "head10_batch25":
+            experimental_kind_rr_head10 = True
         experimental_oracle_batch = True
         oracle_batch_size = 25
     if not confirm:
@@ -4728,6 +4872,8 @@ def propose_slotfill_repair(
         or experimental_ternary_swap_late_slot
         or experimental_len_toggle_late_slot
         or experimental_abs_toggle_late_slot
+        or experimental_round_toggle_late_slot
+        or experimental_strip_toggle_late_slot
     ):
         raise ValueError(
             "experimental_oracle_batch combines with any single "
@@ -4790,6 +4936,12 @@ def propose_slotfill_repair(
         "abs_toggle_candidates_tried": 0,
         "experimental_abs_toggle_late_slot": bool(
             experimental_abs_toggle_late_slot),
+        "round_toggle_candidates_tried": 0,
+        "experimental_round_toggle_late_slot": bool(
+            experimental_round_toggle_late_slot),
+        "strip_toggle_candidates_tried": 0,
+        "experimental_strip_toggle_late_slot": bool(
+            experimental_strip_toggle_late_slot),
         "type_implausible_candidates_tried": 0,
         "spectrum_failing_tests": 0,
         "spectrum_passing_tests": 0,
@@ -5240,6 +5392,18 @@ def propose_slotfill_repair(
                 "abs_toggle_edit",
             ),
             (
+                _round_toggle_candidates(line.strip())
+                if experimental_round_toggle_late_slot else [],
+                _ROUND_TOGGLE_RANK,
+                "round_toggle_edit",
+            ),
+            (
+                _strip_toggle_candidates(line.strip())
+                if experimental_strip_toggle_late_slot else [],
+                _STRIP_TOGGLE_RANK,
+                "strip_toggle_edit",
+            ),
+            (
                 _literal_edit_candidates(line.strip(), test_strings, test_numbers),
                 _LITERAL_RANK,
                 "anchored_edit",
@@ -5327,7 +5491,9 @@ def propose_slotfill_repair(
                                             "sorted_toggle_edit",
                                             "ternary_swap_edit",
                                             "len_toggle_edit",
-                                            "abs_toggle_edit") and (
+                                            "abs_toggle_edit",
+                                            "round_toggle_edit",
+                                            "strip_toggle_edit") and (
                     experimental_off_by_one_late_slot
                     or experimental_not_toggle_late_slot
                     or experimental_antonym_late_slot
@@ -5336,7 +5502,9 @@ def propose_slotfill_repair(
                     or experimental_sorted_toggle_late_slot
                     or experimental_ternary_swap_late_slot
                     or experimental_len_toggle_late_slot
-                    or experimental_abs_toggle_late_slot):
+                    or experimental_abs_toggle_late_slot
+                    or experimental_round_toggle_late_slot
+                    or experimental_strip_toggle_late_slot):
                 # Held out of the heap; spent only in late slots below.
                 late_specs.extend(
                     {"line_index": line_index, "line": line, "indent": indent,
@@ -5427,6 +5595,10 @@ def propose_slotfill_repair(
             result["len_toggle_candidates_tried"] += 1
         if entry["kind"] == "abs_toggle_edit":
             result["abs_toggle_candidates_tried"] += 1
+        if entry["kind"] == "round_toggle_edit":
+            result["round_toggle_candidates_tried"] += 1
+        if entry["kind"] == "strip_toggle_edit":
+            result["strip_toggle_candidates_tried"] += 1
         result["oracle_test_executions"] += executed
         # score = generator ordering score (higher tried earlier; heap
         # key scalarised, implausible tier dominates), NOT a verifier
@@ -5740,7 +5912,9 @@ def propose_slotfill_repair(
             or experimental_sorted_toggle_late_slot
             or experimental_ternary_swap_late_slot
             or experimental_len_toggle_late_slot
-            or experimental_abs_toggle_late_slot):
+            or experimental_abs_toggle_late_slot
+            or experimental_round_toggle_late_slot
+            or experimental_strip_toggle_late_slot):
         # Late specs never entered the heap: positions <=40 are exactly
         # default. Odd positions >40 spend them (plausible, localized
         # lines first); dedup/syntax checks mirror generate_entries.

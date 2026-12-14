@@ -1,0 +1,318 @@
+{
+  "experiment": "strip-toggle-late-slot-pos40-heldout-r8-r13-budget50",
+  "generated_at": "2026-12-14T16:18:00.351671+00:00",
+  "thresholds": {
+    "budget": 50,
+    "arm": "strip_toggle_late_slot_pos40",
+    "pool": "heldout r8-r13 n=10 + fresh r14 n=3",
+    "gate": "arm@50>default@50 AND arm@25>=default@25 AND tried>0 AND min_order>40",
+    "fixed_before_running": "2026-12-14"
+  },
+  "rows": [
+    {
+      "instance_id": "aegis-query-mask-6d00c6a",
+      "arm": "default",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 113.921
+    },
+    {
+      "instance_id": "aegis-query-mask-6d00c6a",
+      "arm": "arm",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 1,
+      "strip_toggle_orders": [
+        41
+      ],
+      "proposal_kind": null,
+      "wall_seconds": 115.1
+    },
+    {
+      "instance_id": "aegis-revoked-certify-f273c51",
+      "arm": "default",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 96.307
+    },
+    {
+      "instance_id": "aegis-revoked-certify-f273c51",
+      "arm": "arm",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 1,
+      "strip_toggle_orders": [
+        41
+      ],
+      "proposal_kind": null,
+      "wall_seconds": 105.407
+    },
+    {
+      "instance_id": "aegis-onion-key-0f7008e",
+      "arm": "default",
+      "verified": true,
+      "oracle_calls": 31,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": "helper_edit",
+      "wall_seconds": 67.804
+    },
+    {
+      "instance_id": "aegis-onion-key-0f7008e",
+      "arm": "arm",
+      "verified": true,
+      "oracle_calls": 31,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": "helper_edit",
+      "wall_seconds": 81.09
+    },
+    {
+      "instance_id": "aegis-checkpoint-recursion-168aa72",
+      "arm": "default",
+      "verified": true,
+      "oracle_calls": 21,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": "except_edit",
+      "wall_seconds": 54.599
+    },
+    {
+      "instance_id": "aegis-checkpoint-recursion-168aa72",
+      "arm": "arm",
+      "verified": true,
+      "oracle_calls": 21,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": "except_edit",
+      "wall_seconds": 59.871
+    },
+    {
+      "instance_id": "aegis-duplicate-fields-d08a7a9",
+      "arm": "default",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 121.885
+    },
+    {
+      "instance_id": "aegis-duplicate-fields-d08a7a9",
+      "arm": "arm",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 4,
+      "strip_toggle_orders": [
+        41,
+        43,
+        45,
+        47
+      ],
+      "proposal_kind": null,
+      "wall_seconds": 131.418
+    },
+    {
+      "instance_id": "aegis-identity-key-0544017",
+      "arm": "default",
+      "verified": true,
+      "oracle_calls": 32,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": "helper_edit",
+      "wall_seconds": 119.629
+    },
+    {
+      "instance_id": "aegis-identity-key-0544017",
+      "arm": "arm",
+      "verified": true,
+      "oracle_calls": 32,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": "helper_edit",
+      "wall_seconds": 142.586
+    },
+    {
+      "instance_id": "aegis-endpoint-alias-a13c7d4",
+      "arm": "default",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 125.091
+    },
+    {
+      "instance_id": "aegis-endpoint-alias-a13c7d4",
+      "arm": "arm",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 3,
+      "strip_toggle_orders": [
+        41,
+        43,
+        45
+      ],
+      "proposal_kind": null,
+      "wall_seconds": 113.0
+    },
+    {
+      "instance_id": "aegis-remote-override-a1ed52e",
+      "arm": "default",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 115.597
+    },
+    {
+      "instance_id": "aegis-remote-override-a1ed52e",
+      "arm": "arm",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 1,
+      "strip_toggle_orders": [
+        41
+      ],
+      "proposal_kind": null,
+      "wall_seconds": 109.281
+    },
+    {
+      "instance_id": "hpsi-tensor-name-87164e2",
+      "arm": "default",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 109.996
+    },
+    {
+      "instance_id": "hpsi-tensor-name-87164e2",
+      "arm": "arm",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 2,
+      "strip_toggle_orders": [
+        41,
+        43
+      ],
+      "proposal_kind": null,
+      "wall_seconds": 116.929
+    },
+    {
+      "instance_id": "hpsi-shape-types-d00b350",
+      "arm": "default",
+      "verified": true,
+      "oracle_calls": 43,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": "condition_extension",
+      "wall_seconds": 96.389
+    },
+    {
+      "instance_id": "hpsi-shape-types-d00b350",
+      "arm": "arm",
+      "verified": true,
+      "oracle_calls": 44,
+      "strip_toggle_tried": 1,
+      "strip_toggle_orders": [
+        41
+      ],
+      "proposal_kind": "condition_extension",
+      "wall_seconds": 114.592
+    },
+    {
+      "instance_id": "aegis-route-output-symlink-b11b97a",
+      "arm": "default",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 114.744
+    },
+    {
+      "instance_id": "aegis-route-output-symlink-b11b97a",
+      "arm": "arm",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 109.529
+    },
+    {
+      "instance_id": "aegis-stream-counts-846970d",
+      "arm": "default",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 117.483
+    },
+    {
+      "instance_id": "aegis-stream-counts-846970d",
+      "arm": "arm",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 2,
+      "strip_toggle_orders": [
+        41,
+        43
+      ],
+      "proposal_kind": null,
+      "wall_seconds": 104.066
+    },
+    {
+      "instance_id": "aegis-bench-output-symlink-3c60b5c",
+      "arm": "default",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 0,
+      "strip_toggle_orders": [],
+      "proposal_kind": null,
+      "wall_seconds": 58.816
+    },
+    {
+      "instance_id": "aegis-bench-output-symlink-3c60b5c",
+      "arm": "arm",
+      "verified": false,
+      "oracle_calls": 50,
+      "strip_toggle_tried": 1,
+      "strip_toggle_orders": [
+        41
+      ],
+      "proposal_kind": null,
+      "wall_seconds": 62.74
+    }
+  ],
+  "summary": {
+    "default": {
+      "n": 13,
+      "verified_at_25": 1,
+      "verified_at_50": 4,
+      "total_oracle_calls": 577,
+      "strip_toggle_tried_total": 0,
+      "median_wall_seconds": 113.921
+    },
+    "arm": {
+      "n": 13,
+      "verified_at_25": 1,
+      "verified_at_50": 4,
+      "total_oracle_calls": 578,
+      "strip_toggle_tried_total": 16,
+      "median_wall_seconds": 109.529
+    }
+  },
+  "verdict": "FALHOU",
+  "limit": "r8-r13 reused + r14 fresh; scheduling calibrated on prior aggregates, not per-instance labels; family never measured here"
+}
