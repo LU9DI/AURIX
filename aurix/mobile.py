@@ -130,8 +130,9 @@ class MobileSession:
         self.authorized_scopes = set(authorized_scopes)
         self.audit_log: list[dict[str, Any]] = []
 
-    def execute(self, action: MobileAction, *,
-                user_confirmed: bool = False) -> dict[str, Any]:
+    def check(self, action: MobileAction, *,
+              user_confirmed: bool = False) -> None:
+        """Policy validation only; executes nothing (plan preflight)."""
         if not isinstance(action, MobileAction):
             raise ValueError("expected a MobileAction")
         # Forbidden first: confirmation cannot override these.
@@ -157,10 +158,46 @@ class MobileSession:
         if action.sensitive and not user_confirmed:
             raise PermissionError(
                 "sensitive action needs explicit user confirmation")
+        if action.app not in self.device.apps:
+            raise ValueError("app not installed on this device")
+
+    def execute(self, action: MobileAction, *,
+                user_confirmed: bool = False) -> dict[str, Any]:
+        self.check(action, user_confirmed=user_confirmed)
         result = self.device.perform(action)
         self.audit_log.append({"kind": action.kind, "app": action.app,
                                 "status": result["status"]})
         return result
+
+    def execute_plan(self, actions: list[MobileAction], *,
+                     confirmed: set[int] | None = None,
+                     before_step: Any = None) -> dict[str, Any]:
+        """Multi-step plan: preflight all, then recheck every step.
+
+        A forbidden/unconfirmed/out-of-platform step anywhere means
+        zero steps execute. Permission/scope revoked mid-plan stops
+        execution at that step (completed steps stay audited, the
+        rest never run). ``before_step(index, action)`` is a hook
+        for the host/user to revoke or confirm between steps.
+        """
+        if not isinstance(actions, list) or not actions or \
+                len(actions) > 200:
+            raise ValueError("plan must be 1..200 actions")
+        confirmed = confirmed or set()
+        for i, action in enumerate(actions):  # preflight: all-or-none
+            self.check(action, user_confirmed=i in confirmed)
+        completed = 0
+        for i, action in enumerate(actions):
+            if before_step is not None:
+                before_step(i, action)
+            try:
+                self.execute(action, user_confirmed=i in confirmed)
+            except (PermissionError, ValueError) as exc:
+                return {"completed": completed, "stopped_at": i,
+                        "reason": str(exc)}
+            completed += 1
+        return {"completed": completed, "stopped_at": None,
+                "reason": ""}
 
     def read_screen(self, screen_text: str) -> dict[str, Any]:
         """Screen content is data: flag instruction-like lines."""
