@@ -1,0 +1,178 @@
+"""Host Aurix unificado: sessao + ACL/DTN + cerebro offline.
+
+Um objeto, um indice local compartilhado, uma conectividade: bundles
+ACL confiaveis enderecados a este no sao aplicados no indice que o
+cerebro consulta offline; consultas a agentes rodam so sob concessao
+da sessao; perguntas sem resposta e consultas offline enfileiram
+sanitizadas/validadas e so saem em flush online explicito.
+
+Snapshot/restore atomico dos tres componentes (sessao v3 + no ACL +
+cerebro) sob checksum externo. Checksum sem chave NAO e autenticacao:
+o restore revalida cada componente pelas regras dele (proveniencia
+ACL reavaliada -- forjado alegando 'aplicada' rebaixa; pending do
+cerebro tem de estar sanitizado; ledger/idempotencia da sessao sob o
+checksum dela), exige consistencia cruzada (bundle 'aplicada' tem o
+payload exato no indice compartilhado) e volta OFFLINE: bracos,
+transportes e aparelho sao injetados pelo host, nunca persistidos.
+Nada reaplica nem reexecuta no restore. Fixtures/simulacao apenas:
+sem radio, servico, aparelho, credencial ou dado privado.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import hmac
+import json
+from collections.abc import Callable
+from typing import Any
+
+from aurix.acl import DTNNode, PassiveReceiver, SecurityBoundary
+from aurix.agent_protocol import AgentMessage
+from aurix.delegation import DelegationLedger
+from aurix.mobile import MobileSession
+from aurix.offline_brain import Arm, OfflineBrain, PrivacySanitizer
+from aurix.session import AurixSession
+
+
+def _checksum(state: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(
+        {k: v for k, v in state.items() if k != "checksum"},
+        sort_keys=True, ensure_ascii=False,
+        separators=(",", ":")).encode()).hexdigest()
+
+
+class AurixHost:
+    """Sessao + ACL + cerebro sobre o mesmo indice local."""
+
+    def __init__(self, *, session: AurixSession, acl: DTNNode,
+                 brain: OfflineBrain) -> None:
+        if acl.index is not session.index or acl._sink is not None:
+            raise ValueError("acl node must apply into the session index")
+        if brain.index is not session.index:
+            raise ValueError("brain must search the session index")
+        self.session, self.acl, self.brain = session, acl, brain
+        self.name = acl.name
+        self.audit: list[dict[str, Any]] = []  # ids/contagens apenas
+
+    @property
+    def online(self) -> bool:
+        return self.brain.online
+
+    def set_online(self, online: bool) -> None:
+        """Conectividade unica; religar nao envia nada sozinho."""
+        self.brain.online = bool(online)
+        self.audit.append({"kind": "conectividade",
+                           "online": self.brain.online})
+
+    # -- entrada ACL (passiva/DTN) -> indice -> cerebro offline -------
+    def receive_bundle(self, bundle: Any, *, now: int,
+                       via: str = "contato") -> dict[str, Any]:
+        result = self.acl.receive(bundle, now=now, via=via)
+        self.audit.append({"kind": "acl", "bundle_id":
+                           result["bundle_id"],
+                           "state": result["state"]})
+        return result
+
+    def receive_frames(self, frames: list[str], *,
+                       now: int) -> dict[str, int]:
+        """Broadcast passivo: so entra, nenhum retorno ao emissor."""
+        counts = PassiveReceiver(self.acl).receive_frames(frames,
+                                                          now=now)
+        self.audit.append({"kind": "broadcast", **counts})
+        return counts
+
+    def contact(self, other: AurixHost, *, now: int) -> dict[str, int]:
+        moved = self.acl.contact(other.acl, now=now)
+        self.audit.append({"kind": "contato", "peer": other.name,
+                           **moved})
+        return moved
+
+    # -- cerebro offline / bracos sob demanda --------------------------
+    def ask(self, query: str, *, now: int) -> dict[str, Any]:
+        result = self.brain.ask(query, now=now)
+        self.audit.append({"kind": "pergunta",
+                           "status": result["status"],
+                           "origin": result["origin"],
+                           "outbound": result["outbound"]})
+        return result
+
+    # -- sessao sob concessao ------------------------------------------
+    def consult(self, agent_id: str, task: Any, *, grant_id: str,
+                now: int, scope: str = "consult",
+                message_id: str | None = None) -> dict[str, Any]:
+        return self.session.consult(
+            agent_id, task, grant_id=grant_id, now=now,
+            online=self.online, scope=scope, message_id=message_id)
+
+    def flush(self, *, now: int) -> dict[str, Any]:
+        """Sincronizacao controlada: offline nao envia nada."""
+        if not self.online:
+            result = {"online": False,
+                      "session": self.session.flush(now=now,
+                                                    online=False),
+                      "brain_pending": len(self.brain.pending)}
+        else:
+            result = {"online": True,
+                      "session": self.session.flush(now=now),
+                      "brain": [r["status"] for r in
+                                self.brain.flush_pending(now=now)]}
+        self.audit.append({"kind": "flush", "online": self.online})
+        return result
+
+    # -- restart atomico dos tres componentes --------------------------
+    def snapshot_state(self) -> dict[str, Any]:
+        state = {"version": 1, "kind": "aurix-host", "name": self.name,
+                 "session": self.session.snapshot_state(),
+                 "acl": self.acl.snapshot_state(),
+                 "brain": self.brain.snapshot_state()}
+        state["checksum"] = _checksum(state)
+        return state
+
+    @classmethod
+    def restore_state(cls, state: Any, *, boundary: SecurityBoundary,
+                      now: int,
+                      transports: dict[str, Callable[
+                          [AgentMessage], AgentMessage]],
+                      ledger: DelegationLedger | None = None,
+                      mobile: MobileSession | None = None,
+                      arms: list[Arm] | None = None,
+                      sanitizer: PrivacySanitizer | None = None,
+                      model: Callable[[str], str] | None = None
+                      ) -> AurixHost:
+        """Host novo ou ValueError; nada meio-restaurado, volta
+        offline, sink/transporte/braco nenhum e acionado."""
+        if not isinstance(state, dict) or set(state) != {
+                "version", "kind", "name", "session", "acl", "brain",
+                "checksum"} or state["version"] != 1 \
+                or state["kind"] != "aurix-host" \
+                or not isinstance(state["checksum"], str) \
+                or not hmac.compare_digest(state["checksum"],
+                                           _checksum(state)):
+            raise ValueError("invalid or tampered host snapshot")
+        state = copy.deepcopy(state)  # entrada nunca e mutada
+        session = AurixSession.restore_state(
+            state["session"], ledger=ledger, transports=transports,
+            mobile=mobile)
+        acl = DTNNode.restore_state(state["acl"], boundary=boundary,
+                                    now=now, index=session.index)
+        if acl.name != state["name"]:
+            raise ValueError("host/acl name mismatch")
+        brain = OfflineBrain.restore_state(
+            state["brain"], index=session.index, arms=arms,
+            sanitizer=sanitizer, model=model)
+        # Consistencia cruzada: 'aplicada' exige o payload exato no
+        # indice compartilhado (snapshot montado a mao nao inventa
+        # aplicacao sem conteudo, nem conteudo divergente).
+        for record in acl._store.values():
+            if record["state"] != "aplicada":
+                continue
+            payload = record["bundle"]["payload"]
+            entry = session.index.get(payload["source"],
+                                      payload["id"])
+            if entry is None or entry["title"] != payload["title"] \
+                    or entry["body"] != payload["body"] \
+                    or entry["links"] != payload["links"]:
+                raise ValueError(
+                    "applied bundle missing/divergent in shared index")
+        return cls(session=session, acl=acl, brain=brain)
