@@ -14,7 +14,14 @@ cerebro tem de estar sanitizado; ledger/idempotencia da sessao sob o
 checksum dela), exige consistencia cruzada (bundle 'aplicada' tem o
 payload exato no indice compartilhado) e volta OFFLINE: bracos,
 transportes e aparelho sao injetados pelo host, nunca persistidos.
-Nada reaplica nem reexecuta no restore. Fixtures/simulacao apenas:
+Nada reaplica nem reexecuta no restore. Relogio monotonico: toda
+entrada com ``now`` valida tipo/faixa e recusa rollback (now menor
+que o maior ja observado) sem mutar nada -- sem piso, replay com
+relogio para tras ressuscitaria bundle expirado/podado, doc de
+cache vencido e concessao vencida. O piso persiste no snapshot e
+restore com now abaixo dele recusa; snapshot antigo sem piso
+adota o now do restore. Uso direto dos componentes e bypass do
+operador, fora desta garantia. Fixtures/simulacao apenas:
 sem radio, servico, aparelho, credencial ou dado privado.
 """
 
@@ -59,6 +66,23 @@ class AurixHost:
             raise ValueError("brain must search the session index")
         self.session, self.acl, self.brain = session, acl, brain
         self.name = acl.name
+        self._last_now: int | None = None
+
+    @property
+    def last_now(self) -> int | None:
+        return self._last_now
+
+    def _check_now(self, now: int) -> None:
+        if type(now) is not int or not 0 <= now <= 2**40:
+            raise ValueError("now must be an int in 0..2**40")
+        if self._last_now is not None and now < self._last_now:
+            raise ValueError("clock rollback refused")
+
+    def _advance_now(self, now: int) -> None:
+        # now observado vira piso mesmo se a operacao depois
+        # recusar por outro motivo: o tempo nao volta atras.
+        self._check_now(now)
+        self._last_now = now
 
     # Auditoria unica host=sessao (anel limitado, descartes
     # contados); ids/contagens apenas, nunca payload/texto.
@@ -87,6 +111,7 @@ class AurixHost:
     # -- entrada ACL (passiva/DTN) -> indice -> cerebro offline -------
     def receive_bundle(self, bundle: Any, *, now: int,
                        via: str = "contato") -> dict[str, Any]:
+        self._advance_now(now)
         result = self.acl.receive(bundle, now=now, via=via)
         self.session.log_audit({"kind": "acl", "bundle_id":
                            result["bundle_id"],
@@ -96,6 +121,7 @@ class AurixHost:
     def receive_frames(self, frames: list[str], *,
                        now: int) -> dict[str, int]:
         """Broadcast passivo: so entra, nenhum retorno ao emissor."""
+        self._advance_now(now)
         counts = PassiveReceiver(self.acl).receive_frames(frames,
                                                           now=now)
         self.session.log_audit({"kind": "broadcast", **counts})
@@ -111,6 +137,11 @@ class AurixHost:
         if not isinstance(other, AurixHost) or other is self \
                 or other.name == self.name:
             raise ValueError("contact needs a distinct named host")
+        # Piso dos dois lados antes de mover qualquer bundle.
+        self._check_now(now)
+        other._check_now(now)
+        self._advance_now(now)
+        other._advance_now(now)
         moved = self.acl.contact(other.acl, now=now)
         self.session.log_audit({"kind": "contato", "peer": other.name,
                            **moved})
@@ -129,6 +160,10 @@ class AurixHost:
                 or len({id(h) for h in hosts}) != len(hosts) \
                 or len({h.name for h in hosts}) != len(hosts):
             raise ValueError("mesh needs >=2 distinct named hosts")
+        for host in hosts:  # piso de todos antes do 1o contato
+            host._check_now(now)
+        for host in hosts:
+            host._advance_now(now)
         sent = received = 0
         for i, host in enumerate(hosts):
             moved = host.contact(hosts[(i + 1) % len(hosts)], now=now)
@@ -143,6 +178,7 @@ class AurixHost:
         Explicito (restart nunca promove sozinho); forjado continua
         fora e so destino compativel aplica no indice do cerebro.
         """
+        self._advance_now(now)
         promoted = self.acl.promote_pending(now=now)
         self.session.log_audit({"kind": "promocao", "promoted": promoted})
         return promoted
@@ -150,11 +186,11 @@ class AurixHost:
     def maintenance(self, *, now: int) -> dict[str, int]:
         """Expiracao/poda explicita ACL+cache, sem enviar nada.
 
-        now invalido recusa antes de mutar qualquer componente;
-        aplicada e pending nunca saem; auditoria so contagens.
+        now invalido/rollback recusa antes de mutar qualquer
+        componente; aplicada e pending nunca saem; auditoria so
+        contagens.
         """
-        if type(now) is not int or not 0 <= now <= 2**40:
-            raise ValueError("now must be an int in 0..2**40")
+        self._advance_now(now)
         acl = self.acl.expire_sweep(now=now)
         result = {"acl_expired": acl["expired"],
                   "acl_purged": acl["purged"],
@@ -165,6 +201,7 @@ class AurixHost:
 
     # -- cerebro offline / bracos sob demanda --------------------------
     def ask(self, query: str, *, now: int) -> dict[str, Any]:
+        self._advance_now(now)
         result = self.brain.ask(query, now=now)
         self.session.log_audit({"kind": "pergunta",
                            "status": result["status"],
@@ -176,12 +213,14 @@ class AurixHost:
     def consult(self, agent_id: str, task: Any, *, grant_id: str,
                 now: int, scope: str = "consult",
                 message_id: str | None = None) -> dict[str, Any]:
+        self._advance_now(now)
         return self.session.consult(
             agent_id, task, grant_id=grant_id, now=now,
             online=self.online, scope=scope, message_id=message_id)
 
     def flush(self, *, now: int) -> dict[str, Any]:
         """Sincronizacao controlada: offline nao envia nada."""
+        self._advance_now(now)
         if not self.online:
             result = {"online": False,
                       "session": self.session.flush(now=now,
@@ -198,6 +237,7 @@ class AurixHost:
     # -- restart atomico dos tres componentes --------------------------
     def snapshot_state(self) -> dict[str, Any]:
         state = {"version": 1, "kind": "aurix-host", "name": self.name,
+                 "last_now": self._last_now,
                  "session": self.session.snapshot_state(),
                  "acl": self.acl.snapshot_state(),
                  "brain": self.brain.snapshot_state()}
@@ -217,14 +257,25 @@ class AurixHost:
                       audit_capacity: int = 10000) -> AurixHost:
         """Host novo ou ValueError; nada meio-restaurado, volta
         offline, sink/transporte/braco nenhum e acionado."""
-        if not isinstance(state, dict) or set(state) != {
-                "version", "kind", "name", "session", "acl", "brain",
-                "checksum"} or state["version"] != 1 \
+        if not isinstance(state, dict) or set(state) not in (
+                {"version", "kind", "name", "session", "acl", "brain",
+                 "checksum"},
+                {"version", "kind", "name", "last_now", "session",
+                 "acl", "brain", "checksum"}) \
+                or state["version"] != 1 \
                 or state["kind"] != "aurix-host" \
                 or not isinstance(state["checksum"], str) \
                 or not hmac.compare_digest(state["checksum"],
                                            _checksum(state)):
             raise ValueError("invalid or tampered host snapshot")
+        last_now = state.get("last_now")
+        if last_now is not None and (type(last_now) is not int
+                                     or not 0 <= last_now <= 2**40):
+            raise ValueError("invalid host clock floor")
+        if type(now) is not int or not 0 <= now <= 2**40:
+            raise ValueError("now must be an int in 0..2**40")
+        if last_now is not None and now < last_now:
+            raise ValueError("clock rollback refused on restore")
         state = copy.deepcopy(state)  # entrada nunca e mutada
         session = AurixSession.restore_state(
             state["session"], ledger=ledger, transports=transports,
@@ -250,5 +301,8 @@ class AurixHost:
                     or entry["links"] != payload["links"]:
                 raise ValueError(
                     "applied bundle missing/divergent in shared index")
-        return cls(session=session, acl=acl, brain=brain,
+        host = cls(session=session, acl=acl, brain=brain,
                    audit_capacity=audit_capacity)
+        # Piso restaurado; snapshot antigo adota o now do restore.
+        host._last_now = max(last_now or 0, now)
+        return host

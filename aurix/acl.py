@@ -21,7 +21,10 @@ Estados de um bundle, sem atalho:
   simulacao/teste da maquina de estados e nao e claim criptografico.
 - aplicada: confiavel + destino compativel (este no ou broadcast)
   + sink aceitou. Intermediario em custodia nunca aplica bundle
-  enderecado a outro no.
+  enderecado a outro no. Atualizacao da mesma chave de payload
+  so supersede se confiavel, mesma fonte do aplicada vigente e
+  created_at estritamente maior (antigo rebaixa p/ confiavel);
+  downgrade/igual/outra fonte nunca sobrescreve. Sem revogacao.
 
 DTN store-carry-forward: cada no guarda bundles, carrega offline e
 entrega oportunisticamente em contatos intermitentes explicitos
@@ -344,7 +347,42 @@ class DTNNode:
                                 links=list(payload["links"]))
             return True
         except ValueError:
+            pass
+        # Supersessao: chave ja indexada so troca por bundle
+        # confiavel da MESMA fonte do(s) aplicada(s) da chave e
+        # created_at estritamente maior. Downgrade/igual/outra
+        # fonte/entrada sem bundle aplicada (manual/aprendida)
+        # nunca sobrescreve. Reemissao identica da mesma fonte
+        # aplica idempotente. Antigos rebaixam p/ confiavel
+        # (custodia segue; restore so cobra payload do aplicada).
+        entry = self.index.get(payload["source"], payload["id"])
+        olds = [r for r in self._store.values()
+                if r["state"] == "aplicada"
+                and r["bundle"]["payload"]["source"]
+                == payload["source"]
+                and r["bundle"]["payload"]["id"] == payload["id"]]
+        if entry is None or not olds or any(
+                r["bundle"]["source"] != bundle["source"]
+                for r in olds):
             return False
+        if entry["title"] == payload["title"] and \
+                entry["body"] == payload["body"] and \
+                entry["links"] == payload["links"]:
+            return True
+        if bundle["created_at"] <= max(
+                r["bundle"]["created_at"] for r in olds):
+            return False
+        try:
+            self.index.replace(payload["source"], payload["id"],
+                               title=payload["title"],
+                               body=payload["body"],
+                               links=list(payload["links"]))
+        except (ValueError, AttributeError):
+            return False
+        for record in olds:
+            record["state"] = "confiavel"
+            record["reason"] = "substituida"
+        return True
 
     def promote_pending(self, *, now: int) -> int:
         """Reavalia verificados (ex.: pin chegou depois); retorna

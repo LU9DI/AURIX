@@ -73,7 +73,7 @@ class ContentIndex:
 
     def _index_entry(self, entry: dict[str, Any]) -> None:
         key = (entry["source"], entry["id"])
-        self._seq[key] = len(self._seq)
+        self._seq[key] = max(self._seq.values(), default=-1) + 1
         scores: Counter = Counter()
         for t in _tokens(entry["title"]):
             scores[t] += 10
@@ -108,6 +108,23 @@ class ContentIndex:
             raise ValueError("duplicate content entry; refusing overwrite")
         if len(self._entries) >= _MAX_ENTRIES:
             raise ValueError("content index limit reached")
+        self._entries[key] = entry
+        self._index_entry(entry)
+
+    def replace(self, source: str, content_id: str, *, title: str,
+                body: str, links: list[str] | None = None) -> None:
+        """Substitui entrada existente (supersessao decidida pelo
+        chamador confiavel); ausente/invalida recusa sem mutar."""
+        entry = _validate(source, content_id, title, body, links or [])
+        key = (source, content_id)
+        old = self._entries.get(key)
+        if old is None:
+            raise ValueError("cannot replace missing content entry")
+        for term in set(_tokens(old["title"]) + _tokens(old["body"])):
+            posting = self._postings.get(term, {})
+            posting.pop(key, None)
+            if not posting:
+                self._postings.pop(term, None)
         self._entries[key] = entry
         self._index_entry(entry)
 
