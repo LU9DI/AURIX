@@ -63,7 +63,10 @@ inserida no meio de retirado longo idem (remover
 ordem das palavras trocada idem (frase >=3 tokens
 compacto >=20, multiconjunto contido/submulticonjunto);
 vogais removidas idem (esqueleto consonantal sem
-aeiou/espacos, contencao >=15);
+aeiou/espacos, contencao >=15); abreviacao conhecida
+pt-BR idem (lista curta canonizada token a token,
+contencao canonica >=20); silabas/blocos trocados em
+token longo idem (anagrama exato >=20);
 legitimo/aplicada nessas grafias ficam.
 Retirado codificado (base64/base64url/hex/percent/
 entidade HTML, 1 nivel) casa igual; codificado
@@ -131,6 +134,13 @@ _CONFUSABLES = str.maketrans({
 # Leetspeak inequivoco -> letra (1/2/6/8/9 ambiguos fora).
 _LEET = str.maketrans({"0": "o", "3": "e", "4": "a",
                        "5": "s", "7": "t", "@": "a", "$": "s"})
+
+
+# Abreviacao conhecida pt-BR -> forma cheia (lista curta,
+# so na comparacao canonica de frase longa).
+_ABBR = {"pq": "porque", "tb": "tambem", "hj": "hoje",
+         "msg": "mensagem", "vc": "voce", "pra": "para",
+         "mt": "muito", "qdo": "quando", "obg": "obrigado"}
 
 
 def _norm(text: str) -> str:
@@ -329,6 +339,44 @@ def _matches_retired(text: Any, retired: set[str],
                              for b in bodies if b))
 
         if not _skel_hit(applied) and _skel_hit(retired):
+            return True
+    # Abreviacao conhecida nao disfarca retirado longo:
+    # canoniza token a token (lista curta) nos dois lados
+    # e compara contencao canonica >=20; excecao de
+    # aplicada na mesma canonizacao.
+    def _canon(body_norm: str) -> str:
+        return " ".join(_ABBR.get(t, t)
+                        for t in body_norm.split())
+
+    cand_canon = _canon(norm)
+    if len(cand_canon) >= 20:
+        def _canon_hit(bodies: set[str]) -> bool:
+            return any(
+                len(gone) >= 20
+                and (gone in cand_canon
+                     or cand_canon in gone)
+                for gone in (_canon(_norm(b))
+                             for b in bodies if b))
+
+        if not _canon_hit(applied) and _canon_hit(retired):
+            return True
+    # Silabas/blocos trocados nao disfarcam retirado
+    # longo: token/compacto candidato >=20 anagrama exato
+    # de token longo/compacto retirado; excecao de
+    # aplicada no mesmo anagrama.
+    anagram_cand = list(cand)
+    compact = norm.replace(" ", "")
+    if len(tokens) > 1 and len(compact) >= 20:
+        anagram_cand.append(compact)
+    if anagram_cand:
+        def _anagram_hit(bodies: set[str]) -> bool:
+            return any(
+                len(c) == len(t) and sorted(c) == sorted(t)
+                for c in anagram_cand
+                for t in _long_tokens(bodies))
+
+        if not _anagram_hit(applied) \
+                and _anagram_hit(retired):
             return True
     if not _decoded:
         return any(_matches_retired(decoded, retired, applied,
