@@ -51,8 +51,9 @@ id/links de aprendido retirados purgam, link retirado sai
 de entrada manual, sources.source retirado suprime e
 entrada de aplicada fica intacta. Variante Unicode
 (zero-width/fullwidth/acento/homoglyph cirilico-grego)
-casa igual na comparacao; legitimo/aplicada nessas
-grafias ficam.
+e separador inserido (pontuacao/simbolo entre caracteres)
+e leetspeak inequivoco (0/3/4/5/7/@/$) casam igual na
+comparacao; legitimo/aplicada nessas grafias ficam.
 Retirado codificado (base64/base64url/hex/percent/
 entidade HTML, 1 nivel) casa igual; codificado
 legitimo/aplicada ficam.
@@ -115,16 +116,24 @@ _CONFUSABLES = str.maketrans({
 })
 
 
+# Leetspeak inequivoco -> letra (1/2/6/8/9 ambiguos fora).
+_LEET = str.maketrans({"0": "o", "3": "e", "4": "a",
+                       "5": "s", "7": "t", "@": "a", "$": "s"})
+
+
 def _norm(text: str) -> str:
-    # Comparacao anti-evasao: NFKC (fullwidth/compat), sem
-    # format chars (zero-width/bidi) nem marcas combinantes
-    # (acento trocado nao disfarca retirado), homoglyph
+    # Comparacao anti-evasao: NFKC (fullwidth/compat),
+    # leetspeak dobrado antes de remover pontuacao/simbolo,
+    # sem format chars (zero-width/bidi), marcas combinantes
+    # (acento trocado nao disfarca retirado) nem pontuacao/
+    # simbolo (separador inserido nao disfarca), homoglyph
     # cirilico/grego dobrado p/ latino. So comparacao:
     # texto servido/aplicada nunca e reescrito.
-    folded = unicodedata.normalize("NFKC", text)
+    folded = unicodedata.normalize("NFKC", text).translate(_LEET)
     stripped = "".join(
         ch for ch in unicodedata.normalize("NFKD", folded)
-        if unicodedata.category(ch) not in ("Cf", "Mn", "Me"))
+        if unicodedata.category(ch) not in ("Cf", "Mn", "Me")
+        and unicodedata.category(ch)[0] not in ("P", "S"))
     return " ".join(
         stripped.translate(_CONFUSABLES).casefold().split())
 
