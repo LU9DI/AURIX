@@ -60,6 +60,10 @@ local adjacente em token longo idem (1..len//10
 trocas disjuntas, so na comparacao); palavra
 inserida no meio de retirado longo idem (remover
 1 token de candidato ate 64, contencao compacta);
+ordem das palavras trocada idem (frase >=3 tokens
+compacto >=20, multiconjunto contido/submulticonjunto);
+vogais removidas idem (esqueleto consonantal sem
+aeiou/espacos, contencao >=15);
 legitimo/aplicada nessas grafias ficam.
 Retirado codificado (base64/base64url/hex/percent/
 entidade HTML, 1 nivel) casa igual; codificado
@@ -90,6 +94,7 @@ import json
 import re
 import unicodedata
 import urllib.parse
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
@@ -281,6 +286,49 @@ def _matches_retired(text: Any, retired: set[str],
                 for variant in variants for gone in compacts)
 
         if not _hit(applied) and _hit(retired):
+            return True
+    # Ordem das palavras nao disfarca frase retirada longa:
+    # multiconjunto de tokens dela contido no candidato
+    # (ate 64), ou candidato >=3 tokens/compacto >=20
+    # submulticonjunto dela; excecao de aplicada idem.
+    if 3 <= len(tokens) <= 64:
+        cand_count = Counter(tokens)
+
+        def _phrase_hit(bodies: set[str]) -> bool:
+            for body in bodies:
+                if not body:
+                    continue
+                btoks = _norm(body).split()
+                if len(btoks) < 3:
+                    continue
+                bcount = Counter(btoks)
+                if sum(len(t) for t in btoks) >= 20 \
+                        and bcount <= cand_count:
+                    return True
+                if sum(len(t) for t in tokens) >= 20 \
+                        and cand_count <= bcount:
+                    return True
+            return False
+
+        if not _phrase_hit(applied) and _phrase_hit(retired):
+            return True
+    # Vogais removidas nao disfarcam retirado longo:
+    # esqueleto consonantal (sem aeiou/espacos, sobre
+    # _norm) contido nos dois sentidos >=15; excecao de
+    # aplicada no mesmo esqueleto.
+    def _skeleton(body_norm: str) -> str:
+        return re.sub(r"[aeiou]", "", body_norm.replace(" ", ""))
+
+    cand_skel = _skeleton(norm)
+    if len(cand_skel) >= 15:
+        def _skel_hit(bodies: set[str]) -> bool:
+            return any(
+                len(gone) >= 15
+                and (gone in cand_skel or cand_skel in gone)
+                for gone in (_skeleton(_norm(b))
+                             for b in bodies if b))
+
+        if not _skel_hit(applied) and _skel_hit(retired):
             return True
     if not _decoded:
         return any(_matches_retired(decoded, retired, applied,
