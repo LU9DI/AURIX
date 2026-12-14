@@ -20,9 +20,12 @@ receive/frames/contato/promote/revalidate) purga do cache semantico
 copia de corpo exato do payload que saiu; restore idem p/ revogada
 e aplicada que nao sobreviveu a reavaliacao. Corpo diferente/manual
 fica; forjado nao censura. Reaprendizado: braco que devolve corpo
-exato retirado (revogada/substituida/despinada) nao volta ao
-cache/indice 'aprendido' nem a resposta (bloqueado_revogado,
-outbound honesto; flush idem). Relogio monotonico: toda
+retirado (revogada/substituida/despinada) exato ou variante por
+contencao normalizada (embutido, caixa/espacos, fragmento >=20
+chars; retirado curto so exato) nao volta ao cache/indice
+'aprendido' nem a resposta (bloqueado_revogado, outbound
+honesto; flush/braco local idem); texto contido em corpo
+aplicada (versao nova citando a antiga) serve. Relogio monotonico: toda
 entrada com ``now`` valida tipo/faixa e recusa rollback (now menor
 que o maior ja observado) sem mutar nada -- sem piso, replay com
 relogio para tras ressuscitaria bundle expirado/podado, doc de
@@ -55,6 +58,66 @@ def _checksum(state: dict[str, Any]) -> str:
         {k: v for k, v in state.items() if k != "checksum"},
         sort_keys=True, ensure_ascii=False,
         separators=(",", ":")).encode()).hexdigest()
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.casefold().split())
+
+
+def _matches_retired(text: Any, retired: set[str],
+                     applied: set[str]) -> bool:
+    """Contencao normalizada dois sentidos; aplicada e excecao."""
+    if not isinstance(text, str):
+        return False
+    norm = _norm(text)
+    if not norm:
+        return False
+    if any(norm in _norm(body) for body in applied if body):
+        return False
+    for body in retired:
+        gone = _norm(body)
+        if not gone:
+            continue
+        if len(gone) < 20:
+            if norm == gone:
+                return True
+        elif gone in norm or (len(norm) >= 20 and norm in gone):
+            return True
+    return False
+
+
+def _retired_bodies_of(store: dict[str, Any],
+                       applied: set[str]) -> set[str]:
+    retired = {r["bundle"]["payload"]["body"]
+               for r in store.values()
+               if (r["state"] == "revogada" and not
+                   r["bundle"]["payload"].get("revoked"))
+               or (r["state"] == "confiavel"
+                   and r["reason"] == "substituida")
+               or (r["state"] == "verificada"
+                   and r["reason"] == "proveniencia_revogada")}
+    return retired - applied
+
+
+def _purge_cache_matching(cache: Any, retired: set[str],
+                          applied: set[str]) -> int:
+    bodies = {d["body"] for d in cache._docs.values()
+              if _matches_retired(d["body"], retired, applied)}
+    return cache.purge_bodies(bodies) if bodies else 0
+
+
+def _purge_learned_matching(index: Any, retired: set[str],
+                            applied: set[str]) -> int:
+    removed = 0
+    for (source, cid), entry in list(index._entries.items()):
+        if source == "aprendido" and _matches_retired(
+                entry["body"], retired, applied):
+            try:
+                index.remove(source, cid)
+                removed += 1
+            except (ValueError, AttributeError):
+                pass
+    return removed
 
 
 class AurixHost:
@@ -101,35 +164,24 @@ class AurixHost:
         still = set(self._applied_bodies().values())
         gone = {body for bid, body in before.items()
                 if self.acl.state_of(bid) != "aplicada"} - still
-        return self.brain.cache.purge_bodies(gone) if gone else 0
+        return _purge_cache_matching(
+            self.brain.cache, gone, still) if gone else 0
 
     def _retired_bodies(self) -> set[str]:
-        retired = {r["bundle"]["payload"]["body"]
-                   for r in self.acl._store.values()
-                   if (r["state"] == "revogada" and not
-                       r["bundle"]["payload"].get("revoked"))
-                   or (r["state"] == "confiavel"
-                       and r["reason"] == "substituida")
-                   or (r["state"] == "verificada"
-                       and r["reason"] == "proveniencia_revogada")}
-        return retired - set(self._applied_bodies().values())
+        return _retired_bodies_of(
+            self.acl._store, set(self._applied_bodies().values()))
 
     def _suppress_retired(self, result: dict[str, Any]
                           ) -> dict[str, Any]:
         retired = self._retired_bodies()
         if not retired:
             return result
-        self.brain.cache.purge_bodies(retired)
-        for (source, cid), entry in list(
-                self.session.index._entries.items()):
-            if source == "aprendido" and entry["body"] in retired:
-                try:
-                    self.session.index.remove(source, cid)
-                except (ValueError, AttributeError):
-                    pass
+        applied = set(self._applied_bodies().values())
+        _purge_cache_matching(self.brain.cache, retired, applied)
+        _purge_learned_matching(self.session.index, retired, applied)
         answer = result.get("answer")
-        if result.get("status") == "ok" and isinstance(answer, str) \
-                and any(answer == body[:600] for body in retired):
+        if result.get("status") == "ok" and _matches_retired(
+                answer, retired, applied):
             return {"status": "bloqueado_revogado", "origin": "local",
                     "answer": None, "sources": [],
                     "outbound": bool(result.get("outbound"))}
@@ -418,8 +470,10 @@ class AurixHost:
                     or entry["links"] != payload["links"]:
                 raise ValueError(
                     "applied bundle missing/divergent in shared index")
-        # Cache nao revive o que o indice ja nao serve: copia exata
-        # de revogada ou de aplicada alegada que nao sobreviveu.
+        # Cache/'aprendido' nao revive o que o indice ja nao serve:
+        # contencao de retirado (revogada/substituida/despinada) ou
+        # de aplicada alegada que nao sobreviveu sai antes de o
+        # host existir; legitimo/manual/contido em aplicada fica.
         still = {r["bundle"]["payload"]["body"]
                  for r in acl._store.values()
                  if r["state"] == "aplicada"}
@@ -434,7 +488,9 @@ class AurixHost:
                  and isinstance(rec.get("bundle"), dict)
                  and acl.state_of(rec["bundle"].get("bundle_id"))
                  != "aplicada"}
-        brain.cache.purge_bodies(gone - still)
+        retired = _retired_bodies_of(acl._store, still) | (gone - still)
+        _purge_cache_matching(brain.cache, retired, still)
+        _purge_learned_matching(session.index, retired, still)
         for rec in state["acl"]["records"]:
             if not isinstance(rec, dict) \
                     or rec.get("state") != "aplicada" \

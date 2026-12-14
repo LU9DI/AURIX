@@ -65,3 +65,44 @@ def test_online_arm_cannot_relearn_revoked_body():
     assert len(host.brain.cache) == 0
     assert not any(source == "aprendido"
                    for source, _ in host.session.index._entries)
+
+
+def test_arm_variant_of_revoked_body_cannot_relearn():
+    host, _, arm = make()
+    body = "temaalfa temabeta texto completo detalhado"
+    host.receive_bundle(bundle("v1", {
+        "source": "fonte", "id": "doc-0", "title": "Doc",
+        "body": body, "links": []}), now=1000)
+    host.receive_bundle(bundle("t1", {
+        "source": "fonte", "id": "doc-0", "title": "", "body": "",
+        "links": [], "revoked": True}, created=1100), now=1100)
+    arm.handler = lambda q: f"<p>resumo {body.upper()} fim</p>"
+    host.set_online(True)
+    result = host.ask("temaalfa temabeta", now=1200)
+    assert result["status"] == "bloqueado_revogado"
+    assert result["outbound"] and len(host.brain.cache) == 0
+    assert not any(s == "aprendido"
+                   for s, _ in host.session.index._entries)
+
+
+def test_restore_purges_learned_variant_of_superseded_body():
+    host, _, _ = make()
+    body = "temaalfa temabeta texto completo detalhado"
+    host.receive_bundle(bundle("v1", {
+        "source": "fonte", "id": "doc-0", "title": "Doc",
+        "body": body, "links": []}), now=1000)
+    host.session.index.register("aprendido", "doc-x", title="q",
+                                body=f"resumo {body} fim", links=[])
+    host.receive_bundle(bundle("v2", {
+        "source": "fonte", "id": "doc-0", "title": "Doc novo",
+        "body": "novotema novoalfa", "links": []}, created=1100),
+        now=1100)
+    restored = AurixHost.restore_state(
+        copy.deepcopy(host.snapshot_state()),
+        boundary=SecurityBoundary(FIX), now=1200, transports={})
+    assert not any(s == "aprendido"
+                   for s, _ in restored.session.index._entries)
+    assert restored.ask("temaalfa temabeta",
+                        now=1200)["status"] != "ok"
+    assert restored.ask("novotema novoalfa",
+                        now=1200)["status"] == "ok"
