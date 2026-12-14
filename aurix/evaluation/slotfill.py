@@ -1074,6 +1074,13 @@ _COMPARISON_SWAPS = {
 
 
 _SLOT_PARTS = frozenset({"{name}", "{number}", "{string}"})
+# Precompiled: prepare/generation run these over every corpus mold;
+# string patterns paid re._compile cache lookup per call.
+_LITERAL_TOKEN_RE = re.compile(r"[A-Za-z_]\w*|[^\w\s]")
+_FRAGMENT_CALL_RE = re.compile(r"\.([A-Za-z_]\w*)\(")
+_FRAGMENT_BINOP_RE = re.compile(
+    r"\s(//|\*\*|[+\-*/%])\s(\{(?:name|number|string)\})")
+_FRAGMENT_ATTR_RE = re.compile(r"\.([A-Za-z]\w*)\b(?!\s*\()")
 
 
 @dataclass(frozen=True)
@@ -1083,13 +1090,16 @@ class Mold:
     parts: tuple[str, ...]  # literal text or "{name}"/"{number}"/"{string}"
     slot_types: tuple[str, ...]
 
-    @property
+    @functools.cached_property
     def literal_tokens(self) -> frozenset[str]:
+        # Cached per mold: generation loops access this per mold per
+        # instance; the regex redo dominated that access. Mold is
+        # frozen/hashable on its fields, cache lives in __dict__.
         return frozenset(
             token
             for part in self.parts
             if part not in _SLOT_PARTS
-            for token in re.findall(r"[A-Za-z_]\w*|[^\w\s]", part)
+            for token in _LITERAL_TOKEN_RE.findall(part)
         )
 
 
@@ -1120,13 +1130,29 @@ def extract_mold(line: str) -> Mold | None:
 
 def extract_molds(sources: Sequence[str]) -> list[Mold]:
     """Unique molds from corpus sources, in first-seen (deterministic) order."""
+    return _molds_and_frequencies(sources)[0]
+
+
+def _molds_and_frequencies(
+    sources: Sequence[str],
+) -> tuple[list[Mold], Counter[Mold]]:
+    """Unique molds (first-seen order) + frequencies in ONE pass.
+
+    prepare_slotfill_corpus and the plain propose path used to
+    extract every corpus line's mold twice (extract_molds, then a
+    separate frequency loop); this is the single shared pass, with
+    identical order/counts (gate research/slotfill/
+    prepare_cache_e2e.py).
+    """
     seen: dict[Mold, None] = {}
+    frequencies: Counter[Mold] = Counter()
     for source in sources:
         for line in source.splitlines():
             mold = extract_mold(line)
             if mold is not None:
                 seen.setdefault(mold)
-    return list(seen)
+                frequencies[mold] += 1
+    return list(seen), frequencies
 
 
 @dataclass(frozen=True)
@@ -1154,7 +1180,7 @@ def extract_fragments(
     for mold in molds:
         shape = "".join(mold.parts)
         weight = frequencies[mold] if frequencies is not None else 1
-        for match in re.finditer(r"\.([A-Za-z_]\w*)\(", shape):
+        for match in _FRAGMENT_CALL_RE.finditer(shape):
             depth = 0
             end = None
             for index in range(match.end() - 1, len(shape)):
@@ -1170,12 +1196,10 @@ def extract_fragments(
             fragment = shape[match.start() : end]
             if len(fragment) <= 48 and fragment.count("{") <= 2:
                 counts[(fragment, "attribute_call", match.group(1))] += weight
-        for match in re.finditer(
-            r"\s(//|\*\*|[+\-*/%])\s(\{(?:name|number|string)\})", shape
-        ):
+        for match in _FRAGMENT_BINOP_RE.finditer(shape):
             fragment = f" {match.group(1)} {match.group(2)}"
             counts[(fragment, "binary_operator", None)] += weight
-        for match in re.finditer(r"\.([A-Za-z]\w*)\b(?!\s*\()", shape):
+        for match in _FRAGMENT_ATTR_RE.finditer(shape):
             counts[(f".{match.group(1)}", "attribute_access", match.group(1))] += weight
     return [
         Fragment(shape=shape, kind=kind, attribute=attribute, frequency=count)
@@ -1216,13 +1240,7 @@ def prepare_slotfill_corpus(
     if not sources or not all(isinstance(src, str) for src in sources):
         raise ValueError(
             "prepare_slotfill_corpus requires a non-empty corpus of strings")
-    molds = extract_molds(sources)
-    frequencies: Counter[Mold] = Counter()
-    for source in sources:
-        for corpus_line in source.splitlines():
-            mold = extract_mold(corpus_line)
-            if mold is not None:
-                frequencies[mold] += 1
+    molds, frequencies = _molds_and_frequencies(sources)
     document_frequency: Counter[str] = Counter()
     for mold in molds:
         document_frequency.update(mold.literal_tokens)
@@ -4751,6 +4769,13 @@ class SlotfillOptions:
     oracle_batch_size: int = 10
     experimental_preset: str | None = None
 
+    def __post_init__(self) -> None:
+        # Fail fast at construction with exactly the rules/messages
+        # propose_slotfill_repair enforces for loose kwargs (shared
+        # _validate_option_values; no new restriction), instead of
+        # surfacing only after corpus preparation at propose time.
+        _validate_option_values(self.to_kwargs())
+
     def to_kwargs(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in _OPTION_FIELDS}
 
@@ -4769,6 +4794,69 @@ class SlotfillOptions:
 
 
 _OPTION_FIELDS = ("timeout_seconds", "max_candidates", "experimental_score_band_rerank", "rerank_pool_size", "rerank_depth_cap", "rerank_head_cap", "experimental_operator_negation", "experimental_arithmetic", "experimental_transposition", "experimental_off_by_one", "experimental_off_by_one_late_slot", "experimental_not_toggle_late_slot", "experimental_antonym_late_slot", "experimental_sign_toggle_late_slot", "experimental_index_toggle_late_slot", "experimental_sorted_toggle_late_slot", "experimental_ternary_swap_late_slot", "experimental_len_toggle_late_slot", "experimental_abs_toggle_late_slot", "experimental_round_toggle_late_slot", "experimental_strip_toggle_late_slot", "experimental_kind_round_robin", "experimental_min_edit_rerank", "experimental_line_round_robin", "experimental_kind_rr_head10", "experimental_kind_line_rr_head10", "experimental_kind_cap_head10", "experimental_oracle_feedback_rerank", "experimental_exception_feedback_rerank", "experimental_crash_demote_rerank", "experimental_diversity_rerank", "experimental_undefined_name_filter", "experimental_oracle_fail_fast", "experimental_arity_filter", "experimental_oracle_batch", "experimental_oracle_pytest_stub", "oracle_batch_size", "experimental_preset")
+
+_RERANK_FIELDS = (
+    "experimental_score_band_rerank", "experimental_kind_round_robin",
+    "experimental_min_edit_rerank", "experimental_line_round_robin",
+    "experimental_kind_rr_head10", "experimental_kind_line_rr_head10",
+    "experimental_kind_cap_head10", "experimental_oracle_feedback_rerank",
+    "experimental_exception_feedback_rerank",
+    "experimental_crash_demote_rerank", "experimental_diversity_rerank")
+
+
+def _validate_option_values(values: dict[str, Any]) -> None:
+    """Fail-closed option rules, shared by SlotfillOptions/propose.
+
+    ``values`` is the pre-preset-expansion configuration. Rules and
+    messages are exactly the ones propose_slotfill_repair enforced
+    inline before this consolidation (gate research/slotfill/
+    options_validation_e2e.py).
+    """
+    preset = values["experimental_preset"]
+    if preset is not None:
+        if preset not in ("head10_batch25", "batch25"):
+            raise ValueError(
+                f"unknown experimental_preset {preset!r}; "
+                "only 'head10_batch25' and 'batch25' exist")
+        explicit = [name for name in _OPTION_FIELDS
+                    if name.startswith("experimental_")
+                    and name != "experimental_preset" and values[name]]
+        if explicit or values["oracle_batch_size"] != 10 \
+                or values["rerank_pool_size"] != 100 \
+                or values["rerank_depth_cap"] != 0 \
+                or values["rerank_head_cap"] != 0:
+            raise ValueError(
+                "experimental_preset cannot combine with explicit "
+                "experimental flags or non-default batch/pool sizing")
+    for name, low, high in (
+            ("max_candidates", 1, _MAX_CANDIDATES),
+            ("rerank_pool_size", 1, _MAX_CANDIDATES),
+            ("oracle_batch_size", 1, 50)):
+        value = values[name]
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or not low <= value <= high:
+            raise ValueError(
+                f"{name} must be an integer between {low} and {high}")
+    for name in ("rerank_depth_cap", "rerank_head_cap"):
+        value = values[name]
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    if sum(bool(values[name]) for name in _RERANK_FIELDS) > 1:
+        # Previously the first matching branch silently won and the
+        # other re-rank was ignored; fail closed instead.
+        raise ValueError(
+            "re-rank components are mutually exclusive; enable at "
+            "most one of score_band/kind_round_robin/min_edit/"
+            "line_round_robin/kind_rr_head10/kind_line_rr_head10/"
+            "kind_cap_head10/feedback/diversity")
+    if values["experimental_oracle_batch"] and any(
+            values[name] for name in _OPTION_FIELDS
+            if name.endswith("_late_slot")):
+        raise ValueError(
+            "experimental_oracle_batch combines with any single "
+            "re-rank component; it cannot combine with late-slot "
+            "components")
 
 
 def propose_slotfill_repair(
@@ -4822,7 +4910,12 @@ def propose_slotfill_repair(
     carrying every kwarg below except ``confirm``; combining it with
     any non-default explicit kwarg raises ValueError (fail-closed)
     and the result records ``options`` as a dict (None otherwise;
-    gate research/slotfill/slotfill_options_e2e.py).
+    gate research/slotfill/slotfill_options_e2e.py). The result also
+    always records ``effective_options``: the resolved configuration
+    after preset expansion, whichever way it was passed (loose
+    kwargs, ``options=``, or preset), so stub+batch25+prepared
+    composition is auditable without a new named preset (gate
+    research/slotfill/composed_cost_e2e.py).
     ``corpus`` is a sequence of Python sources, or a
     ``PreparedSlotfillCorpus`` from ``prepare_slotfill_corpus`` to
     reuse one preparation across instances (identical generation,
@@ -5052,43 +5145,9 @@ def propose_slotfill_repair(
             options.experimental_oracle_pytest_stub)
         oracle_batch_size = options.oracle_batch_size
         experimental_preset = options.experimental_preset
+    _validate_option_values(
+        {name: locals()[name] for name in _OPTION_FIELDS})
     if experimental_preset is not None:
-        if experimental_preset not in ("head10_batch25", "batch25"):
-            raise ValueError(
-                f"unknown experimental_preset {experimental_preset!r}; "
-                "only 'head10_batch25' and 'batch25' exist")
-        if any((experimental_score_band_rerank,
-                experimental_operator_negation, experimental_arithmetic,
-                experimental_transposition, experimental_off_by_one,
-                experimental_off_by_one_late_slot,
-                experimental_not_toggle_late_slot,
-                experimental_antonym_late_slot,
-                experimental_sign_toggle_late_slot,
-                experimental_index_toggle_late_slot,
-                experimental_sorted_toggle_late_slot,
-                experimental_ternary_swap_late_slot,
-                experimental_len_toggle_late_slot,
-                experimental_abs_toggle_late_slot,
-                experimental_round_toggle_late_slot,
-                experimental_strip_toggle_late_slot,
-                experimental_kind_round_robin,
-                experimental_min_edit_rerank, experimental_line_round_robin,
-                experimental_kind_rr_head10,
-                experimental_kind_line_rr_head10,
-                experimental_kind_cap_head10,
-                experimental_oracle_feedback_rerank,
-                experimental_exception_feedback_rerank,
-                experimental_crash_demote_rerank,
-                experimental_diversity_rerank,
-                experimental_undefined_name_filter,
-                experimental_oracle_fail_fast, experimental_arity_filter,
-                experimental_oracle_pytest_stub,
-                experimental_oracle_batch)) or oracle_batch_size != 10 \
-                or rerank_pool_size != 100 or rerank_depth_cap != 0 \
-                or rerank_head_cap != 0:
-            raise ValueError(
-                "experimental_preset cannot combine with explicit "
-                "experimental flags or non-default batch/pool sizing")
         if experimental_preset == "head10_batch25":
             experimental_kind_rr_head10 = True
         experimental_oracle_batch = True
@@ -5104,72 +5163,11 @@ def propose_slotfill_repair(
         )
     if not corpus:
         raise ValueError("Slot-fill search requires a non-empty corpus")
-    if (
-        isinstance(max_candidates, bool)
-        or not isinstance(max_candidates, int)
-        or not 1 <= max_candidates <= _MAX_CANDIDATES
-    ):
-        raise ValueError(f"max_candidates must be an integer between 1 and {_MAX_CANDIDATES}")
-    if (
-        isinstance(rerank_pool_size, bool)
-        or not isinstance(rerank_pool_size, int)
-        or not 1 <= rerank_pool_size <= _MAX_CANDIDATES
-    ):
-        raise ValueError(f"rerank_pool_size must be an integer between 1 and {_MAX_CANDIDATES}")
-    if (
-        isinstance(rerank_depth_cap, bool)
-        or not isinstance(rerank_depth_cap, int)
-        or rerank_depth_cap < 0
-    ):
-        raise ValueError("rerank_depth_cap must be a non-negative integer")
-    if (
-        isinstance(oracle_batch_size, bool)
-        or not isinstance(oracle_batch_size, int)
-        or not 1 <= oracle_batch_size <= 50
-    ):
-        raise ValueError("oracle_batch_size must be an integer between 1 and 50")
-    if sum(bool(flag) for flag in (
-            experimental_score_band_rerank,
-            experimental_kind_round_robin,
-            experimental_min_edit_rerank, experimental_line_round_robin,
-            experimental_kind_rr_head10,
-            experimental_kind_line_rr_head10,
-            experimental_kind_cap_head10,
-            experimental_oracle_feedback_rerank,
-            experimental_exception_feedback_rerank,
-            experimental_crash_demote_rerank,
-            experimental_diversity_rerank)) > 1:
-        # Previously the first matching branch silently won and the
-        # other re-rank was ignored; fail closed instead.
-        raise ValueError(
-            "re-rank components are mutually exclusive; enable at "
-            "most one of score_band/kind_round_robin/min_edit/"
-            "line_round_robin/kind_rr_head10/kind_line_rr_head10/"
-            "kind_cap_head10/feedback/diversity")
-    if experimental_oracle_batch and (
-        experimental_off_by_one_late_slot
-        or experimental_not_toggle_late_slot
-        or experimental_antonym_late_slot
-        or experimental_sign_toggle_late_slot
-        or experimental_index_toggle_late_slot
-        or experimental_sorted_toggle_late_slot
-        or experimental_ternary_swap_late_slot
-        or experimental_len_toggle_late_slot
-        or experimental_abs_toggle_late_slot
-        or experimental_round_toggle_late_slot
-        or experimental_strip_toggle_late_slot
-    ):
-        raise ValueError(
-            "experimental_oracle_batch combines with any single "
-            "re-rank component; it cannot combine with late-slot "
-            "components")
-    if (
-        isinstance(rerank_head_cap, bool)
-        or not isinstance(rerank_head_cap, int)
-        or rerank_head_cap < 0
-    ):
-        raise ValueError("rerank_head_cap must be a non-negative integer")
-
+    # Resolved configuration actually used (post preset expansion),
+    # recorded in the result whichever way it was passed -- loose
+    # kwargs, SlotfillOptions, or preset -- so a run is reproducible
+    # from its result alone. Recording only; search is untouched.
+    effective_options = {name: locals()[name] for name in _OPTION_FIELDS}
     if experimental_oracle_pytest_stub:
         _validate_pytest_stub(instance)
     baseline_passed, baseline_stderr, _baseline_executed, _bp, _bn = (
@@ -5245,6 +5243,7 @@ def propose_slotfill_repair(
         "candidate_records": [],
         "experimental_preset": experimental_preset,
         "options": options.to_kwargs() if options is not None else None,
+        "effective_options": effective_options,
         "corpus_prepared": prepared_corpus is not None,
         "corpus_fingerprint": (
             prepared_corpus.fingerprint if prepared_corpus else None),
@@ -5311,8 +5310,11 @@ def propose_slotfill_repair(
             result["localization_source"] = "traceback"
     result["localized_lines"] = len(spectrum)
 
-    molds = (list(prepared_corpus.molds) if prepared_corpus
-             else extract_molds(corpus))
+    if prepared_corpus is not None:
+        molds = list(prepared_corpus.molds)
+        frequencies = Counter(dict(prepared_corpus.frequencies))
+    else:
+        molds, frequencies = _molds_and_frequencies(corpus)
     values = _recall_values(instance.source, corpus, instance.test_source)
     test_strings, test_numbers = _assert_literals(instance.test_source)
     exception_names = list(
@@ -5334,16 +5336,9 @@ def propose_slotfill_repair(
     # Corpus frequency is a structural prior: common line shapes are more
     # plausible repairs than one-off shapes with the same literal overlap.
     if prepared_corpus is not None:
-        frequencies = Counter(dict(prepared_corpus.frequencies))
         document_frequency = Counter(
             dict(prepared_corpus.document_frequency))
     else:
-        frequencies = Counter()
-        for source in corpus:
-            for corpus_line in source.splitlines():
-                mold = extract_mold(corpus_line)
-                if mold is not None:
-                    frequencies[mold] += 1
         # IDF weights: sharing a rare attribute/keyword with the target
         # line is stronger structural evidence than sharing "(" or ".".
         document_frequency = Counter()

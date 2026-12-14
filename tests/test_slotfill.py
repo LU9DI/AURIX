@@ -1314,7 +1314,8 @@ def test_empty_spectrum_registers_reason_and_traceback_fallback(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        slotfill, "_spectrum_scores", lambda *a: ({}, 0, 0, "runner_no_output: boom")
+        slotfill, "_spectrum_scores",
+        lambda *a, **k: ({}, 0, 0, "runner_no_output: boom")
     )
     corpus = ["def clean(name):\n    return name.strip().lower()\n"]
     result = propose_slotfill_repair(crowded, corpus, confirm=True, max_candidates=5)

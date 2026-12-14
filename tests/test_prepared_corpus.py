@@ -1,10 +1,13 @@
 """Corpus preparado: igualdade, reuso sem mutacao, fail-closed."""
 import dataclasses
+import pickle
 
 import pytest
 
 from aurix.evaluation.ige01 import SkillInstance
 from aurix.evaluation.slotfill import (
+    extract_mold,
+    extract_molds,
     prepare_slotfill_corpus,
     propose_slotfill_repair,
 )
@@ -48,3 +51,19 @@ def test_prepared_immutable_and_fail_closed():
         prepare_slotfill_corpus([])
     with pytest.raises(ValueError, match="non-empty corpus"):
         prepare_slotfill_corpus([1])  # type: ignore[list-item]
+
+
+def test_single_pass_counts_and_literal_tokens_cache():
+    corpus = CORPUS + CORPUS  # every mold line twice
+    prepared = prepare_slotfill_corpus(corpus)
+    assert list(prepared.molds) == extract_molds(corpus)
+    freq = dict(prepared.frequencies)
+    for source in corpus:
+        for line in source.splitlines():
+            mold = extract_mold(line)
+            if mold is not None:
+                assert freq[mold] == 2
+    mold = prepared.molds[0]
+    assert mold.literal_tokens is mold.literal_tokens  # cached
+    assert pickle.loads(pickle.dumps(prepared)) == prepared
+    assert hash(pickle.loads(pickle.dumps(mold))) == hash(mold)
