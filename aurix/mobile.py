@@ -120,7 +120,13 @@ class MobileSession:
 
     def __init__(self, device: SimulatedDevice, *,
                  permissions: set[str], authorized_apps: set[str],
-                 authorized_scopes: set[str]) -> None:
+                 authorized_scopes: set[str],
+                 audit_capacity: int = 10000) -> None:
+        if type(audit_capacity) is not int \
+                or not 1 <= audit_capacity <= 10000:
+            raise ValueError("audit_capacity must be an int in 1..10000")
+        self.audit_capacity = audit_capacity
+        self.audit_dropped = 0
         unknown = set(permissions) - _PERMISSIONS
         if unknown:
             raise ValueError(f"unknown permissions: {sorted(unknown)}")
@@ -165,6 +171,9 @@ class MobileSession:
                 user_confirmed: bool = False) -> dict[str, Any]:
         self.check(action, user_confirmed=user_confirmed)
         result = self.device.perform(action)
+        if len(self.audit_log) >= self.audit_capacity:
+            self.audit_log.pop(0)  # anel contado, sem teto furado
+            self.audit_dropped += 1
         self.audit_log.append({"kind": action.kind, "app": action.app,
                                 "status": result["status"]})
         return result

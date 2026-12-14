@@ -126,3 +126,74 @@ def test_promote_pending_explicit_after_pin_arrives():
     assert host.promote_pending(now=1102) == 1
     assert host.ask("pintema0 pinalfa0", now=1103)["status"] == "ok"
     assert host.acl.state_of("pinf-0") == "verificada"
+
+
+def test_live_limits_refuse_explicitly_and_survive_restore():
+    host, arm = make(acl_capacity=3, pending_capacity=2,
+                     cache_capacity=2, audit_capacity=5)
+    for i in range(3):
+        assert host.receive_bundle(bundle(i, "no-a"),
+                                   now=1000)["state"] == "aplicada"
+    over = host.receive_bundle(bundle(3, "no-a"), now=1001)
+    assert over == {"bundle_id": "b-3", "state": "rejeitada",
+                    "reason": "capacidade", "duplicate": False}
+    assert host.acl.state_of("b-3") is None
+    assert host.receive_bundle(bundle(0, "no-a"),
+                               now=1001)["state"] == "aplicada"
+    assert host.ask("pend0 rio0", now=1002)["status"] == \
+        "sem_cache_offline"
+    assert host.ask("pend1 rio1", now=1002)["status"] == \
+        "sem_cache_offline"
+    assert host.ask("extra rio", now=1002)["status"] == "fila_cheia"
+    assert len(host.audit) == len(host.session.audit) <= 5
+    assert host.audit_dropped == host.session.audit_dropped > 0
+    restored, _ = restore(copy.deepcopy(host.snapshot_state()),
+                          now=2000, audit_capacity=5)
+    assert restored.acl.capacity == 3
+    assert restored.brain.pending_capacity == 2
+    assert len(restored.brain.pending) == 2
+    assert restored.receive_bundle(bundle(9, "no-a"),
+                                   now=2001)["reason"] == "capacidade"
+    assert arm.activations == 0
+
+
+def test_cache_full_flush_retains_pending():
+    host, _ = make("no-b", pending_capacity=2, cache_capacity=2)
+    assert host.brain.cache.capacity == 2  # vazio nao perde o teto
+    host.ask("espera0 lago0", now=1000)
+    host.set_online(True)
+    assert host.ask("aprende0 monte0", now=1001)["status"] == "ok"
+    assert host.ask("aprende1 monte1", now=1001)["status"] == "ok"
+    assert host.flush(now=1002)["brain"] == ["cache_cheio"]
+    assert host.brain.pending == ["espera0 lago0"]
+
+
+def test_storage_limits_ledger_outbound_mobile():
+    from aurix.content_index import ContentIndex as CI
+    from aurix.delegation import DelegationLedger as DL
+    from aurix.mobile import MobileAction, MobileSession, SimulatedDevice
+    ledger = DL(user_scopes={"consult"}, capacity=2)
+    for i in range(2):
+        ledger.issue_root(f"g{i}", holder="aurix", scopes={"consult"},
+                          budget=10, expires_at=100000)
+    with pytest.raises(ValueError):
+        ledger.issue_root("g2", holder="aurix", scopes={"consult"},
+                          budget=10, expires_at=100000)
+    assert DL.import_json(ledger.export_json()).capacity == 2
+    brain = OfflineBrain(index=CI(), online=True, outbound_capacity=2,
+                         arms=[Arm("busca", "online",
+                                   lambda q: f"<p>{q} resposta</p>")])
+    for i in range(3):
+        assert brain.ask(f"tema{i} rio{i}", now=1000)["status"] == "ok"
+    assert len(brain.outbound) == 2 and brain.outbound_dropped == 1
+    mobile = MobileSession(SimulatedDevice("android", ["app-a"]),
+                           permissions={"accessibility"},
+                           authorized_apps={"app-a"},
+                           authorized_scopes={"operate"},
+                           audit_capacity=2)
+    for _ in range(3):
+        mobile.execute(MobileAction(kind="open_app", app="app-a"))
+    assert len(mobile.audit_log) == 2 and mobile.audit_dropped == 1
+    for bad in (0, True, 10001):
+        with pytest.raises(ValueError):
+            DL(user_scopes={"consult"}, capacity=bad)

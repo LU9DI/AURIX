@@ -60,7 +60,13 @@ class AurixSession:
                                                 AgentMessage]],
                  mobile: MobileSession | None = None,
                  outbox: OfflineOutbox | None = None,
-                 sender: str = "aurix", host: str | None = "aurix"):
+                 sender: str = "aurix", host: str | None = "aurix",
+                 audit_capacity: int = _CAP):
+        if type(audit_capacity) is not int \
+                or not 1 <= audit_capacity <= _CAP:
+            raise ValueError("audit_capacity must be an int in 1..10000")
+        self.audit_capacity = audit_capacity
+        self.audit_dropped = 0
         self.directory = directory
         self.ledger = ledger
         self.index = index
@@ -82,6 +88,14 @@ class AurixSession:
             authorized_scopes=set(ledger.user_scopes),
             transports=self.transports)
 
+    def log_audit(self, entry: dict[str, Any]) -> None:
+        """Anel limitado: descarta o mais antigo contando, nunca
+        cresce sem teto nem finge auditoria completa."""
+        if len(self.audit) >= self.audit_capacity:
+            self.audit.pop(0)
+            self.audit_dropped += 1
+        self.audit.append(entry)
+
     # -- discovery / surface -------------------------------------------
     def surface(self) -> EmbeddedSurface:
         """Surface over the shared index (agents published first)."""
@@ -99,7 +113,7 @@ class AurixSession:
             raise ValueError("no agent matches; register it explicitly")
         card = cards[0]
         space = self.surface().open(f"agents--{card.agent_id}")
-        self.audit.append({"kind": "discover", "agent": card.agent_id})
+        self.log_audit({"kind": "discover", "agent": card.agent_id})
         return {"agent_id": card.agent_id, "label": card.label,
                 "capabilities": list(card.capabilities),
                 "url": space.url, "content": space.content}
@@ -134,7 +148,7 @@ class AurixSession:
             if seen["fingerprint"] != fingerprint:
                 raise ValueError(
                     "message_id reused with different content")
-            self.audit.append({"kind": "duplicate", "agent": agent_id,
+            self.log_audit({"kind": "duplicate", "agent": agent_id,
                                "message_id": mid})
             return self._seen_result(mid, seen, duplicate=True)
         if len(self._seen) >= _CAP:
@@ -150,7 +164,7 @@ class AurixSession:
             self._seen[mid] = {"fingerprint": fingerprint,
                                "agent_id": agent_id, "status": "queued",
                                "payload": None, "flagged": 0}
-            self.audit.append({"kind": "queued", "agent": agent_id,
+            self.log_audit({"kind": "queued", "agent": agent_id,
                                "message_id": mid})
             return {"status": "queued", "message_id": mid,
                     "agent_id": agent_id, "duplicate": False}
@@ -161,7 +175,7 @@ class AurixSession:
                            "agent_id": agent_id, "status": "ok",
                            "payload": _copy(reply.payload),
                            "flagged": reply.flagged_instructions}
-        self.audit.append({"kind": "consult", "agent": agent_id,
+        self.log_audit({"kind": "consult", "agent": agent_id,
                            "message_id": mid,
                            "flagged": reply.flagged_instructions})
         return {"status": "ok", "message_id": mid,
@@ -215,7 +229,7 @@ class AurixSession:
                             flagged=reply.flagged_instructions)
         for mid in dropped:
             self._seen.pop(mid, None)
-        self.audit.append({"kind": "flush", **result})
+        self.log_audit({"kind": "flush", **result})
         return result
 
     # -- mobile plan under an operate grant ----------------------------
@@ -254,7 +268,7 @@ class AurixSession:
                 if seen["fingerprint"] != fingerprint:
                     raise ValueError(
                         "plan_id reused with different actions")
-                self.audit.append({"kind": "duplicate_plan",
+                self.log_audit({"kind": "duplicate_plan",
                                    "plan_id": plan_id})
                 return {**seen["result"], "duplicate": True}
             if len(self._plans) >= _CAP:
@@ -294,7 +308,7 @@ class AurixSession:
                                                ("completed",
                                                 "stopped_at",
                                                 "reason")}}
-        self.audit.append({"kind": "mobile_plan",
+        self.log_audit({"kind": "mobile_plan",
                            "completed": result["completed"],
                            "stopped_at": result["stopped_at"]})
         return result
@@ -334,7 +348,8 @@ class AurixSession:
                                                      AgentMessage]],
                       mobile: MobileSession | None = None,
                       sender: str = "aurix",
-                      host: str | None = "aurix") -> AurixSession:
+                      host: str | None = "aurix",
+                      audit_capacity: int = _CAP) -> AurixSession:
         """Build a fresh session or raise; nothing half-restored.
 
         v3 carries ledger + idempotency registry under a checksum
@@ -404,7 +419,8 @@ class AurixSession:
         outbox.import_json(state["outbox"], ledger=ledger)
         session = cls(directory=directory, ledger=ledger, index=index,
                       transports=transports, mobile=mobile,
-                      outbox=outbox, sender=sender, host=host)
+                      outbox=outbox, sender=sender, host=host,
+                      audit_capacity=audit_capacity)
         session._counter = counter
         session._seen = seen
         session._plans = plans

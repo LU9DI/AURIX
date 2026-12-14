@@ -46,14 +46,33 @@ class AurixHost:
     """Sessao + ACL + cerebro sobre o mesmo indice local."""
 
     def __init__(self, *, session: AurixSession, acl: DTNNode,
-                 brain: OfflineBrain) -> None:
+                 brain: OfflineBrain,
+                 audit_capacity: int | None = None) -> None:
+        if audit_capacity is not None and (
+                type(audit_capacity) is not int
+                or audit_capacity != session.audit_capacity):
+            raise ValueError(
+                "host audit is the session audit; capacities must match")
         if acl.index is not session.index or acl._sink is not None:
             raise ValueError("acl node must apply into the session index")
         if brain.index is not session.index:
             raise ValueError("brain must search the session index")
         self.session, self.acl, self.brain = session, acl, brain
         self.name = acl.name
-        self.audit: list[dict[str, Any]] = []  # ids/contagens apenas
+
+    # Auditoria unica host=sessao (anel limitado, descartes
+    # contados); ids/contagens apenas, nunca payload/texto.
+    @property
+    def audit(self) -> list[dict[str, Any]]:
+        return self.session.audit
+
+    @property
+    def audit_dropped(self) -> int:
+        return self.session.audit_dropped
+
+    @property
+    def audit_capacity(self) -> int:
+        return self.session.audit_capacity
 
     @property
     def online(self) -> bool:
@@ -62,14 +81,14 @@ class AurixHost:
     def set_online(self, online: bool) -> None:
         """Conectividade unica; religar nao envia nada sozinho."""
         self.brain.online = bool(online)
-        self.audit.append({"kind": "conectividade",
+        self.session.log_audit({"kind": "conectividade",
                            "online": self.brain.online})
 
     # -- entrada ACL (passiva/DTN) -> indice -> cerebro offline -------
     def receive_bundle(self, bundle: Any, *, now: int,
                        via: str = "contato") -> dict[str, Any]:
         result = self.acl.receive(bundle, now=now, via=via)
-        self.audit.append({"kind": "acl", "bundle_id":
+        self.session.log_audit({"kind": "acl", "bundle_id":
                            result["bundle_id"],
                            "state": result["state"]})
         return result
@@ -79,7 +98,7 @@ class AurixHost:
         """Broadcast passivo: so entra, nenhum retorno ao emissor."""
         counts = PassiveReceiver(self.acl).receive_frames(frames,
                                                           now=now)
-        self.audit.append({"kind": "broadcast", **counts})
+        self.session.log_audit({"kind": "broadcast", **counts})
         return counts
 
     def contact(self, other: AurixHost, *, now: int) -> dict[str, int]:
@@ -93,7 +112,7 @@ class AurixHost:
                 or other.name == self.name:
             raise ValueError("contact needs a distinct named host")
         moved = self.acl.contact(other.acl, now=now)
-        self.audit.append({"kind": "contato", "peer": other.name,
+        self.session.log_audit({"kind": "contato", "peer": other.name,
                            **moved})
         return moved
 
@@ -125,13 +144,13 @@ class AurixHost:
         fora e so destino compativel aplica no indice do cerebro.
         """
         promoted = self.acl.promote_pending(now=now)
-        self.audit.append({"kind": "promocao", "promoted": promoted})
+        self.session.log_audit({"kind": "promocao", "promoted": promoted})
         return promoted
 
     # -- cerebro offline / bracos sob demanda --------------------------
     def ask(self, query: str, *, now: int) -> dict[str, Any]:
         result = self.brain.ask(query, now=now)
-        self.audit.append({"kind": "pergunta",
+        self.session.log_audit({"kind": "pergunta",
                            "status": result["status"],
                            "origin": result["origin"],
                            "outbound": result["outbound"]})
@@ -157,7 +176,7 @@ class AurixHost:
                       "session": self.session.flush(now=now),
                       "brain": [r["status"] for r in
                                 self.brain.flush_pending(now=now)]}
-        self.audit.append({"kind": "flush", "online": self.online})
+        self.session.log_audit({"kind": "flush", "online": self.online})
         return result
 
     # -- restart atomico dos tres componentes --------------------------
@@ -178,8 +197,8 @@ class AurixHost:
                       mobile: MobileSession | None = None,
                       arms: list[Arm] | None = None,
                       sanitizer: PrivacySanitizer | None = None,
-                      model: Callable[[str], str] | None = None
-                      ) -> AurixHost:
+                      model: Callable[[str], str] | None = None,
+                      audit_capacity: int = 10000) -> AurixHost:
         """Host novo ou ValueError; nada meio-restaurado, volta
         offline, sink/transporte/braco nenhum e acionado."""
         if not isinstance(state, dict) or set(state) != {
@@ -193,7 +212,7 @@ class AurixHost:
         state = copy.deepcopy(state)  # entrada nunca e mutada
         session = AurixSession.restore_state(
             state["session"], ledger=ledger, transports=transports,
-            mobile=mobile)
+            mobile=mobile, audit_capacity=audit_capacity)
         acl = DTNNode.restore_state(state["acl"], boundary=boundary,
                                     now=now, index=session.index)
         if acl.name != state["name"]:
@@ -215,4 +234,5 @@ class AurixHost:
                     or entry["links"] != payload["links"]:
                 raise ValueError(
                     "applied bundle missing/divergent in shared index")
-        return cls(session=session, acl=acl, brain=brain)
+        return cls(session=session, acl=acl, brain=brain,
+                   audit_capacity=audit_capacity)

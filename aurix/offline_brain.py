@@ -156,6 +156,10 @@ def extract_clean(raw: str, *, max_chars: int = 20000) -> dict[str, Any]:
 
 
 # -- cache semantico local (TF-IDF/cosseno, sem download) -------------
+class CacheCapacityError(ValueError):
+    """Cache cheio: recusa explicita, sem eviccao silenciosa."""
+
+
 class SemanticCache:
     """Cache local de respostas/conteudo aprendido, com proveniencia
     e TTL. Similaridade lexical TF-IDF: parafrase com vocabulario
@@ -163,8 +167,12 @@ class SemanticCache:
     """
 
     def __init__(self, *, threshold: float = 0.45,
-                 ttl_seconds: int = 7 * 86400) -> None:
+                 ttl_seconds: int = 7 * 86400,
+                 capacity: int = 10000) -> None:
+        if type(capacity) is not int or not 1 <= capacity <= 10000:
+            raise ValueError("capacity must be an int in 1..10000")
         self.threshold, self.ttl = threshold, ttl_seconds
+        self.capacity = capacity
         self._docs: dict[str, dict[str, Any]] = {}
 
     def learn(self, *, title: str, body: str, source: str,
@@ -173,6 +181,9 @@ class SemanticCache:
             raise ValueError("credential-like content never learned")
         doc_id = hashlib.sha256(
             f"{source}\x00{title}\x00{body}".encode()).hexdigest()[:16]
+        if doc_id not in self._docs \
+                and len(self._docs) >= self.capacity:
+            raise CacheCapacityError("semantic cache capacity reached")
         self._docs[doc_id] = {"id": doc_id, "title": title,
                               "body": body, "source": source,
                               "learned_at": now,
@@ -216,6 +227,7 @@ class SemanticCache:
 
     def export_state(self) -> dict[str, Any]:
         return {"threshold": self.threshold, "ttl_seconds": self.ttl,
+                "capacity": self.capacity,
                 "docs": [{"id": d["id"], "title": d["title"],
                           "body": d["body"], "source": d["source"],
                           "learned_at": d["learned_at"]}
@@ -225,18 +237,22 @@ class SemanticCache:
     @classmethod
     def import_state(cls, raw: Any) -> "SemanticCache":
         """Estrito: id recalculado confere, sem credencial, sem dup."""
-        if not isinstance(raw, dict) or set(raw) != {
-                "threshold", "ttl_seconds", "docs"} \
+        if not isinstance(raw, dict) or set(raw) not in (
+                {"threshold", "ttl_seconds", "docs"},
+                {"threshold", "ttl_seconds", "capacity", "docs"}) \
+                or type(raw.get("capacity", 10000)) is not int \
+                or not 1 <= raw.get("capacity", 10000) <= 10000 \
                 or not isinstance(raw["threshold"], (int, float)) \
                 or isinstance(raw["threshold"], bool) \
                 or not 0 < raw["threshold"] <= 1 \
                 or type(raw["ttl_seconds"]) is not int \
                 or not 60 <= raw["ttl_seconds"] <= 365 * 86400 \
                 or not isinstance(raw["docs"], list) \
-                or len(raw["docs"]) > 10000:
+                or len(raw["docs"]) > raw.get("capacity", 10000):
             raise ValueError("invalid cache snapshot")
         cache = cls(threshold=float(raw["threshold"]),
-                    ttl_seconds=raw["ttl_seconds"])
+                    ttl_seconds=raw["ttl_seconds"],
+                    capacity=raw.get("capacity", 10000))
         for doc in raw["docs"]:
             if not isinstance(doc, dict) or set(doc) != {
                     "id", "title", "body", "source", "learned_at"} \
@@ -302,8 +318,23 @@ class OfflineBrain:
                  arms: list[Arm] | None = None,
                  sanitizer: PrivacySanitizer | None = None,
                  model: Callable[[str], str] | None = None,
-                 online: bool = False) -> None:
-        self.index, self.cache = index, cache or SemanticCache()
+                 online: bool = False,
+                 pending_capacity: int = 1000,
+                 outbound_capacity: int = 10000) -> None:
+        if type(pending_capacity) is not int \
+                or not 1 <= pending_capacity <= 1000:
+            raise ValueError(
+                "pending_capacity must be an int in 1..1000")
+        self.pending_capacity = pending_capacity
+        if type(outbound_capacity) is not int \
+                or not 1 <= outbound_capacity <= 10000:
+            raise ValueError(
+                "outbound_capacity must be an int in 1..10000")
+        self.outbound_capacity = outbound_capacity
+        self.outbound_dropped = 0
+        self.index = index
+        # cache vazio e falsy (__len__): `or` trocaria a capacidade
+        self.cache = cache if cache is not None else SemanticCache()
         self.arms = list(arms or [])
         self.sanitizer = sanitizer or PrivacySanitizer()
         self.model, self.online = model, online
@@ -354,6 +385,10 @@ class OfflineBrain:
                         self.cache.learn(
                             title=query[:120], body=clean,
                             source=f"braco-local:{arm.name}", now=now)
+                    except CacheCapacityError:
+                        return {"status": "cache_cheio",
+                                "origin": "local", "answer": None,
+                                "outbound": False}
                     except ValueError:
                         return {"status": "bloqueado_privacidade",
                                 "origin": "local", "answer": None,
@@ -373,6 +408,10 @@ class OfflineBrain:
                         "outbound": False,
                         "redactions": verdict["redactions"]}
             if verdict["query"] not in self.pending:
+                if len(self.pending) >= self.pending_capacity:
+                    return {"status": "fila_cheia", "origin": "local",
+                            "answer": None, "outbound": False,
+                            "pending": len(self.pending)}
                 self.pending.append(verdict["query"])
             return {"status": "sem_cache_offline", "origin": "local",
                     "answer": None, "outbound": False,
@@ -389,6 +428,9 @@ class OfflineBrain:
         if arm is None:
             return {"status": "sem_braco_online", "origin": "local",
                     "answer": None, "outbound": False}
+        if len(self.outbound) >= self.outbound_capacity:
+            self.outbound.pop(0)  # anel contado; resposta nao bloqueia
+            self.outbound_dropped += 1
         self.outbound.append(verdict["query"])
         raw = arm.run(verdict["query"])
         extracted = extract_clean(raw)
@@ -401,6 +443,10 @@ class OfflineBrain:
             self.cache.learn(title=title, body=extracted["text"],
                              source=f"braco-{arm.kind}:{arm.name}",
                              now=now)
+        except CacheCapacityError:
+            # Pendente (se havia) fica retida p/ retry; nao finge ok.
+            return {"status": "cache_cheio", "origin": arm.kind,
+                    "answer": None, "outbound": True}
         except ValueError:
             return {"status": "bloqueado_privacidade",
                     "origin": arm.kind, "answer": None,
@@ -446,6 +492,8 @@ class OfflineBrain:
         state = {"version": 1, "kind": "aurix-offline-brain",
                  "cache": self.cache.export_state(),
                  "pending": list(self.pending),
+                 "pending_capacity": self.pending_capacity,
+                 "outbound_capacity": self.outbound_capacity,
                  "learned_seq": self._learned_seq}
         state["checksum"] = hashlib.sha256(json.dumps(
             state, sort_keys=True, ensure_ascii=False,
@@ -458,13 +506,23 @@ class OfflineBrain:
                       sanitizer: PrivacySanitizer | None = None,
                       model: Callable[[str], str] | None = None
                       ) -> "OfflineBrain":
-        if not isinstance(state, dict) or set(state) != {
-                "version", "kind", "cache", "pending", "learned_seq",
-                "checksum"} \
+        if not isinstance(state, dict) or set(state) not in (
+                {"version", "kind", "cache", "pending", "learned_seq",
+                 "checksum"},
+                {"version", "kind", "cache", "pending",
+                 "pending_capacity", "learned_seq", "checksum"},
+                {"version", "kind", "cache", "pending",
+                 "pending_capacity", "outbound_capacity",
+                 "learned_seq", "checksum"}) \
                 or state["version"] != 1 \
                 or state["kind"] != "aurix-offline-brain" \
+                or type(state.get("pending_capacity", 1000)) is not int \
+                or not 1 <= state.get("pending_capacity", 1000) <= 1000 \
+                or type(state.get("outbound_capacity", 10000)) is not int \
+                or not 1 <= state.get("outbound_capacity", 10000) <= 10000 \
                 or not isinstance(state["pending"], list) \
-                or len(state["pending"]) > 1000 \
+                or len(state["pending"]) > state.get(
+                    "pending_capacity", 1000) \
                 or type(state["learned_seq"]) is not int \
                 or not 0 <= state["learned_seq"] <= 10**9 \
                 or not isinstance(state["checksum"], str) \
@@ -478,7 +536,10 @@ class OfflineBrain:
         brain = cls(index=index,
                     cache=SemanticCache.import_state(state["cache"]),
                     arms=arms, sanitizer=sanitizer, model=model,
-                    online=False)
+                    online=False,
+                    pending_capacity=state.get("pending_capacity", 1000),
+                    outbound_capacity=state.get(
+                        "outbound_capacity", 10000))
         seen: set[str] = set()
         for query in state["pending"]:
             if not isinstance(query, str) or query in seen:

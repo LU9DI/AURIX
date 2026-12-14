@@ -259,11 +259,14 @@ class DTNNode:
 
     def __init__(self, name: str, boundary: SecurityBoundary,
                  *, index: Any = None,
-                 sink: Callable[[dict[str, Any]], bool] | None = None
-                 ) -> None:
+                 sink: Callable[[dict[str, Any]], bool] | None = None,
+                 capacity: int = 10000) -> None:
         if not _ID_RE.fullmatch(name):
             raise ValueError("invalid node name")
+        if type(capacity) is not int or not 1 <= capacity <= 10000:
+            raise ValueError("capacity must be an int in 1..10000")
         self.name, self.boundary, self.index = name, boundary, index
+        self.capacity = capacity
         self._sink = sink
         self._store: dict[str, dict[str, Any]] = {}
 
@@ -307,6 +310,12 @@ class DTNNode:
                         "reason": old["reason"], "duplicate": False}
             return {"bundle_id": bid, "state": old["state"],
                     "reason": "duplicado", "duplicate": True}
+        if state != "rejeitada" and len(self._store) >= self.capacity:
+            # Teto vivo = teto de restore; recusa explicita, sem
+            # eviccao silenciosa de aplicado/custodia. Duplicado
+            # acima continua respondendo do registro existente.
+            return {"bundle_id": bid, "state": "rejeitada",
+                    "reason": "capacidade", "duplicate": False}
         if state == "confiavel" and bundle["destination"] in (
                 "*", self.name):
             record["state"] = "aplicada" if self._apply(bundle) \
@@ -423,7 +432,7 @@ class DTNNode:
         promove ninguem (forjado alegando 'aplicada' rebaixa).
         """
         state = {"version": 1, "kind": "aurix-acl-node",
-                 "name": self.name,
+                 "name": self.name, "capacity": self.capacity,
                  "records": [{"bundle": copy.deepcopy(r["bundle"]),
                               "state": r["state"],
                               "custody": list(r["custody"]),
@@ -446,14 +455,18 @@ class DTNNode:
         segue barrando encaminhamento por TTL). 'confiavel' idem;
         'verificada' nao promove sozinha (promote_pending explicito);
         expirado nao revive."""
-        if not isinstance(state, dict) or set(state) != {
-                "version", "kind", "name", "records", "checksum"} \
+        if not isinstance(state, dict) or set(state) not in (
+                {"version", "kind", "name", "records", "checksum"},
+                {"version", "kind", "name", "capacity", "records",
+                 "checksum"}) \
                 or state["version"] != 1 \
                 or state["kind"] != "aurix-acl-node" \
                 or not isinstance(state["name"], str) \
                 or not _ID_RE.fullmatch(state["name"]) \
+                or type(state.get("capacity", 10000)) is not int \
+                or not 1 <= state.get("capacity", 10000) <= 10000 \
                 or not isinstance(state["records"], list) \
-                or len(state["records"]) > 10000 \
+                or len(state["records"]) > state.get("capacity", 10000) \
                 or not isinstance(state["checksum"], str) \
                 or not hmac.compare_digest(state["checksum"],
                     hashlib.sha256(json.dumps(
@@ -462,7 +475,8 @@ class DTNNode:
                         ensure_ascii=False,
                         separators=(",", ":")).encode()).hexdigest()):
             raise ValueError("invalid or tampered acl snapshot")
-        node = cls(state["name"], boundary, index=index, sink=sink)
+        node = cls(state["name"], boundary, index=index, sink=sink,
+                   capacity=state.get("capacity", 10000))
         for rec in state["records"]:
             if not isinstance(rec, dict) or set(rec) != {
                     "bundle", "state", "custody", "via", "reason"} \

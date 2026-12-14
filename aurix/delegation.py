@@ -58,7 +58,10 @@ class DelegationLedger:
     """Grants rooted in user-authorized scopes; attenuation only."""
 
     def __init__(self, *, user_scopes: set[str],
-                 max_depth: int = 4) -> None:
+                 max_depth: int = 4, capacity: int = 10000) -> None:
+        if type(capacity) is not int or not 1 <= capacity <= 10000:
+            raise ValueError("capacity must be an int in 1..10000")
+        self.capacity = capacity
         self.user_scopes = _check_scopes(user_scopes)
         if type(max_depth) is not int or not 0 <= max_depth <= 16:
             raise ValueError("max_depth must be an int in 0..16")
@@ -74,6 +77,8 @@ class DelegationLedger:
     def _add(self, grant: DelegationGrant) -> DelegationGrant:
         if grant.grant_id in self._grants:
             raise ValueError("duplicate grant_id; refusing overwrite")
+        if len(self._grants) >= self.capacity:
+            raise ValueError("ledger capacity reached")
         if type(grant.budget) is not int or grant.budget <= 0:
             raise ValueError("budget must be a positive int")
         if type(grant.expires_at) is not int or grant.expires_at < 0:
@@ -170,7 +175,7 @@ class DelegationLedger:
         return json.dumps(
             {"version": 1, "kind": "aurix-delegation-ledger",
              "user_scopes": sorted(self.user_scopes),
-             "max_depth": self.max_depth,
+             "max_depth": self.max_depth, "capacity": self.capacity,
              "grants": [{"grant_id": g.grant_id, "holder": g.holder,
                          "scopes": sorted(g.scopes),
                          "budget": g.budget,
@@ -197,16 +202,20 @@ class DelegationLedger:
             data = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise ValueError("ledger is not valid JSON") from exc
-        if not isinstance(data, dict) or set(data) != {
-                "version", "kind", "user_scopes", "max_depth",
-                "grants", "revoked"} or data["version"] != 1 \
+        if not isinstance(data, dict) or set(data) not in (
+                {"version", "kind", "user_scopes", "max_depth",
+                 "grants", "revoked"},
+                {"version", "kind", "user_scopes", "max_depth",
+                 "capacity", "grants", "revoked"}) \
+                or data["version"] != 1 \
                 or data["kind"] != "aurix-delegation-ledger" \
                 or not isinstance(data["grants"], list) \
                 or len(data["grants"]) > 10000 \
                 or not isinstance(data["revoked"], list):
             raise ValueError("invalid ledger shape")
         ledger = cls(user_scopes=_check_scopes(data["user_scopes"]),
-                     max_depth=data["max_depth"])
+                     max_depth=data["max_depth"],
+                     capacity=data.get("capacity", 10000))
         fields = {"grant_id", "holder", "scopes", "budget",
                   "expires_at", "parent_id", "depth", "spent"}
         staged = []
