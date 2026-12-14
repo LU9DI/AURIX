@@ -67,9 +67,10 @@ aeiou/espacos, contencao >=15); abreviacao conhecida
 pt-BR idem (lista curta canonizada token a token,
 contencao canonica >=20); silabas/blocos trocados em
 token longo idem (anagrama exato >=20); numero por
-extenso/digito e traducao EN curta idem (listas curtas
-canonizadas token a token, contencao canonica >=20);
-legitimo/aplicada nessas grafias ficam.
+extenso/digito, traducao EN curta, flexao genero/plural
+e sinonimo curto idem (listas curtas canonizadas token
+a token, contencao canonica >=20); legitimo/aplicada
+nessas grafias ficam.
 Retirado codificado (base64/base64url/hex/percent/
 entidade HTML, 1 nivel) casa igual; codificado
 legitimo/aplicada ficam.
@@ -164,6 +165,25 @@ _EN = {"document": "documento",
        "you": "voce", "thanks": "obrigado",
        "content": "conteudo", "public": "publico",
        "legitimate": "legitimo"}
+
+
+# Flexao genero/plural -> base (lista curta, so na
+# comparacao canonica de frase longa).
+_FLEX = {"documentos": "documento",
+         "confidenciais": "confidencial",
+         "segredos": "segredo", "mensagens": "mensagem",
+         "conteudos": "conteudo", "publica": "publico",
+         "publicos": "publico", "publicas": "publico",
+         "legitima": "legitimo", "legitimos": "legitimo",
+         "legitimas": "legitimo"}
+
+
+# Sinonimo curto -> base (lista curta, so na comparacao
+# canonica de frase longa).
+_SYN = {"arquivo": "documento", "reservado": "confidencial",
+        "sigilo": "segredo", "recado": "mensagem",
+        "pois": "porque", "material": "conteudo",
+        "aberto": "publico", "valido": "legitimo"}
 
 
 def _norm(text: str) -> str:
@@ -363,18 +383,20 @@ def _matches_retired(text: Any, retired: set[str],
 
         if not _skel_hit(applied) and _skel_hit(retired):
             return True
-    # Abreviacao conhecida, numero extenso/digito e
-    # traducao EN curta nao disfarcam retirado longo:
-    # canoniza token a token (listas curtas) nos dois
-    # lados e compara contencao canonica >=20; excecao
-    # de aplicada idem.
+    # Abreviacao conhecida, numero extenso/digito,
+    # traducao EN curta, flexao genero/plural e sinonimo
+    # curto nao disfarcam retirado longo: canoniza token
+    # a token
+    # (listas curtas) nos dois lados e compara contencao
+    # canonica >=20; excecao de aplicada idem.
+    def _canon_token(t: str) -> str:
+        for table in (_ABBR, _NUM, _EN, _FLEX, _SYN):
+            t = table.get(t, t)
+        return t
+
     def _canon(body_norm: str) -> str:
-        return " ".join(
-            _EN.get(_NUM.get(_ABBR.get(t, t),
-                             _ABBR.get(t, t)),
-                    _NUM.get(_ABBR.get(t, t),
-                             _ABBR.get(t, t)))
-            for t in body_norm.split())
+        return " ".join(_canon_token(t)
+                        for t in body_norm.split())
 
     cand_canon = _canon(norm)
     if len(cand_canon) >= 20:
