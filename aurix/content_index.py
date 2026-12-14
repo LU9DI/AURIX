@@ -128,6 +128,21 @@ class ContentIndex:
         self._entries[key] = entry
         self._index_entry(entry)
 
+    def remove(self, source: str, content_id: str) -> None:
+        """Remove entrada existente (revogacao decidida pelo
+        chamador confiavel); ausente recusa sem mutar."""
+        key = (source, content_id)
+        old = self._entries.get(key)
+        if old is None:
+            raise ValueError("cannot remove missing content entry")
+        for term in set(_tokens(old["title"]) + _tokens(old["body"])):
+            posting = self._postings.get(term, {})
+            posting.pop(key, None)
+            if not posting:
+                self._postings.pop(term, None)
+        del self._entries[key]
+        self._seq.pop(key, None)
+
     def get(self, source: str, content_id: str) -> dict[str, Any] | None:
         entry = self._entries.get((source, content_id))
         return None if entry is None else {**entry,

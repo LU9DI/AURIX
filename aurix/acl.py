@@ -24,7 +24,18 @@ Estados de um bundle, sem atalho:
   enderecado a outro no. Atualizacao da mesma chave de payload
   so supersede se confiavel, mesma fonte do aplicada vigente e
   created_at estritamente maior (antigo rebaixa p/ confiavel);
-  downgrade/igual/outra fonte nunca sobrescreve. Sem revogacao.
+  downgrade/igual/outra fonte nunca sobrescreve.
+  Revogacao: tombstone (payload revoked=True, titulo/corpo/links
+  vazios) confiavel, destino compativel, bundle source == payload
+  source e created_at maior que o aplicada vigente remove do
+  indice; aplicada da chave e o tombstone viram 'revogada'
+  (terminal, nunca poda, conteudo revogado nao encaminha).
+  Tombstone guarda a chave: replay created_at <= tombstone nunca
+  reaplica; conteudo legitimo mais novo reaplica. Tombstone
+  antes do conteudo guarda; forjado/outra fonte/downgrade/igual/
+  entrada manual nao revogam; intermediario so custodia. Aplicar
+  conteudo tambem exige bundle source == payload source (outra
+  fonte so custodia). Sink customizado nao revoga (fica confiavel).
 
 DTN store-carry-forward: cada no guarda bundles, carrega offline e
 entrega oportunisticamente em contatos intermitentes explicitos
@@ -61,7 +72,7 @@ _BUNDLE_KEYS = {"version", "bundle_id", "source", "destination",
 _PAYLOAD_KEYS = {"source", "id", "title", "body", "links"}
 _MAX_BODY, _MAX_TITLE, _MAX_FRAME = 20000, 500, 65536
 STATES = ("recebida", "verificada", "confiavel", "aplicada",
-          "rejeitada", "expirada")
+          "revogada", "rejeitada", "expirada")
 
 
 def _canonical(bundle: dict[str, Any]) -> bytes:
@@ -141,8 +152,14 @@ def _structural_error(bundle: Any, now: int) -> str | None:
     if bundle["hop_count"] > bundle["max_hops"]:
         return "hops"
     payload = bundle["payload"]
-    if not isinstance(payload, dict) or set(payload) != _PAYLOAD_KEYS:
+    if not isinstance(payload, dict) or set(payload) not in (
+            _PAYLOAD_KEYS, _PAYLOAD_KEYS | {"revoked"}):
         return "payload_keys"
+    if "revoked" in payload and (payload["revoked"] is not True
+                                 or payload["title"] != ""
+                                 or payload["body"] != ""
+                                 or payload["links"] != []):
+        return "tombstone_shape"
     if _has_credential_key(payload):
         return "credential_field"
     if not isinstance(payload["source"], str) or \
@@ -252,6 +269,11 @@ class SecurityBoundary:
         return "confiavel", "proveniencia_ok"
 
 
+def _applied_state(bundle: dict[str, Any]) -> str:
+    return "revogada" if bundle["payload"].get("revoked") \
+        else "aplicada"
+
+
 class DTNNode:
     """No store-carry-forward com custodia e sincronizacao controlada.
 
@@ -295,7 +317,7 @@ class DTNNode:
                 return {"bundle_id": bid, "state": "rejeitada",
                         "reason": "conflito_id_digest", "duplicate": False}
             if state != "confiavel" and old["state"] in (
-                    "confiavel", "aplicada"):
+                    "confiavel", "aplicada", "revogada"):
                 # Mesmo id/digest mas proveniencia nao confere:
                 # copia adulterada, nao duplicado legitimo.
                 return {"bundle_id": bid, "state": "rejeitada",
@@ -305,9 +327,9 @@ class DTNNode:
                 # Copia atestada promove o registro guardado sem
                 # atestacao (mesmo id/digest): aplica uma unica vez.
                 old["bundle"] = copy.deepcopy(bundle)
-                old["state"] = "aplicada" if bundle["destination"] \
-                    in ("*", self.name) and self._apply(bundle) \
-                    else "confiavel"
+                old["state"] = _applied_state(bundle) if \
+                    bundle["destination"] in ("*", self.name) \
+                    and self._apply(bundle) else "confiavel"
                 old["reason"] = "promocao_copia_atestada"
                 return {"bundle_id": bid, "state": old["state"],
                         "reason": old["reason"], "duplicate": False}
@@ -322,8 +344,8 @@ class DTNNode:
                     "reason": "capacidade", "duplicate": False}
         if state == "confiavel" and bundle["destination"] in (
                 "*", self.name):
-            record["state"] = "aplicada" if self._apply(bundle) \
-                else "confiavel"
+            record["state"] = _applied_state(bundle) \
+                if self._apply(bundle) else "confiavel"
             if record["state"] == "confiavel":
                 record["reason"] = "sink_recusou_ou_duplicado"
         # expirada nao armazena (como rejeitada): replay vencido
@@ -334,12 +356,58 @@ class DTNNode:
         return {"bundle_id": bid, "state": record["state"],
                 "reason": record["reason"], "duplicate": False}
 
+    def _key_records(self, payload: dict[str, Any],
+                     states: tuple[str, ...]) -> list[dict[str, Any]]:
+        return [r for r in self._store.values()
+                if r["state"] in states
+                and r["bundle"]["payload"]["source"]
+                == payload["source"]
+                and r["bundle"]["payload"]["id"] == payload["id"]]
+
     def _apply(self, bundle: dict[str, Any]) -> bool:
         payload = bundle["payload"]
         if self._sink is not None:
-            return bool(self._sink(copy.deepcopy(payload)))
-        if self.index is None:
+            # Sink decide conteudo; tombstone nao revoga via sink.
+            return not payload.get("revoked") and bool(
+                self._sink(copy.deepcopy(payload)))
+        if self.index is None or bundle["source"] != payload["source"]:
+            # Outra fonte so custodia: nao aplica nem revoga chave
+            # alheia, nem guarda tombstone contra o dono.
             return False
+        tombs = [r for r in self._key_records(payload, ("revogada",))
+                 if r["bundle"]["payload"].get("revoked")]
+        if payload.get("revoked"):
+            olds = self._key_records(payload, ("aplicada",))
+            entry = self.index.get(payload["source"], payload["id"])
+            if any(r["bundle"]["source"] != bundle["source"]
+                   for r in olds):
+                return False
+            if olds and bundle["created_at"] <= max(
+                    r["bundle"]["created_at"] for r in olds):
+                return False  # downgrade/igual nao revoga
+            if tombs and bundle["created_at"] < max(
+                    r["bundle"]["created_at"] for r in tombs):
+                return False  # tombstone velho nao vira guarda
+            if entry is not None and not any(
+                    entry["title"] == r["bundle"]["payload"]["title"]
+                    and entry["body"]
+                    == r["bundle"]["payload"]["body"]
+                    and entry["links"]
+                    == r["bundle"]["payload"]["links"] for r in olds):
+                return False  # manual/divergente protegido
+            if entry is not None:
+                try:
+                    self.index.remove(payload["source"],
+                                      payload["id"])
+                except (ValueError, AttributeError):
+                    return False
+            for record in olds:
+                record["state"] = "revogada"
+                record["reason"] = "revogada"
+            return True
+        if tombs and bundle["created_at"] <= max(
+                r["bundle"]["created_at"] for r in tombs):
+            return False  # guarda: replay revogado nao ressuscita
         try:
             self.index.register(payload["source"], payload["id"],
                                 title=payload["title"],
@@ -356,11 +424,7 @@ class DTNNode:
         # aplica idempotente. Antigos rebaixam p/ confiavel
         # (custodia segue; restore so cobra payload do aplicada).
         entry = self.index.get(payload["source"], payload["id"])
-        olds = [r for r in self._store.values()
-                if r["state"] == "aplicada"
-                and r["bundle"]["payload"]["source"]
-                == payload["source"]
-                and r["bundle"]["payload"]["id"] == payload["id"]]
+        olds = self._key_records(payload, ("aplicada",))
         if entry is None or not olds or any(
                 r["bundle"]["source"] != bundle["source"]
                 for r in olds):
@@ -396,9 +460,9 @@ class DTNNode:
             record["reason"] = reason
             if state == "confiavel":
                 bundle = record["bundle"]
-                record["state"] = "aplicada" if bundle[
-                    "destination"] in ("*", self.name) and \
-                    self._apply(bundle) else "confiavel"
+                record["state"] = _applied_state(bundle) if \
+                    bundle["destination"] in ("*", self.name) \
+                    and self._apply(bundle) else "confiavel"
                 promoted += 1
             elif state in ("rejeitada", "expirada"):
                 record["state"] = state
@@ -410,7 +474,7 @@ class DTNNode:
         verificada/confiavel alem do TTL viram expirada e todo
         registro expirada e podado (replay continua expirada pelo
         TTL, sem precisar do registro), liberando capacidade.
-        aplicada NUNCA poda: e o dedup e a consistencia com o
+        aplicada/revogada NUNCA podam: dedup, guarda tombstone e
         indice. Nada expira/poda sozinho fora desta chamada.
         """
         if type(now) is not int or not 0 <= now <= 2**40:
@@ -444,8 +508,11 @@ class DTNNode:
                 # capaz de promover registro ainda verificada.
                 promotable = bid in dst._store and \
                     dst._store[bid]["state"] == "verificada" and \
-                    record["state"] in ("confiavel", "aplicada")
+                    record["state"] in ("confiavel", "aplicada",
+                                        "revogada")
                 if record["state"] in ("rejeitada", "expirada") or \
+                        (record["state"] == "revogada" and not
+                         bundle["payload"].get("revoked")) or \
                         (bid in dst._store and not promotable) or \
                         bundle["hop_count"] >= bundle["max_hops"] or \
                         now > bundle["created_at"] + bundle["ttl_seconds"]:
@@ -486,8 +553,12 @@ class DTNNode:
         return out
 
     def held_bundles(self) -> list[dict[str, Any]]:
+        # Conteudo revogado nao sai (mule/gateway nao ressuscita);
+        # tombstone revogada sai como guarda.
         return [copy.deepcopy(r["bundle"]) for r in self._store.values()
-                if r["state"] not in ("rejeitada", "expirada")]
+                if r["state"] not in ("rejeitada", "expirada")
+                and not (r["state"] == "revogada" and not
+                         r["bundle"]["payload"].get("revoked"))]
 
     # -- restart: snapshot/restore sem reaplicar ----------------------
     def snapshot_state(self) -> dict[str, Any]:
@@ -548,7 +619,8 @@ class DTNNode:
             if not isinstance(rec, dict) or set(rec) != {
                     "bundle", "state", "custody", "via", "reason"} \
                     or rec["state"] not in ("verificada", "confiavel",
-                                            "aplicada", "expirada") \
+                                            "aplicada", "revogada",
+                                            "expirada") \
                     or not isinstance(rec["custody"], list) \
                     or not 1 <= len(rec["custody"]) <= 65 \
                     or not all(isinstance(c, str)
@@ -569,14 +641,29 @@ class DTNNode:
             if evaluated == "rejeitada":
                 raise ValueError(f"invalid bundle in snapshot: {reason}")
             claimed = rec["state"]
-            if claimed == "aplicada":
+            if claimed in ("aplicada", "revogada"):
+                # revogada so p/ tombstone ou conteudo revogado por
+                # tombstone guardado; alegacao solta rebaixa.
+                if claimed == "revogada" and not (
+                        bundle["payload"].get("revoked") or any(
+                            r["state"] == "revogada" and r["bundle"]
+                            ["payload"].get("revoked") and r["bundle"]
+                            ["payload"]["source"]
+                            == bundle["payload"]["source"] and
+                            r["bundle"]["payload"]["id"]
+                            == bundle["payload"]["id"] for r in
+                            state["records"] if isinstance(r, dict)
+                            and isinstance(r.get("bundle"), dict)
+                            and isinstance(r["bundle"].get("payload"),
+                                           dict))):
+                    claimed = "confiavel"
                 # Proveniencia sem o relogio: expirado depois de
                 # aplicado continua aplicado; forjado, nunca.
                 at_birth, _ = boundary.evaluate(
                     bundle, now=bundle["created_at"])
                 if at_birth == "confiavel" and bundle["destination"] \
                         in ("*", node.name):
-                    final = "aplicada"
+                    final = claimed
                 elif evaluated == "confiavel":
                     final = "confiavel"  # intermediario nao aplica
                 else:

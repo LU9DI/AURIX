@@ -291,6 +291,36 @@ class AurixHost:
         # indice compartilhado (snapshot montado a mao nao inventa
         # aplicacao sem conteudo, nem conteudo divergente).
         for record in acl._store.values():
+            if record["state"] == "revogada" and record["bundle"][
+                    "payload"].get("revoked"):
+                # Guarda tombstone: conteudo revogado nao pode
+                # seguir no indice sem aplicada mais novo que ela
+                # (entrada manual divergente e do operador).
+                payload = record["bundle"]["payload"]
+                entry = session.index.get(payload["source"],
+                                          payload["id"])
+                newer = any(
+                    r["state"] == "aplicada" and r["bundle"]
+                    ["created_at"] > record["bundle"]["created_at"]
+                    and r["bundle"]["payload"]["source"]
+                    == payload["source"] and r["bundle"]["payload"]
+                    ["id"] == payload["id"]
+                    for r in acl._store.values())
+                revived = entry is not None and any(
+                    r["state"] == "revogada" and not r["bundle"]
+                    ["payload"].get("revoked") and r["bundle"]
+                    ["payload"]["source"] == payload["source"]
+                    and r["bundle"]["payload"]["id"] == payload["id"]
+                    and entry["title"]
+                    == r["bundle"]["payload"]["title"]
+                    and entry["body"] == r["bundle"]["payload"]["body"]
+                    and entry["links"]
+                    == r["bundle"]["payload"]["links"]
+                    for r in acl._store.values())
+                if revived and not newer:
+                    raise ValueError(
+                        "revoked bundle still in shared index")
+                continue
             if record["state"] != "aplicada":
                 continue
             payload = record["bundle"]["payload"]
