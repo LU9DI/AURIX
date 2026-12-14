@@ -1,0 +1,26 @@
+{
+  "name": "content-index",
+  "thresholds": {
+    "external_attempts_max": 0,
+    "entries": 12,
+    "sources": 3,
+    "search_hits": 3,
+    "refusals": 5,
+    "fixed_before_running": "2026-12-14"
+  },
+  "checks": {
+    "entries_sources": true,
+    "search_top3": true,
+    "search_limit_empty": true,
+    "peer_roundtrip": true,
+    "no_partial_mutation": true,
+    "surfaces_independent": true,
+    "external_refused_state_intact": true,
+    "refusals": true,
+    "external_attempts": true
+  },
+  "refusals": 5,
+  "external_attempts": 0,
+  "verdict": "PASSOU",
+  "ran_at": "2026-12-14T18:59:37.250042+00:00"
+}

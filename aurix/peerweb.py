@@ -293,11 +293,12 @@ class NavigationSession:
 class EmbeddedSurface:
     """Embeddable Aurix component: content inside, host renders.
 
-    Vision (2026-12-14): Aurix is not just part of the internet,
-    it should be the internet itself, with content available
-    inside it, integrated into AEGIS. Integration is by this
-    public interface only: a host embeds the component and
-    renders ``state()``; no code is shared between projects
+    Vision (Lucas, corrected 2026-12-14): Aurix contains,
+    indexes and navigates all content available on the internet
+    (not only AEGIS content); AEGIS is one integrated surface /
+    host embedding this component, not its container or scope.
+    Integration is by this public interface only: any host embeds
+    the component and renders ``state()``; no code is shared
     without a new decision by Lucas. This prototype serves only
     locally registered content, fully offline (no fetch exists
     here, so ``AURIX_OFFLINE`` needs no exception); external
@@ -309,7 +310,12 @@ class EmbeddedSurface:
     _MAX_SPACES = 100
     _MAX_BODY = 200000
 
-    def __init__(self, *, content: dict[str, dict[str, Any]]) -> None:
+    def __init__(self, *, content: dict[str, dict[str, Any]],
+                 host: str | None = None) -> None:
+        if host is not None and (not isinstance(host, str)
+                                 or not _ID_RE.fullmatch(host)):
+            raise ValueError("invalid host name")
+        self.host = host
         if not isinstance(content, dict) or not content:
             raise ValueError("content must be a non-empty mapping")
         self._content: dict[str, dict[str, Any]] = {}
@@ -330,9 +336,33 @@ class EmbeddedSurface:
         self.spaces: list[Space] = []
         self._current = -1
 
+    @classmethod
+    def from_index(cls, index: Any, *, host: str | None = None
+                   ) -> "EmbeddedSurface":
+        """Surface over a ContentIndex; ids qualified source--id.
+
+        Each host gets its own surface/state over the shared index:
+        AEGIS is one such host, any other host works the same.
+        """
+        content = {}
+        for entry in index.entries():
+            qualified = f"{entry['source']}--{entry['id']}"
+            content[qualified] = {
+                "title": entry["title"], "body": entry["body"],
+                "links": [f"{entry['source']}--{link}"
+                          for link in entry["links"]]}
+        surface = cls(content=content, host=host)
+        surface._index = index
+        return surface
+
+    def search(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+        """Search the underlying index (empty without one)."""
+        index = getattr(self, "_index", None)
+        return [] if index is None else index.search(query, limit=limit)
+
     def describe(self) -> dict[str, Any]:
         """Stable host-facing interface description (JSON-safe)."""
-        return {"component": "aurix-surface",
+        return {"component": "aurix-surface", "host": self.host,
                 "interface_version": self.INTERFACE_VERSION,
                 "capabilities": ["single-surface", "optional-tab",
                                  "offline-local-content"]}

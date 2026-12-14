@@ -2,7 +2,7 @@
 
 Visao final (Lucas, 2026-12-14): o Aurix nao so faz parte da
 internet, deve ser a propria internet, com todo o conteudo
-disponivel dentro dele, integrado no AEGIS. Integracao por
+disponivel dentro dele. [Correcao Lucas 2026-12-14: Aurix contem/indexa/navega todo conteudo disponivel, nao so AEGIS; AEGIS e uma superficie integrada/host.] Integracao por
 interface/componente embutivel, SEM compartilhar codigo entre
 projetos sem decisao nova dele: o host (ex.: AEGIS) embute o
 componente pela interface publica e renderiza o estado; nenhum
