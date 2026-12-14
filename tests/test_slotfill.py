@@ -55,6 +55,21 @@ def test_mold_extraction_slots_and_keywords():
     assert extract_mold("# comment") is None
     assert extract_mold("    pass") is None  # keyword only, no slot
     assert extract_molds(CORPUS) == extract_molds(CORPUS)  # deterministic
+    # Interned by line (extract_mold_interning_e2e): same instance,
+    # derived caches preserved; None lines stay None.
+    assert extract_mold("        return ceiling") is extract_mold(
+        "        return ceiling")
+    assert extract_mold("# comment") is None
+    # Rank consolidation (rank_consolidation_e2e): cached kind and
+    # distance masks carrying length/all_bits/top_bit.
+    assert mold.statement_kind == "return"
+    assign = extract_mold("    total = amount + 1")
+    assert assign is not None and assign.statement_kind == "expr"
+    from aurix.evaluation.slotfill import Mold, _structural_distance
+
+    assert _structural_distance(Mold(parts=(), slot_types=()),
+                                [("name", "x")]) == 1
+    assert Mold(parts=(), slot_types=()).statement_kind == "expr"
 
 
 def test_verified_proposal_only_after_oracle_passes():
@@ -243,6 +258,44 @@ def test_fragment_extraction_from_molds():
     assert " + {name}" in shapes
 
 
+def test_fragment_extraction_cached_isolated():
+    from collections import Counter
+
+    from aurix.evaluation.slotfill import extract_fragments, extract_molds
+
+    molds = extract_molds(["x = a.lower() + b\n", "y = a.lower() + c\n"])
+    frequencies = Counter({mold: 3 for mold in molds})
+    first = extract_fragments(molds, frequencies)
+    first.append(first[0])
+    assert extract_fragments(molds, frequencies) == first[:-1]
+    assert extract_fragments(molds, None) != first[:-1]
+
+
+def test_mold_call_attributes_cached():
+    from aurix.evaluation.slotfill import Mold
+
+    mold = Mold(parts=("{name}", ".strip ( ).lower()"),
+                slot_types=("name",))
+    assert mold.call_attributes == frozenset({"strip", "lower"})
+    fresh = Mold(parts=mold.parts, slot_types=mold.slot_types)
+    assert fresh.call_attributes == mold.call_attributes
+    bare = Mold(parts=("return {name}",), slot_types=("name",))
+    assert bare.call_attributes == frozenset()
+
+
+def test_intent_memo_propose_deterministic():
+    # intent_memo_e2e: per-propose memo + anchored hoist must not
+    # leak across calls or change candidate order.
+    flags = {"experimental_oracle_pytest_stub": True,
+             "experimental_oracle_batch": True, "oracle_batch_size": 25}
+    runs = [propose_slotfill_repair(CLAMP, CORPUS, confirm=True,
+                                    max_candidates=5, **flags)
+            for _ in range(2)]
+    assert [c["rendered"] for c in runs[0]["candidate_records"]] == \
+        [c["rendered"] for c in runs[1]["candidate_records"]]
+    assert runs[0]["candidates_tried"] == runs[1]["candidates_tried"]
+
+
 def test_recall_values_reserve_room_for_single_character_literals():
     from aurix.evaluation.slotfill import _recall_values
 
@@ -321,6 +374,14 @@ def test_type_implausible_candidates_are_demoted_not_excluded():
     assert not _type_implausible("return text.strip() * 2")
     assert not _type_implausible("return a - b")
     assert not _type_implausible("return text.isoformat()")
+    # Prefilter/cache (type_implausible_cache_e2e): no quote and no
+    # text-returning method name -> False; method name as a plain
+    # identifier only falls through to the parse, verdict unchanged.
+    assert not _type_implausible("strip = lower - upper")
+    assert not _type_implausible("return obj.strip")
+    assert _type_implausible("return text.encode().decode().bogus()")
+    assert _type_implausible("return text.strip().isoformat()")  # cached
+    assert _type_implausible.cache_info().hits >= 1
 
     slug = SkillInstance(
         instance_id="slug",
@@ -571,6 +632,19 @@ def test_internal_composition_and_anchored_insertion_in_comprehension():
     )
     shapes = {"".join(mold.parts) for mold, _ in _compose_molds(base, fragments, internal=True)}
     assert "return {name}({name}.lower() in {name} for {name} in {name}.parts)" in shapes
+    # Compose cache (compose_cache_e2e): same result, but the
+    # handed-out list is independent of the cached tuple.
+    first_list = _compose_molds(base, fragments, internal=True)
+    first_list.clear()
+    assert _compose_molds(base, fragments, internal=True)
+
+    # Interning (mold_interning_e2e): same shape, same instance, so
+    # cached_property derived data survives across lines/instances.
+    from aurix.evaluation.slotfill import _mold_from_shape
+
+    first = _mold_from_shape("return {name}.strip() + {string}")
+    assert _mold_from_shape("return {name}.strip() + {string}") is first
+    assert first.slot_types == ("name", "string")
 
     anchored = _anchored_candidates(
         "    return any(part in IGNORED for part in path.parts)", fragments, []
@@ -605,6 +679,40 @@ def test_internal_composition_and_anchored_insertion_in_comprehension():
     assert result["proposal_kind"] == "helper_edit"
     assert "part.lower() in {item.lower() for item in IGNORED}" in result["proposal_line"]
     assert result["helper_candidates_tried"] >= 1
+
+
+def test_source_literals_cached_with_mutation_isolation():
+    # Cached by source (source_literals_cache_e2e); wrapper lists
+    # are fresh, so mutating a result cannot poison later calls.
+    from aurix.evaluation.slotfill import _source_literals
+
+    src = '"""doc"""\nx = "a"\ny = 1\nz = True\n'
+    strings, numbers = _source_literals(src)
+    assert strings == ["'a'"] and numbers == ["1"]
+    strings.append("'mutated'")
+    numbers.append("999")
+    assert _source_literals(src) == (["'a'"], ["1"])
+    assert _source_literals("def broken(:\n") == ([], [])
+
+
+def test_source_molds_cached_order_counts_and_isolation():
+    # Cached by source (source_molds_cache_e2e): merge preserves
+    # global first-seen order/counts; results are fresh objects.
+    from aurix.evaluation.slotfill import _molds_and_frequencies
+
+    corpus = ["x = 1\nx = 1\n", "y = x + 1\nx = 1\n"]
+    molds, frequencies = _molds_and_frequencies(corpus)
+    assert [m.parts for m in molds] == [("", "{name}", " = ",
+                                         "{number}", ""),
+                                        ("", "{name}", " = ", "{name}",
+                                         " + ", "{number}", "")]
+    assert list(frequencies.values()) == [3, 1]
+    molds.append(molds[0])
+    frequencies[molds[0]] += 999
+    molds2, frequencies2 = _molds_and_frequencies(corpus)
+    assert len(molds2) == 2 and list(frequencies2.values()) == [3, 1]
+    empty_molds, empty_freq = _molds_and_frequencies([""])
+    assert empty_molds == [] and not empty_freq
 
 
 def test_test_assert_literal_recall_and_anchored_substitution():

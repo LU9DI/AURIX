@@ -18,6 +18,8 @@ from urllib.parse import urlencode, urlparse
 
 import httpx
 
+from aurix.offline import assert_network_allowed, offline_enabled
+
 
 class _TextExtractor(HTMLParser):
     BLOCKED = {
@@ -308,6 +310,10 @@ class SearxResearchAdapter:
         self.fetch_pages = bool(fetch_pages)
 
     def __call__(self, query: str) -> str:
+        assert_network_allowed(self.base_url, action="web search")
+        if offline_enabled() and self.fetch_pages:
+            raise PermissionError(
+                "AURIX_OFFLINE is set: fetching result pages is blocked")
         query = " ".join(str(query).split())[:500]
         if not query:
             return ""
@@ -459,6 +465,8 @@ def fetch_authorized_public_url(
     Only GET requests are made. Redirects are not followed, robots.txt is respected,
     DNS is validated and pinned to a public IP, and response size/content type are bounded.
     """
+    assert_network_allowed(url if isinstance(url, str) else "",
+                           action="web fetch")
     if not isinstance(url, str) or len(url) > 2048:
         raise ValueError("url must be a URL of at most 2048 characters")
     parsed = urlparse(url)

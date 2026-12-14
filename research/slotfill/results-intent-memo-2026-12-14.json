@@ -1,0 +1,49 @@
+{
+  "experiment": "intent-memo",
+  "generated_at": "2026-12-14T18:50:56.175591+00:00",
+  "thresholds": {
+    "microbench_median_ratio_max": 0.1,
+    "reps": 5,
+    "budget": 10,
+    "r14_n": 3,
+    "gate": "exhaustive intent memo equality vs scan reference AND r14 paired equality plain vs prepared AND warmed microbench ratio<=0.10",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "attributes": 543,
+    "comparisons": 4376,
+    "mismatches": 0,
+    "median_reference_s": 0.1045,
+    "median_new_s": 0.0006,
+    "ratio": 0.005,
+    "r14_calls": 30,
+    "r14_verified": 0
+  },
+  "checks": {
+    "exhaustive_equal": true,
+    "r14_paired_equal": true,
+    "microbench_ratio": true
+  },
+  "rows": [
+    {
+      "instance_id": "aegis-route-output-symlink-b11b97a",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    },
+    {
+      "instance_id": "aegis-stream-counts-846970d",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    },
+    {
+      "instance_id": "aegis-bench-output-symlink-3c60b5c",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    }
+  ],
+  "verdict": "PASSOU",
+  "limit": "igualdade exaustiva atributos corpus50 x intencao r14+sinteticos, pareada r14 n=3 budget10; microbench memo aquecido declarado; pool contaminado"
+}

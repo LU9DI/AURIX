@@ -1,0 +1,26 @@
+{
+  "experiment": "structural-distance-bitparallel",
+  "generated_at": "2026-12-14T17:47:36.754584+00:00",
+  "thresholds": {
+    "microbench_median_ratio_max": 0.5,
+    "reps": 3,
+    "gate": "exhaustive distance equality vs old DP AND per-line rank order equality AND microbench ratio<=0.50",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "molds": 2859,
+    "lines": 20,
+    "pairs": 57180,
+    "mismatches": 0,
+    "median_reference_s": 14.213,
+    "median_current_s": 1.31,
+    "ratio": 0.092
+  },
+  "checks": {
+    "distance_equal": true,
+    "rank_order_equal": true,
+    "microbench_ratio": true
+  },
+  "verdict": "PASSOU",
+  "limit": "igualdade exaustiva corpus50 x linhas r14; cache aquecido declarado (reuso preparado/linhas)"
+}

@@ -1,0 +1,42 @@
+{
+  "experiment": "recall-counters",
+  "generated_at": "2026-12-14T17:42:10.366903+00:00",
+  "thresholds": {
+    "wall_median_ratio_max": 0.85,
+    "budget": 10,
+    "r14_n": 3,
+    "gate": "frozen counters == independent AST reference AND r14 paired equality plain vs prepared AND wall ratio<=0.85",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "string_literals": 2022,
+    "number_literals": 125,
+    "r14_n": 3,
+    "r14_calls": 30,
+    "r14_verified": 0,
+    "wall_median_plain": 8.672,
+    "wall_median_prepared": 6.941,
+    "wall_ratio": 0.8
+  },
+  "checks": {
+    "counters_equal": true,
+    "r14_paired_equal": true,
+    "wall_ratio": true
+  },
+  "rows": [
+    {
+      "instance_id": "aegis-route-output-symlink-b11b97a",
+      "equal": true
+    },
+    {
+      "instance_id": "aegis-stream-counts-846970d",
+      "equal": true
+    },
+    {
+      "instance_id": "aegis-bench-output-symlink-3c60b5c",
+      "equal": true
+    }
+  ],
+  "verdict": "PASSOU",
+  "limit": "r14 n=3 budget10; pool contaminado declarado, igualdade pareada e o gate, sem claim de ranking"
+}

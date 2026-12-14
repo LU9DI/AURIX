@@ -518,6 +518,17 @@ AURIX_PEER_PROVIDERS=[{"name":"local-reviewer","provider":"ollama","base_url":"h
 Supported peer types are `ollama` and `openai-compatible`. For a hosted provider, configure its documented endpoint and set `api_key_env` to the name of an environment variable containing its key. The primary model decides when consultation is useful; it can request the `consult_other_ais` tool with `{"task":"...","max_peers":3}`. This can increase latency and compute/API costs. Task content is sent to each configured peer, so do not configure external peers for confidential work unless you are authorized to share that content.
 
 
+## Vision: offline-first peer layer (no central API)
+
+AURIX is being built as a layer/protocol between peers on the internet, not as a client of a central API or service:
+
+- **Guaranteed offline mode (opt-in):** `AURIX_OFFLINE=1` fails closed — every non-loopback network target is refused before DNS/socket work at the provider, web-fetch, search, peer-consultation, and provider-factory chokepoints. Local models stay available (in-process ngram/structured providers and loopback model servers such as Ollama on localhost). With the variable unset, behaviour is unchanged.
+- **Peer-to-peer, no centre:** peers are only the endpoints the operator explicitly configures (`AURIX_PEER_PROVIDERS`); there is no discovery, registry, account, or central service. `aurix.peerweb.PeerEnvelope` is a strict, bounded message format for direct peer exchange (unknown or credential-shaped fields are rejected), and `LocalPeerNode` answers envelopes with a local provider, so peer exchange also works fully offline.
+- **Tabs and sites, with permission:** `aurix.peerweb.NavigationSession` is a separate opt-in for moving between tabs and sites. It requires an explicit user grant plus a domain allowlist, refuses operator-blocked domains (sites that prohibit agents) and credential-bearing URLs, and delegates `robots.txt` to the existing fail-closed fetch. Offline mode blocks navigation entirely. There is no login, form submission, session reuse, or credential extraction.
+
+Honest limits: navigation is currently proven on local fixtures, not the live web; terms-of-service compliance beyond `robots.txt` + allowlist + operator-blocked domains is the operator's judgement, not something AURIX claims to detect; peer transport beyond local/loopback exchange and the configured provider endpoints is not implemented yet. Evidence: `research/offline_peer_web_e2e.py` (pre-registered gate, socket/DNS counted, zero external attempts offline).
+
+
 ## Continual learning foundation (v0.43.0)
 
 AURIX now separates persistent memory from a reviewable learning queue. Task outcomes, user feedback, local-tool results, peer-model suggestions, and web-research notes can be recorded as **candidates**, but are not automatically treated as truth. Review and accept a candidate explicitly:

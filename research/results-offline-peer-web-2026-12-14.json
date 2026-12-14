@@ -1,0 +1,37 @@
+{
+  "experiment": "offline-peer-web",
+  "generated_at": "2026-12-14T18:53:13.693692+00:00",
+  "thresholds": {
+    "external_attempts_max": 0,
+    "envelope_rejects": 4,
+    "navigation_blocks": 6,
+    "gate": "offline guards + peer envelope/local exchange + navigation fixtures, zero external attempts",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "checks_passed": 15,
+    "checks_total": 15,
+    "external_attempts": 0,
+    "envelope_rejects": 4,
+    "navigation_blocks": 7
+  },
+  "checks": {
+    "offline_on": true,
+    "local_model_generates": true,
+    "factory_remote_refused": true,
+    "post_json_remote_refused": true,
+    "fetch_refused": true,
+    "consult_remote_blocked": true,
+    "envelope_roundtrip": true,
+    "envelope_rejects": true,
+    "peer_local_exchange": true,
+    "offline_default_off": true,
+    "consult_default_intact": true,
+    "navigation_blocks_no_tabs": true,
+    "navigation_flow": true,
+    "follow_outside_blocked": true,
+    "zero_external_attempts": true
+  },
+  "verdict": "PASSOU",
+  "limit": "fixtures locais + guards; sem rede real, sem claim de termos alem de robots/allowlist/blocked_domains"
+}

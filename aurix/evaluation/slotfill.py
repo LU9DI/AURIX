@@ -1081,6 +1081,99 @@ _FRAGMENT_CALL_RE = re.compile(r"\.([A-Za-z_]\w*)\(")
 _FRAGMENT_BINOP_RE = re.compile(
     r"\s(//|\*\*|[+\-*/%])\s(\{(?:name|number|string)\})")
 _FRAGMENT_ATTR_RE = re.compile(r"\.([A-Za-z]\w*)\b(?!\s*\()")
+_CALL_ATTRIBUTE_RE = re.compile(r"\.([A-Za-z_]\w*)\s*\(")
+
+
+@functools.lru_cache(maxsize=16384)
+def _typed_tokens_tuple(text: str) -> tuple[tuple[str, str], ...]:
+    """Tokenise keeping each token's slot-type classification.
+
+    Cached: mold literal parts repeat across molds (88% in
+    corpus50) and every composed mold retokenised them to build
+    its distance masks (part_token_cache_e2e). The tuple is
+    immutable, so sharing it cannot leak mutation.
+    """
+    tokens: list[tuple[str, str]] = []
+    pos = 0
+    for match in _TOKEN.finditer(text):
+        for char in text[pos : match.start()]:
+            if not char.isspace():
+                tokens.append(("literal", char))
+        kind = str(match.lastgroup)
+        if kind == "name" and keyword.iskeyword(match.group()):
+            kind = "keyword"
+        tokens.append((kind, match.group()))
+        pos = match.end()
+    for char in text[pos:]:
+        if not char.isspace():
+            tokens.append(("literal", char))
+    return tuple(tokens)
+
+
+def _typed_tokens(text: str) -> list[tuple[str, str]]:
+    """Tokenise a line keeping the slot-type classification of each token."""
+    return list(_typed_tokens_tuple(text))
+
+
+@functools.lru_cache(maxsize=16384)
+def _typed_tokens_for_parts(
+    parts: tuple[str, ...],
+) -> tuple[tuple[str, str], ...]:
+    # Derived data keyed by parts, not by Mold object: the plain
+    # path rebuilds corpus molds per propose (new objects, same
+    # parts), so per-object cached_property recomputed typed/
+    # literal/masks per instance (parts_derived_cache_e2e).
+    tokens: list[tuple[str, str]] = []
+    for part in parts:
+        if part in _SLOT_PARTS:
+            tokens.append(("slot", part[1:-1]))
+        else:
+            tokens.extend(_typed_tokens_tuple(part))
+    return tuple(tokens)
+
+
+@functools.lru_cache(maxsize=16384)
+def _literal_tokens_for_parts(parts: tuple[str, ...]) -> frozenset[str]:
+    return frozenset(
+        token
+        for part in parts
+        if part not in _SLOT_PARTS
+        for token in _LITERAL_TOKEN_RE.findall(part)
+    )
+
+
+@functools.lru_cache(maxsize=16384)
+def _call_attributes_for_parts(
+    parts: tuple[str, ...],
+) -> frozenset[str]:
+    # Derived by parts like typed/literal tokens: the additive
+    # composition filter re-ran join+regex+set per (base,
+    # fragment) pair although interned composed molds repeat
+    # across lines/instances (call_attributes_cache_e2e).
+    return frozenset(_CALL_ATTRIBUTE_RE.findall("".join(parts)))
+
+
+@functools.lru_cache(maxsize=16384)
+def _distance_masks_for_parts(
+    parts: tuple[str, ...],
+) -> tuple[tuple[tuple[str, int], ...], tuple[tuple[str, int], ...],
+           int, int, int]:
+    # Stored as immutable items; each Mold rebuilds its own
+    # dicts so no mutable state is shared between molds.
+    literal: dict[str, int] = {}
+    slot: dict[str, int] = {}
+    index = 0
+    for part in parts:
+        if part in _SLOT_PARTS:
+            text = part[1:-1]
+            slot[text] = slot.get(text, 0) | (1 << index)
+            index += 1
+        else:
+            for _kind, text in _typed_tokens_tuple(part):
+                literal[text] = literal.get(text, 0) | (1 << index)
+                index += 1
+    return (tuple(literal.items()), tuple(slot.items()),
+            (1 << index) - 1, 1 << (index - 1) if index else 0, index)
 
 
 @dataclass(frozen=True)
@@ -1092,19 +1185,62 @@ class Mold:
 
     @functools.cached_property
     def literal_tokens(self) -> frozenset[str]:
-        # Cached per mold: generation loops access this per mold per
-        # instance; the regex redo dominated that access. Mold is
-        # frozen/hashable on its fields, cache lives in __dict__.
-        return frozenset(
-            token
-            for part in self.parts
-            if part not in _SLOT_PARTS
-            for token in _LITERAL_TOKEN_RE.findall(part)
-        )
+        # Cached by parts (parts_derived_cache_e2e): generation
+        # loops access this per mold per instance and the plain
+        # path rebuilds mold objects with the same parts.
+        return _literal_tokens_for_parts(self.parts)
+
+    @functools.cached_property
+    def call_attributes(self) -> frozenset[str]:
+        # Attribute names called in the shape; cached by parts
+        # (call_attributes_cache_e2e), frozenset immutable.
+        return _call_attributes_for_parts(self.parts)
+
+    @functools.cached_property
+    def typed_tokens(self) -> tuple[tuple[str, str], ...]:
+        # Cached by parts (parts_derived_cache_e2e), like
+        # literal_tokens; the tuple is immutable and shared.
+        return _typed_tokens_for_parts(self.parts)
+
+    @functools.cached_property
+    def _distance_masks(
+        self,
+    ) -> tuple[dict[str, int], dict[str, int], int, int, int]:
+        # Bit-parallel Levenshtein masks (Myers/Hyyro): literal
+        # tokens match by text, slots match by target token type --
+        # exactly the old DP's substitution rule. Carries all_bits/
+        # top_bit/length so _structural_distance does not recompute
+        # them per pair (rank_consolidation_e2e). Cached by parts
+        # as immutable items; dicts are rebuilt per mold so no
+        # mutable state is shared (parts_derived_cache_e2e).
+        literal_items, slot_items, all_bits, top_bit, length = \
+            _distance_masks_for_parts(self.parts)
+        return (dict(literal_items), dict(slot_items),
+                all_bits, top_bit, length)
+
+    @functools.cached_property
+    def statement_kind(self) -> str:
+        # A mold starting with a slot is an assignment/expression
+        # shape; it must not replace a keyword-headed line (and
+        # vice versa). Cached: the rank filter asked per mold per
+        # line (rank_consolidation_e2e).
+        first = self.parts[0].strip() if self.parts else ""
+        if not first:
+            return "expr"
+        head = first.split(" ")[0].rstrip(":")
+        return head if keyword.iskeyword(head) else "expr"
 
 
+@functools.lru_cache(maxsize=16384)
 def extract_mold(line: str) -> Mold | None:
-    """Turn one source line into a mold, or None if it has no reusable shape."""
+    """Turn one source line into a mold, or None if it has no reusable shape.
+
+    Interned by line (extract_mold_interning_e2e): the plain path
+    re-extracts every corpus line per propose, rebuilding fresh
+    Molds that lose their cached_property derived data. Pure
+    function of the line; Mold is frozen and its mask dicts are
+    read-only internally, as with interned composed molds.
+    """
     stripped = line.strip()
     if not stripped or stripped.startswith(("#", '"""', "'''")):
         return None
@@ -1133,6 +1269,26 @@ def extract_molds(sources: Sequence[str]) -> list[Mold]:
     return _molds_and_frequencies(sources)[0]
 
 
+@functools.lru_cache(maxsize=1024)
+def _source_molds_cached(
+    source: str,
+) -> tuple[tuple[Mold, int], ...]:
+    # Cached by source: the plain path re-scanned every corpus
+    # line per propose (profile: 0.80s of a 10.6s warm r14 n=3
+    # run). (mold, count) pairs in the source's first-seen order;
+    # merging them in source order preserves the global
+    # first-seen order and counts exactly. Tuples are immutable
+    # and the wrapper returns a fresh list/Counter, so mutation
+    # isolation and semantics/order are identical (gate:
+    # research/slotfill/source_molds_cache_e2e.py).
+    counts: Counter[Mold] = Counter()
+    for line in source.splitlines():
+        mold = extract_mold(line)
+        if mold is not None:
+            counts[mold] += 1
+    return tuple(counts.items())
+
+
 def _molds_and_frequencies(
     sources: Sequence[str],
 ) -> tuple[list[Mold], Counter[Mold]]:
@@ -1144,15 +1300,30 @@ def _molds_and_frequencies(
     identical order/counts (gate research/slotfill/
     prepare_cache_e2e.py).
     """
-    seen: dict[Mold, None] = {}
-    frequencies: Counter[Mold] = Counter()
+    molds, frequencies = _corpus_molds_cached(tuple(sources))
+    # Fresh list + Counter copy (order preserved): the cached
+    # tuple/Counter are never exposed, so mutation isolation and
+    # semantics/order are identical (gate: research/slotfill/
+    # corpus_molds_cache_e2e.py).
+    return list(molds), frequencies.copy()
+
+
+@functools.lru_cache(maxsize=16)
+def _corpus_molds_cached(
+    sources: tuple[str, ...],
+) -> tuple[tuple[Mold, ...], Counter[Mold]]:
+    # Cached by corpus: merging the per-source (mold, count)
+    # pairs still cost ~5ms per plain propose (4654 entries for
+    # corpus50; per-source cache alone failed its wall gate at
+    # ratio 0.225). One dict does both jobs on a miss: its keys
+    # are the molds in global first-seen order and its values
+    # the summed counts.
+    frequencies: dict[Mold, int] = {}
+    get = frequencies.get
     for source in sources:
-        for line in source.splitlines():
-            mold = extract_mold(line)
-            if mold is not None:
-                seen.setdefault(mold)
-                frequencies[mold] += 1
-    return list(seen), frequencies
+        for mold, count in _source_molds_cached(source):
+            frequencies[mold] = get(mold, 0) + count
+    return tuple(frequencies), Counter(frequencies)
 
 
 @dataclass(frozen=True)
@@ -1176,10 +1347,31 @@ def extract_fragments(
     only. Fragments are bounded (length and slot count) so composition
     cannot splice an unbounded expression.
     """
+    # Cached by (molds, per-mold weights): the plain path re-scanned
+    # every corpus mold per propose (profile: 0.75s cumulative over
+    # 3 warm r14 proposes). Pure function of the key; the cached
+    # tuple of frozen Fragments is never exposed and the wrapper
+    # returns a fresh list, so mutation isolation and
+    # semantics/order are identical (gate:
+    # research/slotfill/fragments_cache_e2e.py).
+    molds_tuple = tuple(molds)
+    # Weights aligned with molds (extra frequency entries never
+    # read, missing counts are 0): hashing the mold tuple once
+    # instead of again inside frequency items.
+    weights = (tuple(map(frequencies.__getitem__, molds_tuple))
+               if frequencies is not None else None)
+    return list(_extract_fragments_cached(molds_tuple, weights))
+
+
+@functools.lru_cache(maxsize=16)
+def _extract_fragments_cached(
+    molds: tuple[Mold, ...],
+    weights: tuple[int, ...] | None,
+) -> tuple[Fragment, ...]:
     counts: Counter[tuple[str, str, str | None]] = Counter()
-    for mold in molds:
+    for index, mold in enumerate(molds):
         shape = "".join(mold.parts)
-        weight = frequencies[mold] if frequencies is not None else 1
+        weight = weights[index] if weights is not None else 1
         for match in _FRAGMENT_CALL_RE.finditer(shape):
             depth = 0
             end = None
@@ -1201,12 +1393,70 @@ def extract_fragments(
             counts[(fragment, "binary_operator", None)] += weight
         for match in _FRAGMENT_ATTR_RE.finditer(shape):
             counts[(f".{match.group(1)}", "attribute_access", match.group(1))] += weight
-    return [
+    return tuple(
         Fragment(shape=shape, kind=kind, attribute=attribute, frequency=count)
         for (shape, kind, attribute), count in sorted(
             counts.items(), key=lambda item: (-item[1], item[0][0])
         )
+    )
+
+
+@functools.lru_cache(maxsize=1024)
+def _source_literals_cached(
+    source: str,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    # Cached by source: the plain path re-parsed every corpus
+    # source per propose for recall counters (profile: ~10s of a
+    # 24s warm r14 n=3 run). Tuples are immutable; the wrapper
+    # below returns fresh lists, so mutation isolation and
+    # semantics/order are identical (gate:
+    # research/slotfill/source_literals_cache_e2e.py).
+    strings: list[str] = []
+    numbers: list[str] = []
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return (), ()
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.Module))
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    constants = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and id(node) not in docstrings
     ]
+    for node in sorted(constants, key=lambda n: (n.lineno, n.col_offset)):
+        if isinstance(node.value, str):
+            strings.append(repr(node.value))
+        elif isinstance(node.value, (int, float)) and not isinstance(
+            node.value, bool
+        ):
+            numbers.append(repr(node.value))
+    return tuple(strings), tuple(numbers)
+
+
+def _source_literals(source: str) -> tuple[list[str], list[str]]:
+    """String/number literal reprs in source order, docstrings excluded."""
+    strings, numbers = _source_literals_cached(source)
+    return list(strings), list(numbers)
+
+
+def _corpus_literal_counters(
+    corpus: Sequence[str],
+) -> tuple[Counter[str], Counter[str]]:
+    """Corpus string/number literal frequencies for recall pools."""
+    strings: Counter[str] = Counter()
+    numbers: Counter[str] = Counter()
+    for source in corpus:
+        source_strings, source_numbers = _source_literals(source)
+        strings.update(source_strings)
+        numbers.update(source_numbers)
+    return strings, numbers
 
 
 @dataclass(frozen=True)
@@ -1228,6 +1478,12 @@ class PreparedSlotfillCorpus:
     fragments: tuple[Fragment, ...]
     single_mold_shapes: frozenset[str]
     fingerprint: str
+    # Recall-pool corpus literal frequencies, frozen so propose does
+    # not re-parse every corpus source per instance (profile: recall
+    # re-parse was 5.4s of a 14.4s budget10 propose). Empty on a
+    # hand-built object: propose then recomputes (plain path).
+    corpus_string_literals: tuple[tuple[str, int], ...] = ()
+    corpus_number_literals: tuple[tuple[str, int], ...] = ()
 
 
 def prepare_slotfill_corpus(
@@ -1244,6 +1500,7 @@ def prepare_slotfill_corpus(
     document_frequency: Counter[str] = Counter()
     for mold in molds:
         document_frequency.update(mold.literal_tokens)
+    string_literals, number_literals = _corpus_literal_counters(sources)
     digest = hashlib.sha256()
     for source in sources:
         encoded = source.encode("utf-8")
@@ -1258,10 +1515,18 @@ def prepare_slotfill_corpus(
         fragments=tuple(extract_fragments(molds, frequencies)),
         single_mold_shapes=frozenset("".join(mold.parts) for mold in molds),
         fingerprint=digest.hexdigest(),
+        corpus_string_literals=tuple(sorted(string_literals.items())),
+        corpus_number_literals=tuple(sorted(number_literals.items())),
     )
 
 
+@functools.lru_cache(maxsize=16384)
 def _mold_from_shape(shape: str) -> Mold:
+    # Interned: composed molds are rebuilt per line/instance, so the
+    # same shape kept losing its cached_property derived data
+    # (typed_tokens/literal_tokens/distance masks). Mold is frozen
+    # and equal by value; reusing the instance only preserves those
+    # caches (gate: research/slotfill/mold_interning_e2e.py).
     parts = tuple(re.split(r"(\{(?:name|number|string)\})", shape))
     slot_types = tuple(
         part[1:-1] for part in parts if part in _SLOT_PARTS
@@ -1272,6 +1537,20 @@ def _mold_from_shape(shape: str) -> Mold:
 def _compose_molds(
     base: Mold, fragments: Sequence[Fragment], *, internal: bool = False
 ) -> list[tuple[Mold, Fragment]]:
+    # Cached by (base, donor tuple, internal): the same bases
+    # recur across lines/instances (259 calls, 185 unique in the
+    # r14 profile) and composition is a pure function of frozen
+    # inputs returning interned molds. A fresh list is handed
+    # out so callers cannot mutate the cached tuple's contents
+    # (compose_cache_e2e).
+    key = fragments if isinstance(fragments, tuple) else tuple(fragments)
+    return list(_compose_molds_cached(base, key, internal))
+
+
+@functools.lru_cache(maxsize=4096)
+def _compose_molds_cached(
+    base: Mold, fragments: tuple[Fragment, ...], internal: bool
+) -> tuple[tuple[Mold, Fragment], ...]:
     """Splice each donor fragment into a base mold at eligible points.
 
     Attribute calls are inserted before an existing chain call, appended
@@ -1323,7 +1602,7 @@ def _compose_molds(
             candidate = shape[:position] + fragment.shape + shape[position:]
             if candidate != shape:
                 composed.setdefault(candidate, (_mold_from_shape(candidate), fragment))
-    return list(composed.values())
+    return tuple(composed.values())
 
 
 def _swap_edits(stripped: str) -> list[tuple[int, int, str]]:
@@ -3691,7 +3970,10 @@ def _assert_literals(test_source: str) -> tuple[list[str], list[str]]:
 
 
 def _recall_values(
-    target: str, corpus: Sequence[str], test_source: str = ""
+    target: str,
+    corpus: Sequence[str],
+    test_source: str = "",
+    corpus_counters: tuple[Counter[str], Counter[str]] | None = None,
 ) -> dict[str, list[str]]:
     """Slot values prioritised by target scope, then corpus frequency.
 
@@ -3703,35 +3985,6 @@ def _recall_values(
     corpus literals by descending frequency (shorter, then lexicographic,
     as deterministic tie-breaks).
     """
-
-    def literals(source: str) -> tuple[list[str], list[str]]:
-        strings: list[str] = []
-        numbers: list[str] = []
-        try:
-            tree = ast.parse(source)
-        except SyntaxError:
-            return strings, numbers
-        docstrings = {
-            id(node.body[0].value)
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.Module))
-            and node.body
-            and isinstance(node.body[0], ast.Expr)
-            and isinstance(node.body[0].value, ast.Constant)
-        }
-        constants = [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Constant) and id(node) not in docstrings
-        ]
-        for node in sorted(constants, key=lambda n: (n.lineno, n.col_offset)):
-            if isinstance(node.value, str):
-                strings.append(repr(node.value))
-            elif isinstance(node.value, (int, float)) and not isinstance(
-                node.value, bool
-            ):
-                numbers.append(repr(node.value))
-        return strings, numbers
 
     def ordered_unique(values: Sequence[str]) -> list[str]:
         seen: dict[str, None] = {}
@@ -3760,13 +4013,14 @@ def _recall_values(
         name for name in ordered_unique(defined_names) if name not in scope_names
     ]
 
-    target_strings, target_numbers = literals(target)
-    corpus_strings: Counter[str] = Counter()
-    corpus_numbers: Counter[str] = Counter()
-    for source in corpus:
-        strings, numbers = literals(source)
-        corpus_strings.update(strings)
-        corpus_numbers.update(numbers)
+    target_strings, target_numbers = _source_literals(target)
+    if corpus_counters is None:
+        corpus_strings, corpus_numbers = _corpus_literal_counters(corpus)
+    else:
+        # Frozen counters from a prepared corpus: copy so pool
+        # ranking can never mutate the preparation.
+        corpus_strings = Counter(dict(corpus_counters[0]))
+        corpus_numbers = Counter(dict(corpus_counters[1]))
 
     def pool(
         own: list[str],
@@ -3868,33 +4122,65 @@ def _instantiations(
     return rendered
 
 
-def _typed_tokens(text: str) -> list[tuple[str, str]]:
-    """Tokenise a line keeping the slot-type classification of each token."""
-    tokens: list[tuple[str, str]] = []
-    pos = 0
-    for match in _TOKEN.finditer(text):
-        for char in text[pos : match.start()]:
-            if not char.isspace():
-                tokens.append(("literal", char))
-        kind = str(match.lastgroup)
-        if kind == "name" and keyword.iskeyword(match.group()):
-            kind = "keyword"
-        tokens.append((kind, match.group()))
-        pos = match.end()
-    for char in text[pos:]:
-        if not char.isspace():
-            tokens.append(("literal", char))
-    return tokens
+class _LazyInstantiations:
+    """_instantiations on demand: same order, computed per index.
+
+    Streams used to materialise up to _MAX_COMBOS_PER_MOLD rendered
+    lines per mold before any oracle ran, although the budget
+    consumes few combos per stream. Index decomposition is
+    mixed-radix over the slot pools (last pool fastest), exactly
+    itertools.product order; computed indices are cached because
+    push() and generate_entries() both read the head combo.
+    """
+
+    def __init__(
+        self, mold: Mold, values: dict[str, list[str]],
+        limit: int = _MAX_COMBOS_PER_MOLD,
+    ) -> None:
+        self._mold = mold
+        self._pools = [values.get(slot, []) for slot in mold.slot_types]
+        if any(not pool for pool in self._pools):
+            self._length = 0
+        else:
+            total = 1
+            for pool in self._pools:
+                total *= len(pool)
+            self._length = min(limit, total)
+        self._cache: dict[int, str] = {}
+
+    def __len__(self) -> int:
+        return self._length
+
+    def __getitem__(self, index: int) -> str:
+        if not 0 <= index < self._length:
+            raise IndexError(index)
+        cached = self._cache.get(index)
+        if cached is not None:
+            return cached
+        combo: list[str] = [""] * len(self._pools)
+        remainder = index
+        for position in range(len(self._pools) - 1, -1, -1):
+            pool = self._pools[position]
+            combo[position] = pool[remainder % len(pool)]
+            remainder //= len(pool)
+        out: list[str] = []
+        slot_index = 0
+        for part in self._mold.parts:
+            if part in _SLOT_PARTS:
+                out.append(combo[slot_index])
+                slot_index += 1
+            else:
+                out.append(part)
+        rendered = "".join(out)
+        self._cache[index] = rendered
+        return rendered
+
+    def __iter__(self):
+        return (self[index] for index in range(self._length))
 
 
 def _mold_tokens(mold: Mold) -> list[tuple[str, str]]:
-    tokens: list[tuple[str, str]] = []
-    for part in mold.parts:
-        if part in _SLOT_PARTS:
-            tokens.append(("slot", part[1:-1]))
-        else:
-            tokens.extend(_typed_tokens(part))
-    return tokens
+    return list(mold.typed_tokens)
 
 
 def _structural_distance(mold: Mold, target_tokens: Sequence[tuple[str, str]]) -> int:
@@ -3905,21 +4191,37 @@ def _structural_distance(mold: Mold, target_tokens: Sequence[tuple[str, str]]) -
     {name}`` for ``return a - b``: one operator substitution) above molds
     that merely share frequent literal tokens but have a different
     structure — the measured real-corpus ranking failure.
+
+    Bit-parallel Myers/Hyyro Levenshtein over the mold's cached
+    masks: identical distances to the cell-by-cell DP it replaced
+    (exhaustive gate research/slotfill/
+    structural_distance_bitparallel_e2e.py), O(|target|) bigint
+    steps per pair instead of O(|mold| * |target|) cells.
     """
-    mold_tokens = _mold_tokens(mold)
-    previous = list(range(len(target_tokens) + 1))
-    for i, (mold_kind, mold_text) in enumerate(mold_tokens, start=1):
-        current = [i]
-        for j, (target_kind, target_text) in enumerate(target_tokens, start=1):
-            if mold_kind == "slot":
-                substitution = 0 if target_kind == mold_text else 1
-            else:
-                substitution = 0 if mold_text == target_text else 1
-            current.append(
-                min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + substitution)
-            )
-        previous = current
-    return previous[-1]
+    literal_masks, slot_masks, all_bits, top_bit, score = \
+        mold._distance_masks
+    if score == 0:
+        return len(target_tokens)
+    literal_get = literal_masks.get
+    slot_get = slot_masks.get
+    positive = all_bits
+    negative = 0
+    for target_kind, target_text in target_tokens:
+        equal = literal_get(target_text, 0) | slot_get(target_kind, 0)
+        x_vertical = equal | negative
+        x_horizontal = (((equal & positive) + positive) ^ positive) | equal
+        positive_horizontal = negative | ~(x_horizontal | positive)
+        negative_horizontal = positive & x_horizontal
+        if positive_horizontal & top_bit:
+            score += 1
+        if negative_horizontal & top_bit:
+            score -= 1
+        positive_horizontal = ((positive_horizontal << 1) | 1) & all_bits
+        negative_horizontal = (negative_horizontal << 1) & all_bits
+        positive = (negative_horizontal
+                    | ~(x_vertical | positive_horizontal)) & all_bits
+        negative = positive_horizontal & x_vertical
+    return score
 
 
 # Methods whose result is a builtin str/bytes value regardless of the
@@ -4020,6 +4322,7 @@ def _degenerate(rendered: str) -> bool:
     return False
 
 
+@functools.lru_cache(maxsize=8192)
 def _type_implausible(rendered: str) -> bool:
     """True when a candidate line cannot type-check for builtin str/bytes.
 
@@ -4029,7 +4332,18 @@ def _type_implausible(rendered: str) -> bool:
     unsupported operator (``chain / 'x'``, ``chain - name``), text plus a
     number, or text times text/float. Unknown-typed expressions are never
     flagged. Callers demote such candidates; they never exclude them.
+
+    Cached like ``_degenerate`` (pure str->bool; rendered repeats across
+    streams/lines/instances) with a substring prefilter: no quote means
+    no str/bytes literal or f-string, so without a text-returning method
+    name there is no statically known text result and the verdict is
+    False without parsing. Prefilter false positives only fall through
+    to the parse (gate: research/slotfill/type_implausible_cache_e2e.py).
     """
+    if "'" not in rendered and '"' not in rendered and not any(
+        name in rendered for name in _TEXT_RETURNING_METHODS
+    ):
+        return False
     try:
         tree = ast.parse(rendered.strip())
     except SyntaxError:
@@ -5315,7 +5629,15 @@ def propose_slotfill_repair(
         frequencies = Counter(dict(prepared_corpus.frequencies))
     else:
         molds, frequencies = _molds_and_frequencies(corpus)
-    values = _recall_values(instance.source, corpus, instance.test_source)
+    recall_counters = None
+    if prepared_corpus is not None and (
+            prepared_corpus.corpus_string_literals
+            or prepared_corpus.corpus_number_literals):
+        recall_counters = (
+            Counter(dict(prepared_corpus.corpus_string_literals)),
+            Counter(dict(prepared_corpus.corpus_number_literals)))
+    values = _recall_values(instance.source, corpus, instance.test_source,
+                            corpus_counters=recall_counters)
     test_strings, test_numbers = _assert_literals(instance.test_source)
     exception_names = list(
         dict.fromkeys(
@@ -5348,15 +5670,18 @@ def propose_slotfill_repair(
 
     all_fragments = (list(prepared_corpus.fragments) if prepared_corpus
                      else extract_fragments(molds, frequencies))
-    donor_fragments = [
-        fragment
-        for fragment in all_fragments
-        if fragment.kind == "binary_operator"
-    ] + [
-        fragment
-        for fragment in all_fragments
-        if fragment.kind == "attribute_call"
-    ][:_MAX_ATTRIBUTE_FRAGMENTS]
+    donor_fragments = tuple(
+        [
+            fragment
+            for fragment in all_fragments
+            if fragment.kind == "binary_operator"
+        ]
+        + [
+            fragment
+            for fragment in all_fragments
+            if fragment.kind == "attribute_call"
+        ][:_MAX_ATTRIBUTE_FRAGMENTS]
+    )
     # Bare attribute access (``.name``) is an anchored-insertion donor
     # only; splicing it into mold composition would flood that stream.
     anchored_donor_fragments = [
@@ -5392,40 +5717,64 @@ def propose_slotfill_repair(
         if re.fullmatch(r"['\"][A-Za-z_][A-Za-z0-9_]*['\"]", literal):
             anchored_intent_words.update(re.findall(r"[a-z]+", literal.lower()))
 
+    # Memoised by attribute (intent_memo_e2e): intent_words and
+    # anchored_intent_words are fixed once built above, the result
+    # depends only on fragment.attribute, and the composed sort /
+    # entries / per-line anchored sort re-asked it ~12k times per
+    # 3 proposes. Other word sets bypass the memo.
+    _intent_memo: dict[tuple[str | None, bool], bool] = {}
+
     def fragment_intent(
         fragment: Fragment, words: set[str] | None = None
     ) -> bool:
+        anchored = words is anchored_intent_words
         if words is None:
             words = intent_words
-        attribute = fragment.attribute
-        return bool(
-            attribute
-            and len(attribute) >= 3
-            and any(
-                len(word) >= 3 and (attribute in word or word in attribute)
-                for word in words
+        elif not anchored and words is not intent_words:
+            attribute = fragment.attribute
+            return bool(
+                attribute
+                and len(attribute) >= 3
+                and any(
+                    len(word) >= 3
+                    and (attribute in word or word in attribute)
+                    for word in words
+                )
             )
-        )
+        key = (fragment.attribute, anchored)
+        cached = _intent_memo.get(key)
+        if cached is None:
+            attribute = fragment.attribute
+            cached = bool(
+                attribute
+                and len(attribute) >= 3
+                and any(
+                    len(word) >= 3
+                    and (attribute in word or word in attribute)
+                    for word in words
+                )
+            )
+            _intent_memo[key] = cached
+        return cached
 
     def composition_penalty(fragment: Fragment) -> int:
         return _COMPOSITION_PENALTY - (
             _INTENT_BONUS if fragment_intent(fragment) else 0
         )
 
-    def token_weight(token: str) -> float:
-        return math.log((total_molds + 1) / (document_frequency[token] + 1)) + 1.0
+    # IDF weights precomputed once per propose (same float
+    # expression as the per-token math.log it replaces; tokens
+    # absent from the corpus -- target-line molds -- keep the
+    # df=0 weight). Gate: rank_consolidation_e2e.
+    token_weights = {
+        token: math.log((total_molds + 1) / (count + 1)) + 1.0
+        for token, count in document_frequency.items()
+    }
+    unseen_token_weight = math.log(total_molds + 1) + 1.0
 
     def statement_kind(text: str) -> str:
         head = text.strip().split(" ")[0].rstrip(":") if text.strip() else ""
         return head if keyword.iskeyword(head) else "expr"
-
-    def mold_kind(mold: Mold) -> str:
-        # A mold starting with a slot is an assignment/expression shape; it
-        # must not replace a keyword-headed line (and vice versa).
-        first = mold.parts[0].strip() if mold.parts else ""
-        if not first:
-            return "expr"
-        return statement_kind(first)
 
     # Search return lines first (most single-line repairs live there), then
     # assignments, then the rest; original order within each group. This is
@@ -5443,6 +5792,21 @@ def propose_slotfill_repair(
     # best-first by (mold rank + combination index): the best mold is tried
     # on every line, and its first combinations everywhere, before worse
     # molds or deeper combinations consume the budget.
+    # Anchored order does not depend on the line; sort once
+    # (intent_memo_e2e) instead of per eligible line.
+    anchored_fragments = sorted(
+        anchored_donor_fragments,
+        # Intent-named fragments first; then attribute calls before
+        # bare accesses (measured: interleaving accesses by frequency
+        # delayed the .lower() insertion and cost +27 candidates on
+        # the _is_ignored history target), frequency within each.
+        key=lambda fragment: (
+            not fragment_intent(fragment, anchored_intent_words),
+            fragment.kind != "attribute_call",
+            -fragment.frequency,
+            fragment.shape,
+        ),
+    )
     scope_helpers = _scope_helpers(instance.source)
     scope_signatures = _scope_helper_signatures(instance.source)
     scope_constants = _scope_constants(instance.source)
@@ -5458,26 +5822,40 @@ def propose_slotfill_repair(
         typed_target = _typed_tokens(line.strip())
         kind = statement_kind(line)
 
+        rank_cache: dict[
+            tuple[Mold, int, int | None],
+            tuple[int, float, int, int, tuple[str, ...]]] = {}
+
         def rank_key(
             mold: Mold,
             *,
             distance_penalty: int = 0,
             frequency: int | None = None,
         ) -> tuple[int, float, int, int, tuple[str, ...]]:
+            # sorted() computes each key once, but entries below
+            # re-asked for the top/composed keys; cache per line.
+            cache_key = (mold, distance_penalty, frequency)
+            cached = rank_cache.get(cache_key)
+            if cached is not None:
+                return cached
             overlap = mold.literal_tokens & target_tokens
-            return (
+            key = (
                 _structural_distance(mold, typed_target) + distance_penalty,
-                -sum(token_weight(token) for token in overlap),
+                -sum(token_weights.get(token, unseen_token_weight)
+                     for token in overlap),
                 -(frequencies[mold] if frequency is None else frequency),
                 len(mold.slot_types),
                 mold.parts,
             )
+            rank_cache[cache_key] = key
+            return key
 
         ranked = sorted(
             (
                 mold
                 for mold in molds
-                if mold_kind(mold) == kind and mold.literal_tokens & target_tokens
+                if mold.statement_kind == kind
+                and mold.literal_tokens & target_tokens
             ),
             key=rank_key,
         )
@@ -5501,9 +5879,7 @@ def propose_slotfill_repair(
                 shape = "".join(mold.parts)
                 if shape in single_mold_shapes:
                     continue
-                if not target_attributes <= set(
-                    re.findall(r"\.([A-Za-z_]\w*)\s*\(", shape)
-                ):
+                if not target_attributes <= mold.call_attributes:
                     continue  # additive only: keep the existing chain calls
                 existing = composed.get(shape)
                 if existing is None or fragment.frequency > existing[1].frequency:
@@ -5547,7 +5923,7 @@ def propose_slotfill_repair(
                     else 0,
                     "mold_rank": mold_rank,
                     "kind": kind,
-                    "rendered": _instantiations(mold, values),
+                    "rendered": _LazyInstantiations(mold, values),
                     "next_combo": 0,
                 }
             )
@@ -5556,19 +5932,6 @@ def propose_slotfill_repair(
         # They rank in a minimal-edit tier rather than by mold ordinal:
         # every other token is the original, unlike a mold instantiation
         # that re-rolls all slots. Docstring-intent fragments first.
-        anchored_fragments = sorted(
-            anchored_donor_fragments,
-            # Intent-named fragments first; then attribute calls before
-            # bare accesses (measured: interleaving accesses by frequency
-            # delayed the .lower() insertion and cost +27 candidates on
-            # the _is_ignored history target), frequency within each.
-            key=lambda fragment: (
-                not fragment_intent(fragment, anchored_intent_words),
-                fragment.kind != "attribute_call",
-                -fragment.frequency,
-                fragment.shape,
-            ),
-        )
         # Swap neighbours rank earlier than the other anchored edits:
         # finite, donor-free, single-token (see _SWAP_RANK). Two-edit
         # pairs rank behind the single edits (see _ANCHORED_PAIR_RANK).
