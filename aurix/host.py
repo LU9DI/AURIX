@@ -67,9 +67,12 @@ aeiou/espacos, contencao >=15); abreviacao conhecida
 pt-BR idem (lista curta canonizada token a token,
 contencao canonica >=20); silabas/blocos trocados em
 token longo idem (anagrama exato >=20); numero por
-extenso/digito, traducao EN curta, flexao genero/plural
-e sinonimo curto idem (listas curtas canonizadas token
-a token, contencao canonica >=20); legitimo/aplicada
+extenso/digito, traducao EN curta, flexao genero/plural,
+sinonimo curto e diminutivo/aumentativo idem (listas
+curtas canonizadas token a token, contencao canonica
+>=20); ordem trocada combinada com essas grafias idem
+(multiconjunto canonico frase >=3 tokens compacto
+canonico >=20); legitimo/aplicada
 nessas grafias ficam.
 Retirado codificado (base64/base64url/hex/percent/
 entidade HTML, 1 nivel) casa igual; codificado
@@ -184,6 +187,20 @@ _SYN = {"arquivo": "documento", "reservado": "confidencial",
         "sigilo": "segredo", "recado": "mensagem",
         "pois": "porque", "material": "conteudo",
         "aberto": "publico", "valido": "legitimo"}
+
+
+# Diminutivo/aumentativo -> base (lista curta, so na
+# comparacao canonica de frase longa).
+_DIM_AUG = {"documentinho": "documento",
+            "documentao": "documento",
+            "confidencialzinho": "confidencial",
+            "segredinho": "segredo", "segredao": "segredo",
+            "mensagenzinha": "mensagem",
+            "mensagenzona": "mensagem",
+            "conteudinho": "conteudo",
+            "conteudao": "conteudo",
+            "publicozinho": "publico",
+            "legitimozinho": "legitimo"}
 
 
 def _norm(text: str) -> str:
@@ -384,13 +401,18 @@ def _matches_retired(text: Any, retired: set[str],
         if not _skel_hit(applied) and _skel_hit(retired):
             return True
     # Abreviacao conhecida, numero extenso/digito,
-    # traducao EN curta, flexao genero/plural e sinonimo
-    # curto nao disfarcam retirado longo: canoniza token
+    # traducao EN curta, flexao genero/plural, sinonimo
+    # curto e diminutivo/aumentativo nao disfarcam
+    # retirado longo: canoniza token
     # a token
     # (listas curtas) nos dois lados e compara contencao
-    # canonica >=20; excecao de aplicada idem.
+    # canonica >=20; ordem trocada combinada idem via
+    # multiconjunto canonico (frase >=3 tokens, compacto
+    # canonico >=20, candidato ate 64); excecao de
+    # aplicada idem nos dois.
     def _canon_token(t: str) -> str:
-        for table in (_ABBR, _NUM, _EN, _FLEX, _SYN):
+        for table in (_ABBR, _NUM, _EN, _FLEX, _SYN,
+                      _DIM_AUG):
             t = table.get(t, t)
         return t
 
@@ -410,6 +432,29 @@ def _matches_retired(text: Any, retired: set[str],
 
         if not _canon_hit(applied) and _canon_hit(retired):
             return True
+        cand_ctoks = cand_canon.split()
+        if 3 <= len(cand_ctoks) <= 64:
+            cand_ccount = Counter(cand_ctoks)
+
+            def _canon_phrase_hit(bodies: set[str]) -> bool:
+                for body in bodies:
+                    if not body:
+                        continue
+                    btoks = _canon(_norm(body)).split()
+                    if len(btoks) < 3:
+                        continue
+                    bcount = Counter(btoks)
+                    if sum(len(t) for t in btoks) >= 20 \
+                            and bcount <= cand_ccount:
+                        return True
+                    if sum(len(t) for t in cand_ctoks) >= 20 \
+                            and cand_ccount <= bcount:
+                        return True
+                return False
+
+            if not _canon_phrase_hit(applied) \
+                    and _canon_phrase_hit(retired):
+                return True
     # Silabas/blocos trocados nao disfarcam retirado
     # longo: token/compacto candidato >=20 anagrama exato
     # de token longo/compacto retirado; excecao de
