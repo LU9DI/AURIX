@@ -14,7 +14,15 @@ cerebro tem de estar sanitizado; ledger/idempotencia da sessao sob o
 checksum dela), exige consistencia cruzada (bundle 'aplicada' tem o
 payload exato no indice compartilhado) e volta OFFLINE: bracos,
 transportes e aparelho sao injetados pelo host, nunca persistidos.
-Nada reaplica nem reexecuta no restore. Relogio monotonico: toda
+Nada reaplica nem reexecuta no restore. Cache obsoleto: transicao
+aplicada->nao-aplicada (revogacao/supersessao/despinagem, via
+receive/frames/contato/promote/revalidate) purga do cache semantico
+copia de corpo exato do payload que saiu; restore idem p/ revogada
+e aplicada que nao sobreviveu a reavaliacao. Corpo diferente/manual
+fica; forjado nao censura. Reaprendizado: braco que devolve corpo
+exato retirado (revogada/substituida/despinada) nao volta ao
+cache/indice 'aprendido' nem a resposta (bloqueado_revogado,
+outbound honesto; flush idem). Relogio monotonico: toda
 entrada com ``now`` valida tipo/faixa e recusa rollback (now menor
 que o maior ja observado) sem mutar nada -- sem piso, replay com
 relogio para tras ressuscitaria bundle expirado/podado, doc de
@@ -84,6 +92,49 @@ class AurixHost:
         self._check_now(now)
         self._last_now = now
 
+    def _applied_bodies(self) -> dict[str, str]:
+        return {bid: r["bundle"]["payload"]["body"]
+                for bid, r in self.acl._store.items()
+                if r["state"] == "aplicada"}
+
+    def _purge_stale_cache(self, before: dict[str, str]) -> int:
+        still = set(self._applied_bodies().values())
+        gone = {body for bid, body in before.items()
+                if self.acl.state_of(bid) != "aplicada"} - still
+        return self.brain.cache.purge_bodies(gone) if gone else 0
+
+    def _retired_bodies(self) -> set[str]:
+        retired = {r["bundle"]["payload"]["body"]
+                   for r in self.acl._store.values()
+                   if (r["state"] == "revogada" and not
+                       r["bundle"]["payload"].get("revoked"))
+                   or (r["state"] == "confiavel"
+                       and r["reason"] == "substituida")
+                   or (r["state"] == "verificada"
+                       and r["reason"] == "proveniencia_revogada")}
+        return retired - set(self._applied_bodies().values())
+
+    def _suppress_retired(self, result: dict[str, Any]
+                          ) -> dict[str, Any]:
+        retired = self._retired_bodies()
+        if not retired:
+            return result
+        self.brain.cache.purge_bodies(retired)
+        for (source, cid), entry in list(
+                self.session.index._entries.items()):
+            if source == "aprendido" and entry["body"] in retired:
+                try:
+                    self.session.index.remove(source, cid)
+                except (ValueError, AttributeError):
+                    pass
+        answer = result.get("answer")
+        if result.get("status") == "ok" and isinstance(answer, str) \
+                and any(answer == body[:600] for body in retired):
+            return {"status": "bloqueado_revogado", "origin": "local",
+                    "answer": None, "sources": [],
+                    "outbound": bool(result.get("outbound"))}
+        return result
+
     # Auditoria unica host=sessao (anel limitado, descartes
     # contados); ids/contagens apenas, nunca payload/texto.
     @property
@@ -112,11 +163,17 @@ class AurixHost:
     def receive_bundle(self, bundle: Any, *, now: int,
                        via: str = "contato") -> dict[str, Any]:
         self._advance_now(now)
+        before = self._applied_bodies()
         result = self.acl.receive(bundle, now=now, via=via)
+        purged = self._purge_stale_cache(before)
+        if purged:
+            result = {**result, "cache_purged": purged}
         entry = {"kind": "acl", "bundle_id": result["bundle_id"],
                  "state": result["state"]}
         if result.get("evicted"):
             entry["evicted"] = result["evicted"]
+        if result.get("cache_purged"):
+            entry["cache_purged"] = result["cache_purged"]
         self.session.log_audit(entry)
         return result
 
@@ -124,8 +181,12 @@ class AurixHost:
                        now: int) -> dict[str, int]:
         """Broadcast passivo: so entra, nenhum retorno ao emissor."""
         self._advance_now(now)
+        before = self._applied_bodies()
         counts = PassiveReceiver(self.acl).receive_frames(frames,
                                                           now=now)
+        purged = self._purge_stale_cache(before)
+        if purged:
+            counts = {**counts, "cache_purged": purged}
         self.session.log_audit({"kind": "broadcast", **counts})
         return counts
 
@@ -144,7 +205,13 @@ class AurixHost:
         other._check_now(now)
         self._advance_now(now)
         other._advance_now(now)
+        before, other_before = (self._applied_bodies(),
+                                other._applied_bodies())
         moved = self.acl.contact(other.acl, now=now)
+        purged = self._purge_stale_cache(before) \
+            + other._purge_stale_cache(other_before)
+        if purged:
+            moved = {**moved, "cache_purged": purged}
         self.session.log_audit({"kind": "contato", "peer": other.name,
                            **moved})
         return moved
@@ -181,15 +248,24 @@ class AurixHost:
         fora e so destino compativel aplica no indice do cerebro.
         """
         self._advance_now(now)
+        before = self._applied_bodies()
         promoted = self.acl.promote_pending(now=now)
-        self.session.log_audit({"kind": "promocao", "promoted": promoted})
+        purged = self._purge_stale_cache(before)
+        entry = {"kind": "promocao", "promoted": promoted}
+        if purged:
+            entry["cache_purged"] = purged
+        self.session.log_audit(entry)
         return promoted
 
     def revalidate_trust(self, *, now: int) -> dict[str, int]:
         """Pin removido/rotacao: rebaixa despinado e tira do indice
         do cerebro; auditoria so contagens."""
         self._advance_now(now)
+        before = self._applied_bodies()
         result = self.acl.revalidate_trust(now=now)
+        purged = self._purge_stale_cache(before)
+        if purged:
+            result = {**result, "cache_purged": purged}
         self.session.log_audit({"kind": "revalidacao", **result})
         return result
 
@@ -212,7 +288,7 @@ class AurixHost:
     # -- cerebro offline / bracos sob demanda --------------------------
     def ask(self, query: str, *, now: int) -> dict[str, Any]:
         self._advance_now(now)
-        result = self.brain.ask(query, now=now)
+        result = self._suppress_retired(self.brain.ask(query, now=now))
         self.session.log_audit({"kind": "pergunta",
                            "status": result["status"],
                            "origin": result["origin"],
@@ -239,7 +315,8 @@ class AurixHost:
         else:
             result = {"online": True,
                       "session": self.session.flush(now=now),
-                      "brain": [r["status"] for r in
+                      "brain": [self._suppress_retired(r)["status"]
+                                for r in
                                 self.brain.flush_pending(now=now)]}
         self.session.log_audit({"kind": "flush", "online": self.online})
         return result
@@ -341,6 +418,43 @@ class AurixHost:
                     or entry["links"] != payload["links"]:
                 raise ValueError(
                     "applied bundle missing/divergent in shared index")
+        # Cache nao revive o que o indice ja nao serve: copia exata
+        # de revogada ou de aplicada alegada que nao sobreviveu.
+        still = {r["bundle"]["payload"]["body"]
+                 for r in acl._store.values()
+                 if r["state"] == "aplicada"}
+        gone = {r["bundle"]["payload"]["body"]
+                for r in acl._store.values()
+                if r["state"] == "revogada"
+                and not r["bundle"]["payload"].get("revoked")}
+        gone |= {rec["bundle"]["payload"]["body"]
+                 for rec in state["acl"]["records"]
+                 if isinstance(rec, dict)
+                 and rec.get("state") == "aplicada"
+                 and isinstance(rec.get("bundle"), dict)
+                 and acl.state_of(rec["bundle"].get("bundle_id"))
+                 != "aplicada"}
+        brain.cache.purge_bodies(gone - still)
+        for rec in state["acl"]["records"]:
+            if not isinstance(rec, dict) \
+                    or rec.get("state") != "aplicada" \
+                    or not isinstance(rec.get("bundle"), dict) \
+                    or acl.state_of(rec["bundle"].get("bundle_id")) \
+                    == "aplicada":
+                continue
+            payload = rec["bundle"]["payload"]
+            if payload["body"] in still:
+                continue
+            entry = session.index.get(payload["source"],
+                                      payload["id"])
+            if entry is not None and entry["title"] == payload["title"] \
+                    and entry["body"] == payload["body"] \
+                    and entry["links"] == payload["links"]:
+                try:
+                    session.index.remove(payload["source"],
+                                         payload["id"])
+                except (ValueError, AttributeError):
+                    pass
         host = cls(session=session, acl=acl, brain=brain,
                    audit_capacity=audit_capacity)
         # Piso restaurado; snapshot antigo adota o now do restore.

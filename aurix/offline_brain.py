@@ -222,6 +222,15 @@ class SemanticCache:
                                "score": round(score, 4)})
         return sorted(scored, key=lambda d: -d["score"])[:limit]
 
+    def purge_bodies(self, bodies: set[str]) -> int:
+        """Remove docs com corpo EXATO em ``bodies`` (copia de
+        conteudo revogado/substituido/despinado); diferente fica."""
+        stale = [doc_id for doc_id, d in self._docs.items()
+                 if d["body"] in bodies]
+        for doc_id in stale:
+            del self._docs[doc_id]
+        return len(stale)
+
     def expire_sweep(self, *, now: int) -> int:
         """Manutencao explicita: poda doc alem do TTL (invisivel na
         busca, mas ocupava capacidade); retorna quantos sairam."""
