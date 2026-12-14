@@ -32,12 +32,14 @@ research/single_surface_navigation_e2e.py (local fixtures).
 
 from __future__ import annotations
 
+import pathlib
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 from collections import OrderedDict
 from urllib.parse import parse_qsl, urlparse
 
+from aurix.instruction_guard import sanitize_page_content
 from aurix.offline import offline_enabled
 from aurix.providers.base import Provider
 from aurix.research import _domain_is_allowed, fetch_authorized_public_url
@@ -241,11 +243,13 @@ class NavigationSession:
         self._check(url)
         # Fetch (robots fail-closed inside) before mutating state.
         page = self._fetch(url, allowed_domains=self.allowed_domains)
-        space = Space(url=url,
-                      content=str(page.get("content", ""))[:200000],
+        sanitized = sanitize_page_content(
+            str(page.get("content", ""))[:200000])
+        space = Space(url=url, content=sanitized["content"],
                       links=[str(link) for link in
                              list(page.get("links", []))[:200]],
                       tab=as_tab)
+        space.flagged_page_instructions = len(sanitized["flagged"])
         self.spaces.append(space)
         self._current = len(self.spaces) - 1
         return space
@@ -335,6 +339,11 @@ class EmbeddedSurface:
                 "links": links[:200]}
         self.spaces: list[Space] = []
         self._current = -1
+        self._index = None
+        self._cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self.prefetch_hits = 0
+        self._history: list[int] = []
+        self._hpos = -1
 
     @classmethod
     def from_index(cls, index: Any, *, host: str | None = None
@@ -365,7 +374,8 @@ class EmbeddedSurface:
         return {"component": "aurix-surface", "host": self.host,
                 "interface_version": self.INTERFACE_VERSION,
                 "capabilities": ["single-surface", "optional-tab",
-                                 "offline-local-content"]}
+                                 "offline-local-content",
+                                 "predictive-prefetch", "back-forward"]}
 
     @property
     def tabs(self) -> list[Space]:
@@ -377,6 +387,82 @@ class EmbeddedSurface:
             return self.spaces[self._current]
         return None
 
+    def _lookup(self, content_id: str) -> dict[str, Any] | None:
+        """Live index wins over the creation snapshot (host sees new
+        content registered after embedding); links qualified."""
+        if self._index is not None:
+            entries = {f"{e['source']}--{e['id']}": e
+                       for e in self._index.entries()}
+            entry = entries.get(content_id)
+            if entry is not None:
+                return {"title": entry["title"], "body": entry["body"],
+                        "links": [self._qualify(link, entry["source"],
+                                                entries)
+                                  for link in entry["links"]]}
+        return self._content.get(content_id)
+
+    @staticmethod
+    def _qualify(link: str, source: str, entries: dict) -> str:
+        if link in entries:
+            return link
+        same = f"{source}--{link}"
+        if same in entries:
+            return same
+        matches = [q for q in entries if q.endswith(f"--{link}")]
+        return matches[0] if len(matches) == 1 else same
+
+    def cache_size(self) -> int:
+        return len(self._cache)
+
+    def prefetch(self, *, limit: int = 16) -> int:
+        """Predictive: current links, then backlinks, then title-term
+        search hits; bounded LRU cache, local only, no fetch."""
+        if type(limit) is not int or not 1 <= limit <= 64:
+            raise ValueError("prefetch limit must be an int in 1..64")
+        candidates: list[str] = []
+        current = self.current
+        if current is not None:
+            candidates += current.links
+            if self._index is not None:
+                for e in self._index.entries():
+                    qualified = f"{e['source']}--{e['id']}"
+                    links = [l if "--" in l else f"{e['source']}--{l}"
+                             for l in e["links"]]
+                    if current.url in links:
+                        candidates.append(qualified)
+                title = (self._lookup(current.url) or {}).get("title", "")
+                for hit in self.search(title, limit=limit):
+                    candidates.append(f"{hit['source']}--{hit['id']}")
+        added = 0
+        for candidate in candidates:
+            if candidate in self._cache or \
+                    (current is not None and candidate == current.url):
+                continue
+            entry = self._lookup(candidate)
+            if entry is None:
+                continue
+            self._cache[candidate] = entry
+            added += 1
+            while len(self._cache) > limit:
+                self._cache.popitem(last=False)
+            if len(self._cache) >= limit:
+                break
+        return added
+
+    def back(self) -> Space:
+        if self._hpos <= 0:
+            raise ValueError("no previous space")
+        self._hpos -= 1
+        self._current = self._history[self._hpos]
+        return self.spaces[self._current]
+
+    def forward(self) -> Space:
+        if self._hpos >= len(self._history) - 1:
+            raise ValueError("no next space")
+        self._hpos += 1
+        self._current = self._history[self._hpos]
+        return self.spaces[self._current]
+
     def open(self, content_id: str, *, as_tab: bool = False) -> Space:
         if type(as_tab) is not bool:
             raise ValueError("as_tab must be a bool")
@@ -384,16 +470,24 @@ class EmbeddedSurface:
             raise PermissionError(
                 "embedded surface serves local content only; "
                 "external URLs are never fetched")
-        if not isinstance(content_id, str) or \
-                content_id not in self._content:
+        entry = self._lookup(content_id) \
+            if isinstance(content_id, str) else None
+        if entry is None:
             raise ValueError("unknown local content id")
         if len(self.spaces) >= self._MAX_SPACES:
             raise ValueError("space limit reached")
-        entry = self._content[content_id]
-        space = Space(url=content_id, content=entry["body"],
+        if content_id in self._cache:
+            self.prefetch_hits += 1
+            self._cache.move_to_end(content_id)
+        sanitized = sanitize_page_content(entry["body"])
+        space = Space(url=content_id, content=sanitized["content"],
                       links=list(entry["links"]), tab=as_tab)
+        space.flagged_page_instructions = len(sanitized["flagged"])
         self.spaces.append(space)
         self._current = len(self.spaces) - 1
+        del self._history[self._hpos + 1:]
+        self._history.append(self._current)
+        self._hpos = len(self._history) - 1
         return space
 
     def follow_link(self, index: int, *, as_tab: bool = False) -> Space:
@@ -415,9 +509,84 @@ class EmbeddedSurface:
         """JSON-safe snapshot the host renders; no host code here."""
         return {
             "spaces": [{"id": s.url,
-                        "title": self._content[s.url]["title"],
+                        "title": (self._lookup(s.url) or
+                                  {"title": ""})["title"],
                         "body": s.content, "links": list(s.links),
+                        "flagged_page_instructions":
+                            getattr(s, "flagged_page_instructions", 0),
                         "tab": s.tab} for s in self.spaces],
             "tabs": [s.url for s in self.tabs],
             "current": self.current.url if self.current else None,
         }
+
+
+class LocalMeshPeer:
+    """Explicit local mesh: anti-entropy sync between configured
+    peers only (no discovery, registry, or central service).
+    Replicas travel as compressed checksum frames (interface);
+    sync is idempotent and conflict-atomic via the index."""
+
+    def __init__(self, name: str, index: Any) -> None:
+        if not isinstance(name, str) or not _ID_RE.fullmatch(name):
+            raise ValueError("invalid mesh peer name")
+        self.name, self.index = name, index
+
+    @staticmethod
+    def _push(source: Any, target: Any) -> int:
+        have = {(e["source"], e["id"]) for e in target.entries()}
+        missing = [e for e in source.entries()
+                   if (e["source"], e["id"]) not in have]
+        if not missing:
+            return 0
+        from aurix.content_index import ContentIndex
+        subset = ContentIndex()
+        for e in missing:
+            subset.register(e["source"], e["id"], title=e["title"],
+                            body=e["body"], links=list(e["links"]))
+        return target.import_frames(subset.export_frames())
+
+    def sync_with(self, other: "LocalMeshPeer") -> int:
+        """Bidirectional replica sync; returns entries transferred."""
+        return self._push(self.index, other.index) + \
+            self._push(other.index, self.index)
+
+    @classmethod
+    def gossip_round(cls, peers: list["LocalMeshPeer"]) -> int:
+        """One ring round over explicit peers; returns sync count."""
+        if len(peers) < 2:
+            raise ValueError("mesh needs at least 2 explicit peers")
+        for i, peer in enumerate(peers):
+            peer.sync_with(peers[(i + 1) % len(peers)])
+        return len(peers)
+
+
+class FileDropChannel:
+    """Alternative channel: frames as files in a local directory
+    (sneakernet/USB/shared folder). No network; tampering is
+    caught by frame checksums at import, atomically."""
+
+    def __init__(self, directory: Any) -> None:
+        self.directory = pathlib.Path(directory)
+
+    def write_frames(self, frames: list[str]) -> int:
+        if not isinstance(frames, list) or not frames or len(frames) > 1000 \
+                or not all(isinstance(f, str) and len(f) <= 12000
+                           for f in frames):
+            raise ValueError("frames must be 1..1000 texts <= 12000 chars")
+        self.directory.mkdir(parents=True, exist_ok=True)
+        for i, frame in enumerate(frames):
+            tmp = self.directory / f".frame-{i:04d}.tmp"
+            tmp.write_text(frame)
+            tmp.replace(self.directory / f"frame-{i:04d}.json")
+        return len(frames)
+
+    def read_frames(self) -> list[str]:
+        files = sorted(self.directory.glob("frame-*.json"))
+        if not files or len(files) > 1000:
+            raise ValueError("no frames in file-drop directory")
+        frames = []
+        for f in files:
+            if f.stat().st_size > 12000:
+                raise ValueError("frame file too large")
+            frames.append(f.read_text())
+        return frames

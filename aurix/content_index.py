@@ -14,8 +14,12 @@ and imports are atomic (conflict -> nothing is imported).
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 import re
+import zlib
 from collections import Counter
 from typing import Any
 
@@ -53,6 +57,32 @@ class ContentIndex:
 
     def __init__(self) -> None:
         self._entries: dict[tuple[str, str], dict[str, Any]] = {}
+        # Inverted index: term -> {key: score}; _seq keeps stable order.
+        self._postings: dict[str, dict[tuple[str, str], int]] = {}
+        self._seq: dict[tuple[str, str], int] = {}
+
+    def _index_entry(self, entry: dict[str, Any]) -> None:
+        key = (entry["source"], entry["id"])
+        self._seq[key] = len(self._seq)
+        scores: Counter = Counter()
+        for t in _TOKEN_RE.findall(entry["title"].lower()):
+            scores[t] += 10
+        for t in _TOKEN_RE.findall(entry["body"].lower()):
+            scores[t] += 1
+        for term, score in scores.items():
+            self._postings.setdefault(term, {})[key] = score
+
+    def _clone(self) -> "ContentIndex":
+        other = ContentIndex()
+        for entry in self._entries.values():
+            other.register(entry["source"], entry["id"],
+                           title=entry["title"], body=entry["body"],
+                           links=list(entry["links"]))
+        return other
+
+    def _absorb(self, other: "ContentIndex") -> None:
+        self._entries, self._postings, self._seq = (
+            other._entries, other._postings, other._seq)
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -69,6 +99,7 @@ class ContentIndex:
         if len(self._entries) >= _MAX_ENTRIES:
             raise ValueError("content index limit reached")
         self._entries[key] = entry
+        self._index_entry(entry)
 
     def get(self, source: str, content_id: str) -> dict[str, Any] | None:
         entry = self._entries.get((source, content_id))
@@ -88,17 +119,18 @@ class ContentIndex:
         terms = _TOKEN_RE.findall(query.lower())
         if not terms:
             return []
-        scored: list[tuple[int, dict[str, Any]]] = []
-        for entry in self._entries.values():
-            title = Counter(_TOKEN_RE.findall(entry["title"].lower()))
-            body = Counter(_TOKEN_RE.findall(entry["body"].lower()))
-            if all(title[t] + body[t] > 0 for t in terms):
-                score = sum(10 * title[t] + body[t] for t in terms)
-                scored.append((score, entry))
-        scored.sort(key=lambda pair: -pair[0])  # stable: insertion order
-        return [{"source": e["source"], "id": e["id"],
-                 "title": e["title"], "score": score}
-                for score, e in scored[:limit]]
+        postings = [self._postings.get(t, {}) for t in terms]
+        if any(not p for p in postings):
+            return []
+        keys = set(min(postings, key=len))
+        for p in postings:
+            keys &= set(p)
+        scored = sorted(
+            ((sum(p[k] for p in postings), self._seq[k], k) for k in keys),
+            key=lambda x: (-x[0], x[1]))
+        return [{"source": k[0], "id": k[1],
+                 "title": self._entries[k]["title"], "score": score}
+                for score, _, k in scored[:limit]]
 
     def export_manifest(self) -> str:
         return json.dumps({"version": 1, "entries": self.entries()},
@@ -136,5 +168,103 @@ class ContentIndex:
         new = {k: v for k, v in staged.items() if k not in self._entries}
         if len(self._entries) + len(new) > _MAX_ENTRIES:
             raise ValueError("content index limit reached; nothing imported")
-        self._entries.update(new)
+        for entry in new.values():
+            self._entries[(entry["source"], entry["id"])] = entry
+            self._index_entry(entry)
         return len(new)
+
+    # -- replica frames: compressed, checksummed, channel-agnostic --
+    # Interface only (stdlib zlib/base64/sha256); no code shared with
+    # Zion/HPSI/AEGIS. One frame fits one peer envelope (<=12000).
+    _FRAME_PAYLOAD = 8000
+    _MAX_DECOMPRESSED = 32_000_000
+
+    def export_frames(self) -> list[str]:
+        raw = json.dumps({"version": 1, "entries": self.entries()},
+                         ensure_ascii=False,
+                         separators=(",", ":")).encode()
+        payload = base64.b64encode(zlib.compress(raw, 9)).decode()
+        chunks = [payload[i:i + self._FRAME_PAYLOAD]
+                  for i in range(0, len(payload), self._FRAME_PAYLOAD)] or [""]
+        digest = hashlib.sha256(raw).hexdigest()
+        return [json.dumps(
+            {"v": 1, "kind": "aurix-frame", "id": digest[:16],
+             "seq": i, "total": len(chunks), "sha256": digest,
+             "payload": chunk}, separators=(",", ":"))
+            for i, chunk in enumerate(chunks)]
+
+    def import_frames(self, frames: Any) -> int:
+        """Atomic: any bad/missing/corrupt frame imports nothing."""
+        if not isinstance(frames, list) or not frames or len(frames) > 1000:
+            raise ValueError("frames must be a list of 1..1000")
+        parsed = []
+        for frame in frames:
+            if not isinstance(frame, str) or len(frame) > 12000:
+                raise ValueError("frame must be text <= 12000 chars")
+            try:
+                data = json.loads(frame)
+            except json.JSONDecodeError as exc:
+                raise ValueError("frame is not valid JSON") from exc
+            if not isinstance(data, dict) or set(data) != {
+                    "v", "kind", "id", "seq", "total", "sha256", "payload"} \
+                    or data["v"] != 1 or data["kind"] != "aurix-frame" \
+                    or type(data["seq"]) is not int \
+                    or type(data["total"]) is not int \
+                    or not isinstance(data["payload"], str) \
+                    or not isinstance(data["sha256"], str):
+                raise ValueError("invalid frame shape")
+            parsed.append(data)
+        first = parsed[0]
+        if len(parsed) != first["total"] or any(
+                d["id"] != first["id"] or d["total"] != first["total"]
+                or d["sha256"] != first["sha256"] for d in parsed) \
+                or sorted(d["seq"] for d in parsed) != list(range(first["total"])):
+            raise ValueError("incomplete or mixed frame set; nothing imported")
+        payload = "".join(d["payload"]
+                           for d in sorted(parsed, key=lambda d: d["seq"]))
+        try:
+            compressed = base64.b64decode(payload, validate=True)
+            obj = zlib.decompressobj()
+            raw = obj.decompress(compressed, self._MAX_DECOMPRESSED + 1)
+            if obj.unconsumed_tail:
+                raise ValueError('frame too large; nothing imported')
+        except (binascii.Error, zlib.error, ValueError) as exc:
+            raise ValueError("corrupt frame payload; nothing imported") from exc
+        if len(raw) > self._MAX_DECOMPRESSED or \
+                hashlib.sha256(raw).hexdigest() != first["sha256"]:
+            raise ValueError("frame checksum mismatch; nothing imported")
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError("frame content is not valid JSON") from exc
+        if not isinstance(data, dict) or set(data) != {"version", "entries"} \
+                or data["version"] != 1 \
+                or not isinstance(data["entries"], list):
+            raise ValueError("invalid frame content shape")
+        staged = self._clone()
+        added = 0
+        for raw_entry in data["entries"]:
+            chunk = json.dumps({"version": 1, "entries": [raw_entry]},
+                               ensure_ascii=False)
+            if len(chunk) > 12000:
+                # Large single entry: validate/register directly on clone.
+                if not isinstance(raw_entry, dict) or \
+                        set(raw_entry) & _CREDENTIAL_KEYS or \
+                        set(raw_entry) != _ENTRY_KEYS:
+                    raise ValueError("invalid frame entry")
+                entry = _validate(raw_entry["source"], raw_entry["id"],
+                                  raw_entry["title"], raw_entry["body"],
+                                  raw_entry["links"])
+                key = (entry["source"], entry["id"])
+                existing = staged._entries.get(key)
+                if existing is not None and existing != entry:
+                    raise ValueError("frame conflicts; nothing imported")
+                if existing is None:
+                    staged.register(entry["source"], entry["id"],
+                                    title=entry["title"], body=entry["body"],
+                                    links=entry["links"])
+                    added += 1
+            else:
+                added += staged.import_manifest(chunk)
+        self._absorb(staged)
+        return added
