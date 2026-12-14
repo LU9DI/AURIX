@@ -72,26 +72,33 @@ def test_opt_in_default_off_same_outcome_fewer_launches():
             experimental_sorted_toggle_late_slot=True)
 
 
-def test_batch_combines_with_score_band_rerank_fail_closed_others():
+def test_batch_combines_with_any_single_rerank_fail_closed_rest():
     corpus = ["def g(a, b):\n    return a + b\n"]
-    rerank = propose_slotfill_repair(INST, corpus, confirm=True,
-        max_candidates=50, experimental_score_band_rerank=True)
-    combo = propose_slotfill_repair(INST, corpus, confirm=True,
-        max_candidates=50, experimental_score_band_rerank=True,
-        experimental_oracle_batch=True)
-    assert combo["status"] == rerank["status"] == "verified_proposal"
-    assert combo["candidates_tried"] == rerank["candidates_tried"]
-    assert combo["oracle_test_executions"] == \
-        rerank["oracle_test_executions"]
-    assert [c["rendered"] for c in combo["candidate_records"]] == \
-        [c["rendered"] for c in rerank["candidate_records"]]
-    assert combo["oracle_subprocess_launches"] <= \
-        rerank["oracle_subprocess_launches"]
-    # Other re-rank/late-slot combos stay fail-closed.
-    for flag in ("experimental_kind_round_robin",
+    for flag in ("experimental_score_band_rerank",
+                 "experimental_kind_round_robin",
                  "experimental_min_edit_rerank",
-                 "experimental_diversity_rerank",
-                 "experimental_not_toggle_late_slot"):
-        with pytest.raises(ValueError):
-            propose_slotfill_repair(INST, corpus, confirm=True,
-                experimental_oracle_batch=True, **{flag: True})
+                 "experimental_line_round_robin",
+                 "experimental_kind_rr_head10",
+                 "experimental_diversity_rerank"):
+        rerank = propose_slotfill_repair(INST, corpus, confirm=True,
+            max_candidates=50, **{flag: True})
+        combo = propose_slotfill_repair(INST, corpus, confirm=True,
+            max_candidates=50, experimental_oracle_batch=True,
+            oracle_batch_size=25, **{flag: True})
+        assert combo["status"] == rerank["status"] == "verified_proposal"
+        assert combo["candidates_tried"] == rerank["candidates_tried"]
+        assert combo["oracle_test_executions"] == \
+            rerank["oracle_test_executions"]
+        assert [c["rendered"] for c in combo["candidate_records"]] == \
+            [c["rendered"] for c in rerank["candidate_records"]]
+        assert combo["oracle_subprocess_launches"] <= \
+            rerank["oracle_subprocess_launches"]
+    # Late-slot combos and two re-ranks at once stay fail-closed.
+    with pytest.raises(ValueError):
+        propose_slotfill_repair(INST, corpus, confirm=True,
+            experimental_oracle_batch=True,
+            experimental_not_toggle_late_slot=True)
+    with pytest.raises(ValueError):
+        propose_slotfill_repair(INST, corpus, confirm=True,
+            experimental_kind_rr_head10=True,
+            experimental_score_band_rerank=True)
