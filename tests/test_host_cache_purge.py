@@ -134,3 +134,32 @@ def test_retired_body_does_not_leave_via_ask_pending_or_flush():
     assert flushed["brain"] == ["ok"]
     assert sent == ["pergunta legitima xyzq"]
     assert not any("temaalfa" in q for q in host.brain.outbound)
+
+
+def test_retired_body_does_not_leave_via_consult_or_outbox():
+    host, calls, _ = make()
+    body = "temaalfa temabeta texto completo detalhado"
+    task = {"contexto": [f"resumo {body} fim"]}
+    host.receive_bundle(bundle("v1", {
+        "source": "fonte", "id": "doc-0", "title": "Doc",
+        "body": body, "links": []}), now=1000)
+    host.consult("agente-0", task, grant_id="root", now=1001,
+                 message_id="q-ret")  # offline, pre-retirada
+    host.consult("agente-0", "legitima xyzq", grant_id="root",
+                 now=1002, message_id="q-leg")
+    host.receive_bundle(bundle("t1", {
+        "source": "fonte", "id": "doc-0", "title": "", "body": "",
+        "links": [], "revoked": True}, created=1100), now=1100)
+    assert "temaalfa" not in host.session.outbox.export_json()
+    assert host.consult("agente-0", task, grant_id="root", now=1200,
+                        message_id="q-ret")["status"] \
+        == "bloqueado_revogado"  # replay nao volta
+    host.set_online(True)
+    budget = host.session.ledger.remaining("root")
+    assert host.consult("agente-0", task, grant_id="root", now=1300,
+                        message_id="q-on")["status"] \
+        == "bloqueado_revogado"
+    assert calls == []
+    assert host.session.ledger.remaining("root") == budget
+    flushed = host.flush(now=1400)
+    assert flushed["session"]["sent"] == 1 and calls == ["q-leg"]

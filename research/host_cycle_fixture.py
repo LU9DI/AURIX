@@ -40,10 +40,11 @@ def _transport(calls, handler=None):
 
 
 def make_host(name="no-a", calls=None, arm_fn=None, boundary=None,
+              transport_handler=None,
               acl_capacity=None, pending_capacity=None,
               cache_capacity=None, audit_capacity=None):
     calls = [] if calls is None else calls
-    card, transport = _transport(calls)
+    card, transport = _transport(calls, transport_handler)
     directory = AgentDirectory()
     directory.register(card)
     ledger = DelegationLedger(user_scopes={"consult", "operate"})
@@ -83,9 +84,10 @@ def make_host(name="no-a", calls=None, arm_fn=None, boundary=None,
 
 
 def restore_host(state, calls=None, arm_fn=None, boundary=None, now=2000,
+                 transport_handler=None,
                  audit_capacity=None):
     calls = [] if calls is None else calls
-    _, transport = _transport(calls)
+    _, transport = _transport(calls, transport_handler)
     arm = Arm("busca", "online",
               arm_fn or (lambda q: f"<p>{q} resposta</p>"))
     kwargs = {}

@@ -29,6 +29,14 @@ aplicada (versao nova citando a antiga) serve. Egresso: pergunta
 que casa com retirado nao enfileira offline nem sai p/ braco
 (bloqueado_revogado, outbound falso); retirada/flush/restore
 purgam pending/outbound que casam, pending legitimo fica.
+Consult idem: tarefa (texto/aninhada) que casa nao enfileira no
+outbox, nao sai pelo transporte, nao gasta orcamento nem volta
+em replay; retirada/flush/restore purgam outbox que casa.
+Resposta de consult que casa e suprimida (bloqueado_revogado,
+outbound honesto: transporte rodou) e o registro de
+idempotencia dela e purgado -- replay bloqueia de novo,
+nunca serve retirado cacheado ao chamador; retirada/flush/restore
+purgam registro ok que casa, legitimo replayavel fica.
 Relogio monotonico: toda
 entrada com ``now`` valida tipo/faixa e recusa rollback (now menor
 que o maior ja observado) sem mutar nada -- sem piso, replay com
@@ -135,6 +143,58 @@ def _purge_queue_matching(brain: Any, retired: set[str],
     return before - len(brain.pending)
 
 
+def _task_matches_retired(task: Any, retired: set[str],
+                          applied: set[str]) -> bool:
+    """Strings da tarefa (chaves/valores/aninhadas e juncao)."""
+    texts: list[str] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, str):
+            texts.append(value)
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                walk(key)
+                walk(item)
+        elif isinstance(value, (list, tuple, set)):
+            for item in value:
+                walk(item)
+
+    walk(task)
+    return any(_matches_retired(t, retired, applied)
+               for t in texts) or _matches_retired(
+                   " ".join(texts), retired, applied)
+
+
+def _purge_outbox_matching(session: Any, retired: set[str],
+                           applied: set[str]) -> int:
+    """Outbox com retirado nao persiste nem sai; queued id sai
+    do registro p/ nao virar replay fantasma."""
+    queue = session.outbox._queue
+    kept = [(m, g) for m, g in queue
+            if not _task_matches_retired(m.payload, retired, applied)]
+    kept_ids = {m.message_id for m, _ in kept}
+    removed = [m.message_id for m, _ in queue
+               if m.message_id not in kept_ids]
+    session.outbox._queue = kept
+    for mid in removed:
+        seen = session._seen.get(mid)
+        if seen is not None and seen.get("status") == "queued":
+            session._seen.pop(mid, None)
+    return len(queue) - len(kept)
+
+
+def _purge_seen_matching(session: Any, retired: set[str],
+                         applied: set[str]) -> int:
+    """Registro ok com payload retirado nao serve em replay."""
+    doomed = [mid for mid, seen in session._seen.items()
+              if seen.get("payload") is not None
+              and _task_matches_retired(seen["payload"], retired,
+                                        applied)]
+    for mid in doomed:
+        session._seen.pop(mid, None)
+    return len(doomed)
+
+
 class AurixHost:
     """Sessao + ACL + cerebro sobre o mesmo indice local."""
 
@@ -182,6 +242,8 @@ class AurixHost:
         if not gone:
             return 0
         _purge_queue_matching(self.brain, gone, still)
+        _purge_outbox_matching(self.session, gone, still)
+        _purge_seen_matching(self.session, gone, still)
         return _purge_cache_matching(self.brain.cache, gone, still)
 
     def _retired_bodies(self) -> set[str]:
@@ -197,6 +259,7 @@ class AurixHost:
         _purge_cache_matching(self.brain.cache, retired, applied)
         _purge_learned_matching(self.session.index, retired, applied)
         _purge_queue_matching(self.brain, retired, applied)
+        _purge_outbox_matching(self.session, retired, applied)
         answer = result.get("answer")
         if result.get("status") == "ok" and _matches_retired(
                 answer, retired, applied):
@@ -366,6 +429,7 @@ class AurixHost:
             _purge_learned_matching(self.session.index, retired,
                                     applied)
             _purge_queue_matching(self.brain, retired, applied)
+            _purge_outbox_matching(self.session, retired, applied)
             result = {"status": "bloqueado_revogado",
                       "origin": "local", "answer": None,
                       "sources": [], "outbound": False}
@@ -383,17 +447,51 @@ class AurixHost:
                 now: int, scope: str = "consult",
                 message_id: str | None = None) -> dict[str, Any]:
         self._advance_now(now)
-        return self.session.consult(
+        retired = self._retired_bodies()
+        applied = set(self._applied_bodies().values())
+        if retired and _task_matches_retired(task, retired, applied):
+            # Nao enfileira offline, nao sai online, nao gasta
+            # orcamento e replay pre-retirada nao volta.
+            _purge_cache_matching(self.brain.cache, retired, applied)
+            _purge_learned_matching(self.session.index, retired,
+                                    applied)
+            _purge_queue_matching(self.brain, retired, applied)
+            _purge_outbox_matching(self.session, retired, applied)
+            entry: dict[str, Any] = {
+                "kind": "consult", "status": "bloqueado_revogado"}
+            if isinstance(agent_id, str) and len(agent_id) <= 64 \
+                    and all(c.isalnum() or c in "_-"
+                            for c in agent_id):
+                entry["agent"] = agent_id
+            self.session.log_audit(entry)
+            return {"status": "bloqueado_revogado",
+                    "message_id": message_id,
+                    "agent_id": agent_id, "duplicate": False,
+                    "outbound": False}
+        result = self.session.consult(
             agent_id, task, grant_id=grant_id, now=now,
             online=self.online, scope=scope, message_id=message_id)
+        if retired and result.get("status") == "ok" \
+                and _task_matches_retired(result.get("payload"),
+                                          retired, applied):
+            _purge_seen_matching(self.session, retired, applied)
+            self.session.log_audit(
+                {"kind": "consult", "status": "bloqueado_revogado"})
+            return {"status": "bloqueado_revogado",
+                    "message_id": result.get("message_id"),
+                    "agent_id": agent_id, "duplicate": False,
+                    "outbound": True, "payload": None}
+        return result
 
     def flush(self, *, now: int) -> dict[str, Any]:
         """Sincronizacao controlada: offline nao envia nada."""
         self._advance_now(now)
         retired = self._retired_bodies()
+        applied = set(self._applied_bodies().values())
         purged = _purge_queue_matching(
-            self.brain, retired,
-            set(self._applied_bodies().values())) if retired else 0
+            self.brain, retired, applied) if retired else 0
+        if retired:
+            _purge_outbox_matching(self.session, retired, applied)
         if not self.online:
             result = {"online": False,
                       "session": self.session.flush(now=now,
@@ -406,6 +504,8 @@ class AurixHost:
                       + [self._suppress_retired(r)["status"]
                          for r in
                          self.brain.flush_pending(now=now)]}
+        if retired:
+            _purge_seen_matching(self.session, retired, applied)
         self.session.log_audit({"kind": "flush", "online": self.online})
         return result
 
@@ -528,6 +628,8 @@ class AurixHost:
         _purge_cache_matching(brain.cache, retired, still)
         _purge_learned_matching(session.index, retired, still)
         _purge_queue_matching(brain, retired, still)
+        _purge_outbox_matching(session, retired, still)
+        _purge_seen_matching(session, retired, still)
         for rec in state["acl"]["records"]:
             if not isinstance(rec, dict) \
                     or rec.get("state") != "aplicada" \

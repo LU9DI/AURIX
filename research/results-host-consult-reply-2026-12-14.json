@@ -1,0 +1,28 @@
+{
+  "gate": "host_consult_reply",
+  "kinds": 3,
+  "reply_blocked": 3,
+  "replay_blocked": 3,
+  "seen_retired_max": 0,
+  "flush_reply_purged": 3,
+  "restore_seen_legit": 3,
+  "legit_reply_ok": 3,
+  "audit_payload_max": 0,
+  "thresholds": {
+    "kinds": 3,
+    "reply_blocked": 3,
+    "replay_blocked": 3,
+    "seen_retired_max": 0,
+    "flush_reply_purged": 3,
+    "restore_seen_legit": 3,
+    "legit_reply_ok": 3,
+    "audit_payload_max": 0,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "external_max": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "resposta consult/replay/flush/restore nao servem retirado dos 3 tipos; legitimo ok; fixtures"
+}
