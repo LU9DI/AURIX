@@ -222,6 +222,17 @@ class SemanticCache:
                                "score": round(score, 4)})
         return sorted(scored, key=lambda d: -d["score"])[:limit]
 
+    def expire_sweep(self, *, now: int) -> int:
+        """Manutencao explicita: poda doc alem do TTL (invisivel na
+        busca, mas ocupava capacidade); retorna quantos sairam."""
+        if type(now) is not int or not 0 <= now <= 2**40:
+            raise ValueError("now must be an int in 0..2**40")
+        stale = [doc_id for doc_id, d in self._docs.items()
+                 if now - d["learned_at"] > self.ttl]
+        for doc_id in stale:
+            del self._docs[doc_id]
+        return len(stale)
+
     def __len__(self) -> int:
         return len(self._docs)
 
@@ -471,6 +482,11 @@ class OfflineBrain:
                             redactions=verdict["redactions"],
                             flagged_instructions=extracted[
                                 "flagged_instructions"])
+
+    def expire_sweep(self, *, now: int) -> int:
+        """Poda cache vencido; pending (sem timestamp, fila do
+        usuario) nao expira aqui. Retorna docs podados."""
+        return self.cache.expire_sweep(now=now)
 
     def flush_pending(self, *, now: int) -> list[dict[str, Any]]:
         """Quando a rede volta: resolve a fila (sincronizacao

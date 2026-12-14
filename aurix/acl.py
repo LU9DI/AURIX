@@ -310,7 +310,8 @@ class DTNNode:
                         "reason": old["reason"], "duplicate": False}
             return {"bundle_id": bid, "state": old["state"],
                     "reason": "duplicado", "duplicate": True}
-        if state != "rejeitada" and len(self._store) >= self.capacity:
+        if state not in ("rejeitada", "expirada") and \
+                len(self._store) >= self.capacity:
             # Teto vivo = teto de restore; recusa explicita, sem
             # eviccao silenciosa de aplicado/custodia. Duplicado
             # acima continua respondendo do registro existente.
@@ -322,7 +323,10 @@ class DTNNode:
                 else "confiavel"
             if record["state"] == "confiavel":
                 record["reason"] = "sink_recusou_ou_duplicado"
-        if isinstance(bid, str) and state != "rejeitada":
+        # expirada nao armazena (como rejeitada): replay vencido
+        # nao pode reencher a capacidade que a poda liberou.
+        if isinstance(bid, str) and state not in (
+                "rejeitada", "expirada"):
             self._store[bid] = record
         return {"bundle_id": bid, "state": record["state"],
                 "reason": record["reason"], "duplicate": False}
@@ -361,6 +365,31 @@ class DTNNode:
             elif state in ("rejeitada", "expirada"):
                 record["state"] = state
         return promoted
+
+    def expire_sweep(self, *, now: int) -> dict[str, int]:
+        """Manutencao explicita: vencido sai, aplicada fica.
+
+        verificada/confiavel alem do TTL viram expirada e todo
+        registro expirada e podado (replay continua expirada pelo
+        TTL, sem precisar do registro), liberando capacidade.
+        aplicada NUNCA poda: e o dedup e a consistencia com o
+        indice. Nada expira/poda sozinho fora desta chamada.
+        """
+        if type(now) is not int or not 0 <= now <= 2**40:
+            raise ValueError("now must be an int in 0..2**40")
+        expired = 0
+        for record in self._store.values():
+            bundle = record["bundle"]
+            if record["state"] in ("verificada", "confiavel") and \
+                    now > bundle["created_at"] + bundle["ttl_seconds"]:
+                record["state"], record["reason"] = "expirada", "expired"
+                expired += 1
+        purged = [bid for bid, r in self._store.items()
+                  if r["state"] == "expirada"]
+        for bid in purged:
+            del self._store[bid]
+        return {"expired": expired, "purged": len(purged),
+                "kept_aplicada": self.counts()["aplicada"]}
 
     # -- DTN: contato oportunista / mesh local explicito --------------
     def contact(self, other: "DTNNode", *, now: int) -> dict[str, int]:

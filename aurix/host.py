@@ -147,6 +147,22 @@ class AurixHost:
         self.session.log_audit({"kind": "promocao", "promoted": promoted})
         return promoted
 
+    def maintenance(self, *, now: int) -> dict[str, int]:
+        """Expiracao/poda explicita ACL+cache, sem enviar nada.
+
+        now invalido recusa antes de mutar qualquer componente;
+        aplicada e pending nunca saem; auditoria so contagens.
+        """
+        if type(now) is not int or not 0 <= now <= 2**40:
+            raise ValueError("now must be an int in 0..2**40")
+        acl = self.acl.expire_sweep(now=now)
+        result = {"acl_expired": acl["expired"],
+                  "acl_purged": acl["purged"],
+                  "acl_kept_aplicada": acl["kept_aplicada"],
+                  "cache_purged": self.brain.expire_sweep(now=now)}
+        self.session.log_audit({"kind": "manutencao", **result})
+        return result
+
     # -- cerebro offline / bracos sob demanda --------------------------
     def ask(self, query: str, *, now: int) -> dict[str, Any]:
         result = self.brain.ask(query, now=now)
