@@ -384,6 +384,108 @@ class DTNNode:
         return [copy.deepcopy(r["bundle"]) for r in self._store.values()
                 if r["state"] not in ("rejeitada", "expirada")]
 
+    # -- restart: snapshot/restore sem reaplicar ----------------------
+    def snapshot_state(self) -> dict[str, Any]:
+        """Bundles+estados+custodia p/ restart do host.
+
+        Checksum SHA-256 sem chave detecta corrupcao/adulteracao
+        ingenua; NAO e autenticacao. Por isso o restore REAVALIA
+        cada bundle na fronteira: estado alegado no arquivo nunca
+        promove ninguem (forjado alegando 'aplicada' rebaixa).
+        """
+        state = {"version": 1, "kind": "aurix-acl-node",
+                 "name": self.name,
+                 "records": [{"bundle": copy.deepcopy(r["bundle"]),
+                              "state": r["state"],
+                              "custody": list(r["custody"]),
+                              "via": r["via"], "reason": r["reason"]}
+                             for _, r in sorted(self._store.items())]}
+        state["checksum"] = hashlib.sha256(json.dumps(
+            state, sort_keys=True, ensure_ascii=False,
+            separators=(",", ":")).encode()).hexdigest()
+        return state
+
+    @classmethod
+    def restore_state(cls, state: Any, *, boundary: SecurityBoundary,
+                      now: int, index: Any = None,
+                      sink: Callable[[dict[str, Any]], bool] | None
+                      = None) -> "DTNNode":
+        """No novo ou ValueError; nada meio-restaurado, sink nunca
+        chamado (aplicado nao reaplica). 'aplicada' so sobrevive se
+        a proveniencia reavaliada confere e o destino e este no/
+        broadcast -- mesmo ja expirado (ja foi aplicado; contato
+        segue barrando encaminhamento por TTL). 'confiavel' idem;
+        'verificada' nao promove sozinha (promote_pending explicito);
+        expirado nao revive."""
+        if not isinstance(state, dict) or set(state) != {
+                "version", "kind", "name", "records", "checksum"} \
+                or state["version"] != 1 \
+                or state["kind"] != "aurix-acl-node" \
+                or not isinstance(state["name"], str) \
+                or not _ID_RE.fullmatch(state["name"]) \
+                or not isinstance(state["records"], list) \
+                or len(state["records"]) > 10000 \
+                or not isinstance(state["checksum"], str) \
+                or not hmac.compare_digest(state["checksum"],
+                    hashlib.sha256(json.dumps(
+                        {k: v for k, v in state.items()
+                         if k != "checksum"}, sort_keys=True,
+                        ensure_ascii=False,
+                        separators=(",", ":")).encode()).hexdigest()):
+            raise ValueError("invalid or tampered acl snapshot")
+        node = cls(state["name"], boundary, index=index, sink=sink)
+        for rec in state["records"]:
+            if not isinstance(rec, dict) or set(rec) != {
+                    "bundle", "state", "custody", "via", "reason"} \
+                    or rec["state"] not in ("verificada", "confiavel",
+                                            "aplicada", "expirada") \
+                    or not isinstance(rec["custody"], list) \
+                    or not 1 <= len(rec["custody"]) <= 65 \
+                    or not all(isinstance(c, str)
+                               and _ID_RE.fullmatch(c)
+                               for c in rec["custody"]) \
+                    or rec["custody"][-1] != node.name \
+                    or not isinstance(rec["via"], str) \
+                    or len(rec["via"]) > 128 \
+                    or not isinstance(rec["reason"], str) \
+                    or len(rec["reason"]) > 128:
+                raise ValueError("invalid acl snapshot record")
+            bundle = rec["bundle"]
+            bid = bundle.get("bundle_id") \
+                if isinstance(bundle, dict) else None
+            if not isinstance(bid, str) or bid in node._store:
+                raise ValueError("invalid or duplicate bundle id")
+            evaluated, reason = boundary.evaluate(bundle, now=now)
+            if evaluated == "rejeitada":
+                raise ValueError(f"invalid bundle in snapshot: {reason}")
+            claimed = rec["state"]
+            if claimed == "aplicada":
+                # Proveniencia sem o relogio: expirado depois de
+                # aplicado continua aplicado; forjado, nunca.
+                at_birth, _ = boundary.evaluate(
+                    bundle, now=bundle["created_at"])
+                if at_birth == "confiavel" and bundle["destination"] \
+                        in ("*", node.name):
+                    final = "aplicada"
+                elif evaluated == "confiavel":
+                    final = "confiavel"  # intermediario nao aplica
+                else:
+                    final = evaluated
+            elif claimed == "confiavel":
+                final = "confiavel" if evaluated == "confiavel" \
+                    else evaluated
+            elif claimed == "expirada":
+                final = "expirada"
+            else:  # verificada: nao promove nem revive
+                final = "expirada" if evaluated == "expirada" \
+                    else "verificada"
+            node._store[bid] = {
+                "state": final, "via": rec["via"],
+                "custody": list(rec["custody"]),
+                "reason": reason if final != claimed else rec["reason"],
+                "bundle": copy.deepcopy(bundle)}
+        return node
+
 
 class PassiveReceiver:
     """Interface de recepcao passiva broadcast: so entra, nunca sai.

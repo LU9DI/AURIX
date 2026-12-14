@@ -25,7 +25,9 @@ consulta ou aprendizado.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import html
+import json
 import math
 import re
 import unicodedata
@@ -104,6 +106,11 @@ class PrivacySanitizer:
                 "redactions": sorted(set(found)), "reason": "ok"}
 
 
+def _has_blocking_credential(text: str) -> bool:
+    return any(pattern.search(text) for _, pattern, blocks
+               in _PATTERNS if blocks)
+
+
 # -- extrator limpo ----------------------------------------------------
 class _Extractor(HTMLParser):
     _BLOCKED = {"script", "style", "noscript", "svg", "iframe",
@@ -162,6 +169,8 @@ class SemanticCache:
 
     def learn(self, *, title: str, body: str, source: str,
               now: int) -> str:
+        if _has_blocking_credential(title + " " + body + " " + source):
+            raise ValueError("credential-like content never learned")
         doc_id = hashlib.sha256(
             f"{source}\x00{title}\x00{body}".encode()).hexdigest()[:16]
         self._docs[doc_id] = {"id": doc_id, "title": title,
@@ -204,6 +213,51 @@ class SemanticCache:
 
     def __len__(self) -> int:
         return len(self._docs)
+
+    def export_state(self) -> dict[str, Any]:
+        return {"threshold": self.threshold, "ttl_seconds": self.ttl,
+                "docs": [{"id": d["id"], "title": d["title"],
+                          "body": d["body"], "source": d["source"],
+                          "learned_at": d["learned_at"]}
+                         for d in sorted(self._docs.values(),
+                                         key=lambda d: d["id"])]}
+
+    @classmethod
+    def import_state(cls, raw: Any) -> "SemanticCache":
+        """Estrito: id recalculado confere, sem credencial, sem dup."""
+        if not isinstance(raw, dict) or set(raw) != {
+                "threshold", "ttl_seconds", "docs"} \
+                or not isinstance(raw["threshold"], (int, float)) \
+                or isinstance(raw["threshold"], bool) \
+                or not 0 < raw["threshold"] <= 1 \
+                or type(raw["ttl_seconds"]) is not int \
+                or not 60 <= raw["ttl_seconds"] <= 365 * 86400 \
+                or not isinstance(raw["docs"], list) \
+                or len(raw["docs"]) > 10000:
+            raise ValueError("invalid cache snapshot")
+        cache = cls(threshold=float(raw["threshold"]),
+                    ttl_seconds=raw["ttl_seconds"])
+        for doc in raw["docs"]:
+            if not isinstance(doc, dict) or set(doc) != {
+                    "id", "title", "body", "source", "learned_at"} \
+                    or not all(isinstance(doc[k], str) for k in
+                               ("id", "title", "body", "source")) \
+                    or len(doc["title"]) > 500 \
+                    or len(doc["body"]) > 20000 \
+                    or len(doc["source"]) > 200 \
+                    or type(doc["learned_at"]) is not int \
+                    or not 0 <= doc["learned_at"] <= 2**40:
+                raise ValueError("invalid cache doc")
+            doc_id = cache.learn(title=doc["title"], body=doc["body"],
+                                 source=doc["source"],
+                                 now=doc["learned_at"])
+            if doc_id != doc["id"] or len(cache._docs) != \
+                    len({d["id"] for d in raw["docs"][:len(
+                        cache._docs)]}):
+                raise ValueError("cache doc id mismatch or duplicate")
+        if len(cache._docs) != len(raw["docs"]):
+            raise ValueError("duplicate cache doc")
+        return cache
 
 
 # -- bracos sob demanda -------------------------------------------------
@@ -296,17 +350,30 @@ class OfflineBrain:
                 raw = arm.run(query)  # local: consulta nao sai
                 clean = extract_clean(raw)["text"]
                 if clean:
-                    self.cache.learn(title=query[:120], body=clean,
-                                     source=f"braco-local:{arm.name}",
-                                     now=now)
+                    try:
+                        self.cache.learn(
+                            title=query[:120], body=clean,
+                            source=f"braco-local:{arm.name}", now=now)
+                    except ValueError:
+                        return {"status": "bloqueado_privacidade",
+                                "origin": "local", "answer": None,
+                                "outbound": False}
                     return self._answer(
                         query, self.cache.search(query, now=now)
                         or [{"title": query, "body": clean,
                              "source": arm.name}],
                         "braco_local", outbound=False)
         if not self.online:
-            if query not in self.pending:
-                self.pending.append(query)
+            # Sanitiza ANTES de enfileirar: pending persiste em
+            # snapshot, entao segredo nunca entra na fila.
+            verdict = self.sanitizer.sanitize(query)
+            if not verdict["allowed"]:
+                return {"status": "bloqueado_privacidade",
+                        "origin": "local", "answer": None,
+                        "outbound": False,
+                        "redactions": verdict["redactions"]}
+            if verdict["query"] not in self.pending:
+                self.pending.append(verdict["query"])
             return {"status": "sem_cache_offline", "origin": "local",
                     "answer": None, "outbound": False,
                     "pending": len(self.pending)}
@@ -330,8 +397,14 @@ class OfflineBrain:
                     "answer": None, "outbound": True}
         # Aprende: cache + indice local, com proveniencia do braco.
         title = verdict["query"][:120]
-        self.cache.learn(title=title, body=extracted["text"],
-                         source=f"braco-{arm.kind}:{arm.name}", now=now)
+        try:
+            self.cache.learn(title=title, body=extracted["text"],
+                             source=f"braco-{arm.kind}:{arm.name}",
+                             now=now)
+        except ValueError:
+            return {"status": "bloqueado_privacidade",
+                    "origin": arm.kind, "answer": None,
+                    "outbound": True}
         if self.index is not None:
             self._learned_seq += 1
             try:
@@ -341,8 +414,9 @@ class OfflineBrain:
                     links=[])
             except ValueError:
                 pass
-        if query in self.pending:
-            self.pending.remove(query)
+        for queued in (query, verdict["query"]):
+            if queued in self.pending:
+                self.pending.remove(queued)
         hits = self.cache.search(query, now=now) or [
             {"title": title, "body": extracted["text"],
              "source": arm.name}]
@@ -359,3 +433,60 @@ class OfflineBrain:
         for query in list(self.pending):
             results.append(self.ask(query, now=now))
         return results
+
+    # -- restart: cache + pending sanitizado, volta offline -----------
+    def snapshot_state(self) -> dict[str, Any]:
+        """Cache aprendido + fila pending (ja sanitizada) p/ restart.
+
+        Sem historico de saidas, sem flag online: restore sempre
+        comeca offline e o host decide religar os bracos. Checksum
+        sem chave != autenticacao; restore revalida tudo (ids do
+        cache, pending == forma sanitizada, sem credencial).
+        """
+        state = {"version": 1, "kind": "aurix-offline-brain",
+                 "cache": self.cache.export_state(),
+                 "pending": list(self.pending),
+                 "learned_seq": self._learned_seq}
+        state["checksum"] = hashlib.sha256(json.dumps(
+            state, sort_keys=True, ensure_ascii=False,
+            separators=(",", ":")).encode()).hexdigest()
+        return state
+
+    @classmethod
+    def restore_state(cls, state: Any, *, index: Any = None,
+                      arms: list[Arm] | None = None,
+                      sanitizer: PrivacySanitizer | None = None,
+                      model: Callable[[str], str] | None = None
+                      ) -> "OfflineBrain":
+        if not isinstance(state, dict) or set(state) != {
+                "version", "kind", "cache", "pending", "learned_seq",
+                "checksum"} \
+                or state["version"] != 1 \
+                or state["kind"] != "aurix-offline-brain" \
+                or not isinstance(state["pending"], list) \
+                or len(state["pending"]) > 1000 \
+                or type(state["learned_seq"]) is not int \
+                or not 0 <= state["learned_seq"] <= 10**9 \
+                or not isinstance(state["checksum"], str) \
+                or not hmac.compare_digest(state["checksum"],
+                    hashlib.sha256(json.dumps(
+                        {k: v for k, v in state.items()
+                         if k != "checksum"}, sort_keys=True,
+                        ensure_ascii=False,
+                        separators=(",", ":")).encode()).hexdigest()):
+            raise ValueError("invalid or tampered brain snapshot")
+        brain = cls(index=index,
+                    cache=SemanticCache.import_state(state["cache"]),
+                    arms=arms, sanitizer=sanitizer, model=model,
+                    online=False)
+        seen: set[str] = set()
+        for query in state["pending"]:
+            if not isinstance(query, str) or query in seen:
+                raise ValueError("invalid pending queue")
+            verdict = brain.sanitizer.sanitize(query)
+            if not verdict["allowed"] or verdict["query"] != query:
+                raise ValueError("pending not in sanitized form")
+            seen.add(query)
+        brain.pending = list(state["pending"])
+        brain._learned_seq = state["learned_seq"]
+        return brain
