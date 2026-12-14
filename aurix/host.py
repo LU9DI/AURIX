@@ -55,7 +55,11 @@ e separador inserido (pontuacao/simbolo entre caracteres)
 e leetspeak inequivoco (0/3/4/5/7/@/$) casam igual na
 comparacao; repeticao de letras e espaco+caixa inseridos
 de retirado longo idem (colapsada/compacta so na
-contencao >=20, curto exato intacto);
+contencao >=20, curto exato intacto); transposicao
+local adjacente em token longo idem (1..len//10
+trocas disjuntas, so na comparacao); palavra
+inserida no meio de retirado longo idem (remover
+1 token de candidato ate 64, contencao compacta);
 legitimo/aplicada nessas grafias ficam.
 Retirado codificado (base64/base64url/hex/percent/
 entidade HTML, 1 nivel) casa igual; codificado
@@ -181,6 +185,40 @@ def _collapsed(norm: str) -> str:
     return re.sub(r"(.)\1+", r"\1", norm)
 
 
+def _is_transposed(a: str, b: str) -> bool:
+    # Transposicao local nao disfarca retirado longo: mesmo
+    # comprimento >=20, diferindo so por trocas adjacentes
+    # disjuntas (1..len//10, caracteres distintos).
+    if len(a) != len(b) or len(a) < 20:
+        return False
+    swaps = 0
+    i = 0
+    while i < len(a):
+        if a[i] == b[i]:
+            i += 1
+            continue
+        if i + 1 >= len(a) or a[i] == a[i + 1] \
+                or a[i] != b[i + 1] or a[i + 1] != b[i]:
+            return False
+        swaps += 1
+        i += 2
+    return 1 <= swaps <= max(1, len(a) // 10)
+
+
+def _long_tokens(bodies: set[str]) -> set[str]:
+    # Tokens longos e compacto (sem espacos) de cada corpo.
+    out: set[str] = set()
+    for body in bodies:
+        if not body:
+            continue
+        norm = _norm(body)
+        out.update(t for t in norm.split() if len(t) >= 20)
+        compact = norm.replace(" ", "")
+        if len(compact) >= 20:
+            out.add(compact)
+    return out
+
+
 def _matches_retired(text: Any, retired: set[str],
                      applied: set[str],
                      _decoded: bool = False) -> bool:
@@ -216,6 +254,34 @@ def _matches_retired(text: Any, retired: set[str],
                                     (len(folded) >= 20
                                      and folded in gone)):
                 return True
+    # Transposicao local em token longo: excecao de aplicada
+    # na mesma comparacao (aplicada transposta serve).
+    cand = [t for t in norm.split() if len(t) >= 20]
+    if cand and not any(
+            _is_transposed(c, t)
+            for c in cand for t in _long_tokens(applied)):
+        if any(_is_transposed(c, t)
+               for c in cand for t in _long_tokens(retired)):
+            return True
+    # Palavra inserida nao disfarca retirado longo: remover
+    # exatamente 1 token (candidato ate 64) e comparar o
+    # restante compacto; excecao de aplicada idem.
+    tokens = norm.split()
+    if 2 <= len(tokens) <= 64:
+        variants = ["".join(tokens[:i] + tokens[i + 1:])
+                    for i in range(len(tokens))]
+
+        def _hit(bodies: set[str]) -> bool:
+            compacts = [c for c in (
+                _norm(b).replace(" ", "") for b in bodies if b)
+                if len(c) >= 20]
+            return any(
+                gone in variant
+                or (len(variant) >= 20 and variant in gone)
+                for variant in variants for gone in compacts)
+
+        if not _hit(applied) and _hit(retired):
+            return True
     if not _decoded:
         return any(_matches_retired(decoded, retired, applied,
                                     _decoded=True)
