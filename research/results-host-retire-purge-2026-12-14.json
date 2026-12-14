@@ -1,0 +1,32 @@
+{
+  "gate": "host_retire_purge",
+  "kinds": 3,
+  "learned_purged": 3,
+  "copies_purged": 3,
+  "tomb_first_purged": 1,
+  "contact_peer_purged": 1,
+  "legit_kept": 3,
+  "manual_kept": 3,
+  "forged_no_censor": 1,
+  "snapshot_clean": 3,
+  "audit_payload_max": 0,
+  "thresholds": {
+    "kinds": 3,
+    "learned_purged": 3,
+    "copies_purged": 3,
+    "tomb_first_purged": 1,
+    "contact_peer_purged": 1,
+    "legit_kept": 3,
+    "manual_kept": 3,
+    "forged_no_censor": 1,
+    "snapshot_clean": 3,
+    "audit_payload_max": 0,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "external_max": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "retirada purga copias de imediato 3 tipos+tomb-first+contato; legitimo/manual ficam; forjado nao censura; fixtures"
+}

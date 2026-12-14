@@ -615,6 +615,36 @@ class DTNNode:
                 "kept_aplicada": self.counts()["aplicada"]}
 
     # -- DTN: contato oportunista / mesh local explicito --------------
+    def _stale_record(self, record: dict[str, Any]) -> bool:
+        """Substituida ou barrado pela guarda (aplicada/tombstone
+        mais nova da mesma chave/fonte): conteudo stale nao
+        viaja -- se o novo expirar no caminho, o velho nao pode
+        seguir sozinho e aplicar em par que nunca viu o novo.
+        Despinada verificada e confianca local: viaja, o par
+        decide pela fronteira dele."""
+        if record["state"] == "confiavel" \
+                and record["reason"] == "substituida":
+            return True
+        payload = record["bundle"]["payload"]
+        if record["state"] == "aplicada" or payload.get("revoked"):
+            return False
+        for guard in self._store.values():
+            gp = guard["bundle"]["payload"]
+            if (guard["state"] == "aplicada"
+                    or (guard["state"] == "revogada"
+                        and gp.get("revoked"))) \
+                    and gp["source"] == payload["source"] \
+                    and gp["id"] == payload["id"] \
+                    and guard["bundle"]["source"] \
+                    == payload["source"] \
+                    and (guard["bundle"]["created_at"]
+                         > record["bundle"]["created_at"]
+                         or (gp.get("revoked")
+                             and guard["bundle"]["created_at"]
+                             == record["bundle"]["created_at"])):
+                return True
+        return False
+
     def contact(self, other: "DTNNode", *, now: int) -> dict[str, int]:
         """Troca oportunista num contato intermitente (ambos sentidos
         so porque houve contato fisico/local; broadcast nao usa isto).
@@ -632,6 +662,7 @@ class DTNNode:
                     record["state"] in ("confiavel", "aplicada",
                                         "revogada")
                 if record["state"] in ("rejeitada", "expirada") or \
+                        src._stale_record(record) or \
                         (record["state"] == "revogada" and not
                          bundle["payload"].get("revoked")) or \
                         (bid in dst._store and not promotable) or \
@@ -674,10 +705,11 @@ class DTNNode:
         return out
 
     def held_bundles(self) -> list[dict[str, Any]]:
-        # Conteudo revogado nao sai (mule/gateway nao ressuscita);
-        # tombstone revogada sai como guarda.
+        # Conteudo revogado/substituido/barrado nao sai (mule/
+        # gateway nao ressuscita stale); tombstone sai como guarda.
         return [copy.deepcopy(r["bundle"]) for r in self._store.values()
                 if r["state"] not in ("rejeitada", "expirada")
+                and not self._stale_record(r)
                 and not (r["state"] == "revogada" and not
                          r["bundle"]["payload"].get("revoked"))]
 
