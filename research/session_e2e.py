@@ -147,7 +147,7 @@ def main():
         == f"agente-{i}" for i in range(20))
     tamper = 0
     for mutate in (
-            lambda s: s.update(version=2),
+            lambda s: s.update(version=3),
             lambda s: s.update(directory="{quebrado"),
             lambda s: s.update(outbox="{quebrado"),
             lambda s: s["index_frames"].__setitem__(0, "{quebrado"),

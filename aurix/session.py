@@ -177,25 +177,57 @@ class AurixSession:
 
     # -- restart: atomic snapshot/restore ------------------------------
     def snapshot_state(self) -> dict[str, Any]:
-        """Directory + index frames + outbox; no payload in audit."""
+        """Directory + index + outbox + ledger + counter (v2).
+
+        Persisting the ledger means revocations and spent budget
+        survive a host restart instead of silently resetting.
+        """
         self.directory.publish_to_index(self.index)
-        return {"version": 1, "kind": "aurix-session",
+        return {"version": 2, "kind": "aurix-session",
                 "directory": self.directory.export_json(),
                 "index_frames": self.index.export_frames(),
-                "outbox": self.outbox.export_json()}
+                "outbox": self.outbox.export_json(),
+                "ledger": self.ledger.export_json(),
+                "counter": self._counter}
 
     @classmethod
-    def restore_state(cls, state: Any, *, ledger: DelegationLedger,
+    def restore_state(cls, state: Any, *,
+                      ledger: DelegationLedger | None = None,
                       transports: dict[str, Callable[[AgentMessage],
                                                      AgentMessage]],
                       mobile: MobileSession | None = None,
                       sender: str = "aurix",
                       host: str | None = "aurix") -> AurixSession:
-        """Build a fresh session or raise; nothing half-restored."""
-        if not isinstance(state, dict) or set(state) != {
-                "version", "kind", "directory", "index_frames",
-                "outbox"} or state["version"] != 1 \
-                or state["kind"] != "aurix-session":
+        """Build a fresh session or raise; nothing half-restored.
+
+        v2 carries its ledger; an explicitly passed ledger is the
+        host's live authority and wins (it may have moved on since
+        the snapshot), while the embedded one is still validated.
+        v1 snapshots restore only with an explicit ledger.
+        """
+        if not isinstance(state, dict) \
+                or state.get("kind") != "aurix-session":
+            raise ValueError("invalid session snapshot shape")
+        if state.get("version") == 2:
+            if set(state) != {"version", "kind", "directory",
+                              "index_frames", "outbox", "ledger",
+                              "counter"} \
+                    or type(state["counter"]) is not int \
+                    or state["counter"] < 0:
+                raise ValueError("invalid session snapshot shape")
+            restored_ledger = DelegationLedger.import_json(
+                state["ledger"])  # validated even if host overrides
+            if ledger is None:
+                ledger = restored_ledger
+            counter = state["counter"]
+        elif state.get("version") == 1:
+            if set(state) != {"version", "kind", "directory",
+                              "index_frames", "outbox"} \
+                    or ledger is None:
+                raise ValueError(
+                    "v1 snapshot needs an explicit ledger")
+            counter = 0
+        else:
             raise ValueError("invalid session snapshot shape")
         directory = AgentDirectory()
         directory.import_json(state["directory"])
@@ -203,6 +235,8 @@ class AurixSession:
         index.import_frames(state["index_frames"])
         outbox = OfflineOutbox()
         outbox.import_json(state["outbox"], ledger=ledger)
-        return cls(directory=directory, ledger=ledger, index=index,
-                   transports=transports, mobile=mobile, outbox=outbox,
-                   sender=sender, host=host)
+        session = cls(directory=directory, ledger=ledger, index=index,
+                      transports=transports, mobile=mobile,
+                      outbox=outbox, sender=sender, host=host)
+        session._counter = counter
+        return session

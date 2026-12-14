@@ -69,13 +69,27 @@ def test_mobile_plan_revocation_and_restart():
     assert result["completed"] == 2 and device.executed == 2
     assert ledger.remaining("root") == 98
     state = session.snapshot_state()
+    assert state["version"] == 2
+    # Restart without an external ledger: revocation/spent survive.
+    restored = AurixSession.restore_state(state, transports={})
+    assert restored.discover_open("resumo")["agent_id"] == "agente-0"
+    assert restored.ledger.is_revoked("root")
+    assert restored.ledger.remaining("root") == 98
+    # An explicit ledger is the host's live authority and wins.
     ledger2 = DelegationLedger(user_scopes={"consult", "operate"})
     ledger2.issue_root("root", holder="aurix",
                        scopes={"consult", "operate"}, budget=100,
                        expires_at=100)
-    restored = AurixSession.restore_state(state, ledger=ledger2,
-                                          transports={})
-    assert restored.discover_open("resumo")["agent_id"] == "agente-0"
+    assert AurixSession.restore_state(
+        state, ledger=ledger2, transports={}).ledger is ledger2
     with pytest.raises(ValueError):
-        AurixSession.restore_state({**state, "version": 2},
-                                   ledger=ledger2, transports={})
+        AurixSession.restore_state({**state, "version": 3},
+                                   transports={})
+    # v1 snapshots: explicit ledger required, then accepted.
+    v1 = {k: v for k, v in state.items()
+          if k not in ("ledger", "counter")}
+    v1["version"] = 1
+    with pytest.raises(ValueError):
+        AurixSession.restore_state(v1, transports={})
+    assert AurixSession.restore_state(
+        v1, ledger=ledger2, transports={}) is not None

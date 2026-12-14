@@ -165,6 +165,87 @@ class DelegationLedger:
         self.check(grant_id, scope=scope, amount=amount, now=now)
         self._spent[grant_id] += amount
 
+    def export_json(self) -> str:
+        """Grants/spent/revoked for host restart; ids/scopes/counts."""
+        return json.dumps(
+            {"version": 1, "kind": "aurix-delegation-ledger",
+             "user_scopes": sorted(self.user_scopes),
+             "max_depth": self.max_depth,
+             "grants": [{"grant_id": g.grant_id, "holder": g.holder,
+                         "scopes": sorted(g.scopes),
+                         "budget": g.budget,
+                         "expires_at": g.expires_at,
+                         "parent_id": g.parent_id, "depth": g.depth,
+                         "spent": self._spent[g.grant_id]}
+                        for g in sorted(self._grants.values(),
+                                        key=lambda g: (g.depth,
+                                                       g.grant_id))],
+             "revoked": sorted(self._revoked)},
+            ensure_ascii=False, separators=(",", ":"))
+
+    @classmethod
+    def import_json(cls, raw: str) -> DelegationLedger:
+        """Rebuild atomically, re-running every attenuation rule.
+
+        Tampering (widened scope/budget/expiry, bad parent/depth,
+        spent outside 0..budget, unknown revoked, duplicates,
+        extra fields) raises and restores nothing.
+        """
+        if not isinstance(raw, str) or len(raw) > 500000:
+            raise ValueError("ledger must be text <= 500000 chars")
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError("ledger is not valid JSON") from exc
+        if not isinstance(data, dict) or set(data) != {
+                "version", "kind", "user_scopes", "max_depth",
+                "grants", "revoked"} or data["version"] != 1 \
+                or data["kind"] != "aurix-delegation-ledger" \
+                or not isinstance(data["grants"], list) \
+                or len(data["grants"]) > 10000 \
+                or not isinstance(data["revoked"], list):
+            raise ValueError("invalid ledger shape")
+        ledger = cls(user_scopes=_check_scopes(data["user_scopes"]),
+                     max_depth=data["max_depth"])
+        fields = {"grant_id", "holder", "scopes", "budget",
+                  "expires_at", "parent_id", "depth", "spent"}
+        staged = []
+        for item in data["grants"]:
+            if not isinstance(item, dict) or set(item) != fields \
+                    or type(item["depth"]) is not int \
+                    or type(item["spent"]) is not int \
+                    or not 0 <= item["spent"] <= (
+                        item["budget"]
+                        if type(item["budget"]) is int else -1):
+                raise ValueError("invalid grant in ledger")
+            staged.append(item)
+        for item in sorted(staged, key=lambda g: g["depth"]):
+            scopes = _check_scopes(item["scopes"])
+            if item["parent_id"] is None:
+                if item["depth"] != 0:
+                    raise ValueError("root grant depth must be 0")
+                grant = ledger.issue_root(
+                    item["grant_id"], holder=item["holder"],
+                    scopes=set(scopes), budget=item["budget"],
+                    expires_at=item["expires_at"])
+            else:
+                parent = ledger.get(item["parent_id"])
+                if parent is None or item["depth"] != parent.depth + 1:
+                    raise ValueError("grant parent/depth mismatch")
+                grant = ledger.delegate(
+                    item["grant_id"], parent_id=item["parent_id"],
+                    holder=item["holder"], scopes=set(scopes),
+                    budget=item["budget"],
+                    expires_at=item["expires_at"])
+            ledger._spent[grant.grant_id] = item["spent"]
+        revoked = data["revoked"]
+        if len(revoked) != len(set(revoked)) or not all(
+                isinstance(g, str) and ledger.get(g) is not None
+                for g in revoked):
+            raise ValueError("revoked grants must be known, unique")
+        ledger._revoked = set(revoked)
+        return ledger
+
 
 class OfflineOutbox:
     """FIFO queue of public tasks; revalidated when actually sent."""
