@@ -83,10 +83,50 @@ class AurixHost:
         return counts
 
     def contact(self, other: AurixHost, *, now: int) -> dict[str, int]:
+        """Contato DTN explicito: so bundles ACL viajam.
+
+        Fila da sessao, pending do cerebro e auditoria sao locais
+        e nunca entram no contato. Consigo mesmo ou nome repetido
+        (custodia ambigua) e recusado sem mover nada.
+        """
+        if not isinstance(other, AurixHost) or other is self \
+                or other.name == self.name:
+            raise ValueError("contact needs a distinct named host")
         moved = self.acl.contact(other.acl, now=now)
         self.audit.append({"kind": "contato", "peer": other.name,
                            **moved})
         return moved
+
+    @classmethod
+    def mesh_round(cls, hosts: list[AurixHost], *,
+                   now: int) -> dict[str, int]:
+        """Anel explicito de hosts, sem descoberta nem centro.
+
+        Valida todos antes do primeiro contato: lista invalida nao
+        move bundle nenhum. Retorna contatos e bundles movidos.
+        """
+        if not isinstance(hosts, list) or len(hosts) < 2 \
+                or not all(isinstance(h, cls) for h in hosts) \
+                or len({id(h) for h in hosts}) != len(hosts) \
+                or len({h.name for h in hosts}) != len(hosts):
+            raise ValueError("mesh needs >=2 distinct named hosts")
+        sent = received = 0
+        for i, host in enumerate(hosts):
+            moved = host.contact(hosts[(i + 1) % len(hosts)], now=now)
+            sent += moved["sent"]
+            received += moved["received"]
+        return {"contacts": len(hosts), "sent": sent,
+                "received": received}
+
+    def promote_pending(self, *, now: int) -> int:
+        """Pin/verificador chegou depois: reavalia 'verificada'.
+
+        Explicito (restart nunca promove sozinho); forjado continua
+        fora e so destino compativel aplica no indice do cerebro.
+        """
+        promoted = self.acl.promote_pending(now=now)
+        self.audit.append({"kind": "promocao", "promoted": promoted})
+        return promoted
 
     # -- cerebro offline / bracos sob demanda --------------------------
     def ask(self, query: str, *, now: int) -> dict[str, Any]:
