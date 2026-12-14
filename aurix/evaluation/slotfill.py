@@ -510,6 +510,81 @@ _CROSS_PAIR_RANK = 4
 # slotfill README); the assert-literal bound is wider than the recall-pool
 # reserve because an expected element can sit past the first four asserts.
 _LITERAL_RANK = 3
+# Operator-negation neighbours (opt-in only, experimental_operator_negation):
+# membership/identity/boolean one-token flips no existing family generates.
+# Finite and donor-free like swaps; rank fixed a priori at the literal tier
+# (behind swaps), not fitted on the history pool. Gate pre-registered in
+# research/slotfill/operator_negation_e2e.py before any run.
+_OPERATOR_NEGATION_RANK = 3
+_MAX_OPERATOR_NEGATION_PER_LINE = 16
+# Arithmetic neighbours (opt-in only, experimental_arithmetic): BinOp/
+# AugAssign one-token flips no existing family generates. Finite and
+# donor-free like swaps; rank fixed a priori at the literal tier.
+# Gate pre-registered in research/slotfill/arithmetic_e2e.py.
+_ARITHMETIC_RANK = 3
+_MAX_ARITHMETIC_PER_LINE = 16
+# Transposition neighbours (opt-in only, experimental_transposition):
+# adjacent call arguments / non-commutative BinOp operands swapped.
+# Finite and donor-free; rank fixed a priori at the literal tier.
+# Gate pre-registered in research/slotfill/transposition_e2e.py.
+_TRANSPOSITION_RANK = 3
+_MAX_TRANSPOSITION_PER_LINE = 16
+# Off-by-one neighbours (opt-in only, experimental_off_by_one): int
+# literal +/-1, a family no stream generates (literal edits substitute
+# oracle-assert numbers only). Rank 8 measured unreachable (0 tried,
+# n=24); rank-3 opt-in families failed by dilution. Rank 5 cap 8 also
+# failed by dilution (@50 6<7, candidate-cap 49->>50, 2 tried). Cap
+# 1/line (first neighbour only) at rank 5 still never reached top-50
+# held-out (0 tried, @50 4=4, no dilution). Late-slot opt-in
+# (experimental_off_by_one_late_slot) instead reserves positions
+# 41,43,45,47,49 for this family: first 40 identical to default, tail
+# displacement only. Gate: research/slotfill/off_by_one_late_slot_e2e.py.
+_OFF_BY_ONE_RANK = 5
+_MAX_OFF_BY_ONE_PER_LINE = 1
+# Not-toggle neighbours (opt-in only, experimental_not_toggle_late_slot):
+# remove unary ``not`` / insert ``not (expr)`` on if/while/ifexp test,
+# return and assign value -- no stream generates the insertion (swap is
+# True/False/comparison, operator-negation is in/is/and/or). Scheduled
+# directly into late slots 41/43/45/47/49, the only scheduling that
+# reached the budget without dilution in the off-by-one cycles.
+# Gate: research/slotfill/not_toggle_late_slot_e2e.py.
+_NOT_TOGGLE_RANK = 5
+_MAX_NOT_TOGGLE_PER_LINE = 1
+# Antonym-call neighbours (opt-in only, experimental_antonym_late_slot):
+# min<->max, any<->all, upper<->lower, startswith<->endswith,
+# lstrip<->rstrip, keys<->values as Call func -- no stream swaps
+# callable identity (helper wraps, swap is True/False/comparison).
+# Late slots 41/43/45/47/49 like not-toggle. Gate:
+# research/slotfill/antonym_late_slot_e2e.py.
+_ANTONYM_RANK = 5
+_MAX_ANTONYM_PER_LINE = 1
+_ANTONYM_CALLS = {"min": "max", "max": "min", "any": "all", "all": "any",
+                  "upper": "lower", "lower": "upper",
+                  "startswith": "endswith", "endswith": "startswith",
+                  "lstrip": "rstrip", "rstrip": "lstrip",
+                  "keys": "values", "values": "keys"}
+# Sign-toggle neighbours (opt-in only, experimental_sign_toggle_late_slot):
+# remove unary ``-`` / insert ``-(expr)`` on return/assign numeric-looking
+# value -- sign error; no stream generates the insertion (arithmetic is
+# binary). Late slots 41/43/45/47/49 like antonym. Gate:
+# research/slotfill/sign_toggle_late_slot_e2e.py.
+_SIGN_TOGGLE_RANK = 5
+_MAX_SIGN_TOGGLE_PER_LINE = 1
+# Index-toggle neighbours (opt-in only, experimental_index_toggle_late_slot):
+# index 0<->-1, remove existing ``[::-1]`` or append ``[::-1]`` to a
+# return/assign value -- endpoint/order error; no stream generates the
+# reversal insertion or -1->0 as endpoint. Late slots like sign-toggle.
+# Gate: research/slotfill/index_toggle_late_slot_e2e.py.
+_INDEX_TOGGLE_RANK = 5
+_MAX_INDEX_TOGGLE_PER_LINE = 1
+# Sorted-toggle neighbours (opt-in only, experimental_sorted_toggle_late_slot):
+# remove existing ``sorted(expr)`` or wrap return/assign value in
+# ``sorted(...)`` -- canonical-order error; no stream generates it
+# (index-toggle is reversal/endpoint, antonym has no sorted).
+# Late slots 41/43/45/47/49 like index-toggle.
+# Gate: research/slotfill/sorted_toggle_late_slot_e2e.py.
+_SORTED_TOGGLE_RANK = 5
+_MAX_SORTED_TOGGLE_PER_LINE = 1
 _MAX_LITERAL_ASSERT_VALUES = 8
 _MAX_LITERAL_EDITS_PER_LINE = 32
 # In-scope helper-call edits (wrap a subexpression in a one-argument
@@ -792,6 +867,474 @@ def _swap_candidates(stripped: str) -> list[str]:
         stripped[:start] + replacement + stripped[end:]
         for start, end, replacement in _swap_edits(stripped)
     ]
+
+
+_OPERATOR_NEGATION = re.compile(
+    r"\b(not\s+in|is\s+not|in|is|and|or)\b")
+_OPERATOR_NEGATION_FLIPS = {
+    "in": "not in", "is": "is not", "and": "or", "or": "and",
+}
+
+
+def _operator_negation_candidates(stripped: str) -> list[str]:
+    """Membership/identity/boolean negation neighbours of one line.
+
+    ``in``<->``not in``, ``is``<->``is not``, ``and``<->``or``: finite,
+    donor-free one-token flips the swap family (True/False, comparisons)
+    does not generate. Strings untouched; a ``for x in y`` header flips
+    to invalid syntax and is skipped without oracle cost, like other
+    invalid instantiations. Source position order, capped per line.
+    """
+    string_spans = [
+        (match.start(), match.end())
+        for match in _TOKEN.finditer(stripped)
+        if match.lastgroup == "string"
+    ]
+    candidates: list[str] = []
+    for match in _OPERATOR_NEGATION.finditer(stripped):
+        if any(begin <= match.start() < end for begin, end in string_spans):
+            continue
+        token = " ".join(match.group().split())
+        flipped = _OPERATOR_NEGATION_FLIPS.get(
+            token, "in" if token == "not in" else "is")
+        candidates.append(
+            stripped[: match.start()] + flipped + stripped[match.end():])
+        if len(candidates) >= _MAX_OPERATOR_NEGATION_PER_LINE:
+            break
+    return candidates
+
+
+_ARITHMETIC_FLIPS = {
+    "+": "-", "-": "+", "*": "/", "/": "*", "//": "/", "%": "//",
+    "**": "*", "+=": "-=", "-=": "+=", "*=": "/=", "/=": "*=",
+    "//=": "/=", "%=": "//=", "**=": "*=",
+}
+
+
+def _arithmetic_candidates(stripped: str) -> list[str]:
+    """Arithmetic-operator neighbours of one line (opt-in family).
+
+    ``+``<->``-``, ``*``<->``/``, ``//``->``/``, ``%``->``//``,
+    ``**``->``*`` and augmented forms, located via AST BinOp/AugAssign
+    operand spans so unary signs and strings are never touched.
+    Source position order, capped per line; verifier decides.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    edits: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp):
+            left, right = node.left, node.right
+        elif isinstance(node, ast.AugAssign):
+            left, right = node.target, node.value
+        else:
+            continue
+        if left.end_col_offset is None or right.col_offset is None:
+            continue
+        if left.end_lineno != right.lineno:
+            continue
+        begin, end = left.end_col_offset - offset, right.col_offset - offset
+        if not 0 <= begin < end <= len(stripped):
+            continue
+        gap = stripped[begin:end]
+        flipped = _ARITHMETIC_FLIPS.get(gap.strip())
+        if flipped is None:
+            continue
+        start = begin + (len(gap) - len(gap.lstrip()))
+        edits.append((start, start + len(gap.strip()), flipped))
+    candidates: list[str] = []
+    for start, end, flipped in sorted(set(edits)):
+        candidate = stripped[:start] + flipped + stripped[end:]
+        if candidate != stripped and candidate not in candidates:
+            candidates.append(candidate)
+        if len(candidates) >= _MAX_ARITHMETIC_PER_LINE:
+            break
+    return candidates
+
+_NONCOMMUTATIVE = (ast.Sub, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow,
+                   ast.LShift, ast.RShift)
+
+
+def _transposition_candidates(stripped: str) -> list[str]:
+    """Operand/argument transposition neighbours of one line (opt-in).
+
+    Swaps adjacent positional call arguments (``f(a, b)`` -> ``f(b, a)``)
+    or the operands of a non-commutative ``BinOp`` (``a - b`` -> ``b - a``);
+    commutative ops are excluded (equivalent, dedup would skip them) and
+    starred arguments are never moved. Every token is preserved, only
+    order changes; AST spans keep strings untouched. Source position
+    order, capped per line; verifier decides.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    pairs: list[tuple[ast.expr, ast.expr]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            pairs.extend(
+                (a, b) for a, b in zip(node.args, node.args[1:])
+                if not isinstance(a, ast.Starred)
+                and not isinstance(b, ast.Starred))
+        elif isinstance(node, ast.BinOp) and isinstance(
+                node.op, _NONCOMMUTATIVE):
+            pairs.append((node.left, node.right))
+    candidates: list[str] = []
+    seen: set[str] = set()
+    spans = []
+    for left, right in pairs:
+        if (left.end_col_offset is None or right.end_col_offset is None
+                or left.lineno != right.lineno
+                or left.end_lineno != right.end_lineno):
+            continue
+        begin, mid_l = left.col_offset - offset, left.end_col_offset - offset
+        mid_r, end = right.col_offset - offset, right.end_col_offset - offset
+        if not 0 <= begin < mid_l <= mid_r < end <= len(stripped):
+            continue
+        if stripped[begin:mid_l] == stripped[mid_r:end]:
+            continue
+        spans.append((begin, mid_l, mid_r, end))
+    for begin, mid_l, mid_r, end in sorted(set(spans)):
+        candidate = (stripped[:begin] + stripped[mid_r:end]
+                     + stripped[mid_l:mid_r] + stripped[begin:mid_l]
+                     + stripped[end:])
+        if candidate != stripped and candidate not in seen:
+            seen.add(candidate)
+            candidates.append(candidate)
+        if len(candidates) >= _MAX_TRANSPOSITION_PER_LINE:
+            break
+    return candidates
+
+
+def _off_by_one_candidates(stripped: str) -> list[str]:
+    """Integer off-by-one neighbours of one line (opt-in).
+
+    Each int literal (never bool/float/str, AST spans keep strings
+    untouched) also gets ``n + 1`` then ``n - 1``: index/slice/limit/
+    cap boundary defects are finite, donor-free one-token neighbours
+    no existing family generates. Source position order, capped per
+    line; verifier decides.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    spans = sorted({
+        (node.col_offset - offset, node.end_col_offset - offset, node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, int)
+        and not isinstance(node.value, bool)
+        and node.end_col_offset is not None
+        and node.lineno == node.end_lineno
+        and 0 <= node.col_offset - offset < node.end_col_offset - offset
+        <= len(stripped)
+    })
+    candidates: list[str] = []
+    for begin, end, value in spans:
+        for delta in (1, -1):
+            candidate = (stripped[:begin] + str(value + delta)
+                         + stripped[end:])
+            if candidate != stripped and candidate not in candidates:
+                candidates.append(candidate)
+            if len(candidates) >= _MAX_OFF_BY_ONE_PER_LINE:
+                return candidates
+    return candidates
+
+
+def _not_toggle_candidates(stripped: str) -> list[str]:
+    """Unary-``not`` toggle neighbours of one line (opt-in).
+
+    Removes an existing ``not`` (``not x`` -> ``x``) or inserts
+    ``not (expr)`` around an if/while/ifexp test, return value or
+    assign value. AST spans keep strings untouched; source position
+    order, cap 1/line; verifier decides.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    edits: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            begin = node.col_offset - offset
+            end = node.operand.col_offset - offset
+            if node.lineno == node.operand.lineno and 0 <= begin < end:
+                edits.append((begin, end, ""))
+        elif isinstance(node, (ast.If, ast.While, ast.IfExp)):
+            expr = node.test
+            if not (isinstance(expr, ast.UnaryOp)
+                    and isinstance(expr.op, ast.Not)):
+                edits.append((expr.col_offset - offset,
+                              expr.col_offset - offset, "not ("))
+                edits.append((expr.end_col_offset - offset,
+                              expr.end_col_offset - offset, ")"))
+        elif isinstance(node, (ast.Return, ast.Assign, ast.AnnAssign)):
+            expr = node.value
+            if expr is not None and not (
+                    isinstance(expr, ast.UnaryOp)
+                    and isinstance(expr.op, ast.Not)):
+                edits.append((expr.col_offset - offset,
+                              expr.col_offset - offset, "not ("))
+                edits.append((expr.end_col_offset - offset,
+                              expr.end_col_offset - offset, ")"))
+    # Insertion pairs share a position with nothing else; apply the
+    # earliest edit group only (cap 1/line): a removal, or one insert
+    # pair (open+close at distinct positions).
+    edits = sorted({e for e in edits
+                    if 0 <= e[0] <= len(stripped)
+                    and 0 <= e[1] <= len(stripped)})
+    if not edits:
+        return []
+    first = edits[0]
+    group = [first]
+    if first[2] == "not (":
+        group += [e for e in edits[1:] if e[2] == ")"][:1]
+        if len(group) < 2:
+            return []
+    candidate = stripped
+    for begin, end, text in sorted(group, reverse=True):
+        candidate = candidate[:begin] + text + candidate[end:]
+    return [candidate] if candidate != stripped else []
+
+
+def _antonym_candidates(stripped: str) -> list[str]:
+    """Antonym callable-identity neighbours of one line (opt-in).
+
+    First Call whose func is a Name/Attribute in ``_ANTONYM_CALLS``
+    gets the antonym (cap 1/line, source order); AST spans keep
+    strings/comments untouched; verifier decides.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    spans = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Name) and func.id in _ANTONYM_CALLS:
+            begin, end, name = func.col_offset, func.end_col_offset, func.id
+        elif isinstance(func, ast.Attribute) and func.attr in _ANTONYM_CALLS:
+            end, name = func.end_col_offset, func.attr
+            begin = end - len(name) if end is not None else None
+        else:
+            continue
+        if (begin is not None and end is not None
+                and func.lineno == func.end_lineno
+                and 0 <= begin - offset < end - offset <= len(stripped)
+                and stripped[begin - offset:end - offset] == name):
+            spans.append((begin - offset, end - offset, name))
+    if not spans:
+        return []
+    begin, end, name = min(spans)
+    candidate = stripped[:begin] + _ANTONYM_CALLS[name] + stripped[end:]
+    return [candidate] if candidate != stripped else []
+
+
+def _sign_toggle_candidates(stripped: str) -> list[str]:
+    """Sign-toggle neighbours of one line (opt-in).
+
+    Removes an existing unary ``-`` or inserts ``-(expr)`` around a
+    return/assign value that looks numeric (BinOp/Call/Name/Attribute/
+    Subscript/numeric constant, not bool/str/None/comparison). AST
+    spans keep strings untouched; source order, cap 1/line.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    edits: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            begin = node.col_offset - offset
+            end = node.operand.col_offset - offset
+            if node.lineno == node.operand.lineno and 0 <= begin < end:
+                edits.append((begin, end, ""))
+        elif isinstance(node, (ast.Return, ast.Assign, ast.AnnAssign)):
+            expr = node.value
+            numeric = isinstance(expr, (ast.BinOp, ast.Call, ast.Name,
+                                        ast.Attribute, ast.Subscript)) or (
+                isinstance(expr, ast.Constant)
+                and isinstance(expr.value, (int, float))
+                and not isinstance(expr.value, bool))
+            if expr is not None and numeric and not (
+                    isinstance(expr, ast.UnaryOp)
+                    and isinstance(expr.op, ast.USub)):
+                edits.append((expr.col_offset - offset,
+                              expr.col_offset - offset, "-("))
+                edits.append((expr.end_col_offset - offset,
+                              expr.end_col_offset - offset, ")"))
+    edits = sorted({e for e in edits
+                    if 0 <= e[0] <= len(stripped)
+                    and 0 <= e[1] <= len(stripped)})
+    if not edits:
+        return []
+    first = edits[0]
+    group = [first]
+    if first[2] == "-(":
+        group += [e for e in edits[1:] if e[2] == ")"][:1]
+        if len(group) < 2:
+            return []
+    candidate = stripped
+    for begin, end, text in sorted(group, reverse=True):
+        candidate = candidate[:begin] + text + candidate[end:]
+    return [candidate] if candidate != stripped else []
+
+def _index_toggle_candidates(stripped: str) -> list[str]:
+    """Index-toggle neighbours of one line (opt-in).
+
+    Earliest of: subscript index ``0``<->``-1``, removal of a bare
+    ``[::-1]`` slice, or appending ``[::-1]`` to a return/assign
+    Name/Attribute/Subscript/Call value. AST spans, cap 1/line.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    edits: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript) and node.lineno == node.end_lineno:
+            sl = node.slice
+            if (isinstance(sl, ast.Slice) and sl.lower is None
+                    and sl.upper is None and isinstance(sl.step, ast.UnaryOp)
+                    and isinstance(sl.step.op, ast.USub)
+                    and isinstance(sl.step.operand, ast.Constant)
+                    and sl.step.operand.value == 1):
+                begin = node.value.end_col_offset - offset
+                edits.append((begin, node.end_col_offset - offset, ""))
+            elif isinstance(sl, ast.Constant) and sl.value == 0 \
+                    and not isinstance(sl.value, bool):
+                edits.append((sl.col_offset - offset,
+                              sl.end_col_offset - offset, "-1"))
+            elif (isinstance(sl, ast.UnaryOp) and isinstance(sl.op, ast.USub)
+                    and isinstance(sl.operand, ast.Constant)
+                    and sl.operand.value == 1):
+                edits.append((sl.col_offset - offset,
+                              sl.end_col_offset - offset, "0"))
+        elif isinstance(node, (ast.Return, ast.Assign, ast.AnnAssign)):
+            expr = node.value
+            if isinstance(expr, (ast.Name, ast.Attribute, ast.Subscript,
+                                 ast.Call)) and expr.end_lineno == expr.lineno:
+                at = expr.end_col_offset - offset
+                edits.append((at, at, "[::-1]"))
+    edits = sorted({e for e in edits
+                    if 0 <= e[0] <= e[1] <= len(stripped)})
+    if not edits:
+        return []
+    begin, end, text = edits[0]
+    candidate = stripped[:begin] + text + stripped[end:]
+    return [candidate] if candidate != stripped else []
+
+def _sorted_toggle_candidates(stripped: str) -> list[str]:
+    """Sorted-toggle neighbours of one line (opt-in).
+
+    Earliest of: unwrapping a bare ``sorted(expr)`` call (single
+    positional arg, no keywords) anywhere on the line, or wrapping a
+    return/assign Name/Attribute/Subscript/Call/comprehension value
+    in ``sorted(...)``. AST spans, cap 1/line.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    edits: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "sorted" and len(node.args) == 1
+                and not node.keywords and node.lineno == node.end_lineno):
+            arg = node.args[0]
+            edits.append((node.col_offset - offset,
+                          arg.col_offset - offset, ""))
+            edits.append((arg.end_col_offset - offset,
+                          node.end_col_offset - offset, ""))
+        elif isinstance(node, (ast.Return, ast.Assign, ast.AnnAssign)):
+            expr = node.value
+            if isinstance(expr, (ast.Name, ast.Attribute, ast.Subscript,
+                                 ast.Call, ast.ListComp, ast.SetComp,
+                                 ast.GeneratorExp)) and not (
+                    isinstance(expr, ast.Call)
+                    and isinstance(expr.func, ast.Name)
+                    and expr.func.id == "sorted") \
+                    and expr.end_lineno == expr.lineno:
+                edits.append((expr.col_offset - offset,
+                              expr.col_offset - offset, "sorted("))
+                edits.append((expr.end_col_offset - offset,
+                              expr.end_col_offset - offset, ")"))
+    edits = sorted({e for e in edits
+                    if 0 <= e[0] <= e[1] <= len(stripped)})
+    if not edits:
+        return []
+    first = edits[0]
+    group = [first]
+    partner = ")" if first[2] == "sorted(" else ""
+    if first[2] in ("sorted(", ""):
+        group += [e for e in edits[1:] if e[2] == partner][:1]
+        if len(group) < 2:
+            return []
+    candidate = stripped
+    for begin, end, text in sorted(group, reverse=True):
+        candidate = candidate[:begin] + text + candidate[end:]
+    return [candidate] if candidate != stripped else []
 
 
 def _none_default_candidates(stripped: str) -> list[str]:
@@ -2902,6 +3445,88 @@ def _canonical_line_key(rendered: str) -> str:
     return previous
 
 
+def _kind_round_robin(pool: list[dict[str, Any]],
+                      key: str = "kind") -> list[dict[str, Any]]:
+    """Reorder a generated pool round-robin by candidate ``kind``.
+
+    Kinds cycle in first-appearance order, within-kind order preserved;
+    type-implausible entries stay behind every plausible one (mirrors
+    the heap tier). Pure permutation: same entries, no oracle calls.
+    """
+    out: list[dict[str, Any]] = []
+    for implausible in (0, 1):
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for entry in pool:
+            if entry["implausible"] == implausible:
+                groups.setdefault(entry[key], []).append(entry)
+        queues = list(groups.values())
+        while queues:
+            queues = [q for q in queues if q]
+            for queue in queues:
+                out.append(queue.pop(0))
+    return out
+
+def _token_edit_distance(a: str, b: str) -> int:
+    """Levenshtein distance over token values of two lines."""
+    ta = [v for _, v in _typed_tokens(a)]
+    tb = [v for _, v in _typed_tokens(b)]
+    prev = list(range(len(tb) + 1))
+    for i, x in enumerate(ta, 1):
+        cur = [i]
+        for j, y in enumerate(tb, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1,
+                           prev[j - 1] + (x != y)))
+        prev = cur
+    return prev[-1]
+
+
+def _min_edit_rerank(pool: list[dict[str, Any]],
+                     lines: Sequence[str]) -> list[dict[str, Any]]:
+    """Reorder a generated pool by token edit distance vs the original
+    line (smallest first, default order breaks ties; type-implausible
+    entries stay behind every plausible one, mirroring the heap tier).
+    Pure permutation: same entries, no oracle calls."""
+    return [entry for _, entry in sorted(
+        enumerate(pool),
+        key=lambda pair: (pair[1]["implausible"],
+                          _token_edit_distance(
+                              lines[pair[1]["line_index"]].strip(),
+                              pair[1]["rendered"]),
+                          pair[0]))]
+
+
+def _diversity_rerank(pool: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Reorder a generated pool by greedy max-min token-set diversity.
+
+    Seed is the first entry of each plausibility tier (default order);
+    each next pick maximises the minimum Jaccard distance of its token
+    set to the already-picked sets, default order breaking ties.
+    Type-implausible entries stay behind every plausible one. Pure
+    permutation: same entries, no oracle calls.
+    """
+    out: list[dict[str, Any]] = []
+    for implausible in (0, 1):
+        tier = [e for e in pool if e["implausible"] == implausible]
+        token_sets = [{v for _, v in _typed_tokens(e["rendered"])}
+                      for e in tier]
+        picked: list[int] = []
+        remaining = list(range(len(tier)))
+        while remaining:
+            if not picked:
+                best = remaining[0]
+            else:
+                def min_dist(i: int) -> float:
+                    return min(
+                        1.0 - len(token_sets[i] & token_sets[j])
+                        / max(1, len(token_sets[i] | token_sets[j]))
+                        for j in picked)
+                best = max(remaining, key=lambda i: (min_dist(i), -i))
+            picked.append(best)
+            remaining.remove(best)
+        out.extend(tier[i] for i in picked)
+    return out
+
+
 def propose_slotfill_repair(
     instance: SkillInstance,
     corpus: Sequence[str],
@@ -2912,6 +3537,22 @@ def propose_slotfill_repair(
     experimental_score_band_rerank: bool = False,
     rerank_pool_size: int = 100,
     rerank_depth_cap: int = 0,
+    rerank_head_cap: int = 0,
+    experimental_operator_negation: bool = False,
+    experimental_arithmetic: bool = False,
+    experimental_transposition: bool = False,
+    experimental_off_by_one: bool = False,
+    experimental_off_by_one_late_slot: bool = False,
+    experimental_not_toggle_late_slot: bool = False,
+    experimental_antonym_late_slot: bool = False,
+    experimental_sign_toggle_late_slot: bool = False,
+    experimental_index_toggle_late_slot: bool = False,
+    experimental_sorted_toggle_late_slot: bool = False,
+    experimental_kind_round_robin: bool = False,
+    experimental_min_edit_rerank: bool = False,
+    experimental_line_round_robin: bool = False,
+    experimental_kind_rr_head10: bool = False,
+    experimental_diversity_rerank: bool = False,
 ) -> dict[str, Any]:
     """Search mold/slot single-line candidates; only a verified one is proposed.
 
@@ -2930,6 +3571,44 @@ def propose_slotfill_repair(
     in default order (``rerank_continuation_tried`` counts those oracle
     executions), so opting in never truncates coverage vs default.
     Default ordering is untouched when the component is off.
+    ``experimental_operator_negation`` (opt-in, default off) adds the
+    operator-negation generation family (see
+    ``_operator_negation_candidates``) as its own stream; off, the
+    generated candidate set and order are exactly the default ones.
+    ``experimental_arithmetic`` (opt-in, default off) likewise adds the
+    arithmetic-operator family (see ``_arithmetic_candidates``), and
+    ``experimental_transposition`` the operand/argument transposition
+    family (see ``_transposition_candidates``), and
+    ``experimental_off_by_one`` the integer +/-1 family at rank 5, cap 1/line
+    (see ``_off_by_one_candidates``); ``experimental_off_by_one_late_slot``
+    schedules that family only into positions 41,43,45,47,49 (first 40
+    exactly default; not combined with the re-rank path).
+    ``experimental_not_toggle_late_slot`` schedules the unary-not toggle
+    family (see ``_not_toggle_candidates``) into the same late slots, and
+    ``experimental_antonym_late_slot`` the antonym-call family (see
+    ``_antonym_candidates``), and ``experimental_sign_toggle_late_slot``
+    the sign-toggle family (see ``_sign_toggle_candidates``), and
+    ``experimental_index_toggle_late_slot`` the index-toggle family
+    (see ``_index_toggle_candidates``), and
+    ``experimental_sorted_toggle_late_slot`` the sorted-toggle family
+    (see ``_sorted_toggle_candidates``).
+    ``experimental_kind_round_robin`` (opt-in, default off) generates the
+    first 100 candidates in default order without oracle calls, reorders
+    them round-robin by ``kind`` (see ``_kind_round_robin``), then
+    verifies up to ``max_candidates``; past the pool it continues in
+    default order. No new candidates; default order untouched when off.
+    ``experimental_min_edit_rerank`` (opt-in, default off) likewise
+    reorders the first 100 by token edit distance vs the original line
+    (see ``_min_edit_rerank``), then continues in default order.
+    ``experimental_line_round_robin`` (opt-in, default off) likewise
+    reorders the first 100 round-robin by ``line_index``.
+    ``experimental_kind_rr_head10`` (opt-in, default off) keeps the
+    first 10 of the pool in exact default order (head protection
+    against round-robin dilution of an early correct candidate) and
+    reorders positions 11-100 round-robin by ``kind``.
+    ``experimental_diversity_rerank`` (opt-in, default off) likewise
+    reorders the first 100 by greedy max-min token-set diversity
+    (see ``_diversity_rerank``), then continues in default order.
     """
     if not confirm:
         raise PermissionError(
@@ -2956,6 +3635,12 @@ def propose_slotfill_repair(
         or rerank_depth_cap < 0
     ):
         raise ValueError("rerank_depth_cap must be a non-negative integer")
+    if (
+        isinstance(rerank_head_cap, bool)
+        or not isinstance(rerank_head_cap, int)
+        or rerank_head_cap < 0
+    ):
+        raise ValueError("rerank_head_cap must be a non-negative integer")
 
     baseline_passed, baseline_stderr = _run_oracle_detailed(
         instance, instance.source, timeout_seconds
@@ -2973,6 +3658,32 @@ def propose_slotfill_repair(
         "deletion_candidates_tried": 0,
         "condition_extension_candidates_tried": 0,
         "ingredient_candidates_tried": 0,
+        "operator_negation_candidates_tried": 0,
+        "experimental_operator_negation": bool(
+            experimental_operator_negation),
+        "arithmetic_candidates_tried": 0,
+        "experimental_arithmetic": bool(experimental_arithmetic),
+        "transposition_candidates_tried": 0,
+        "experimental_transposition": bool(experimental_transposition),
+        "off_by_one_candidates_tried": 0,
+        "experimental_off_by_one": bool(experimental_off_by_one),
+        "experimental_off_by_one_late_slot": bool(
+            experimental_off_by_one_late_slot),
+        "not_toggle_candidates_tried": 0,
+        "experimental_not_toggle_late_slot": bool(
+            experimental_not_toggle_late_slot),
+        "antonym_candidates_tried": 0,
+        "experimental_antonym_late_slot": bool(
+            experimental_antonym_late_slot),
+        "sign_toggle_candidates_tried": 0,
+        "experimental_sign_toggle_late_slot": bool(
+            experimental_sign_toggle_late_slot),
+        "index_toggle_candidates_tried": 0,
+        "experimental_index_toggle_late_slot": bool(
+            experimental_index_toggle_late_slot),
+        "sorted_toggle_candidates_tried": 0,
+        "experimental_sorted_toggle_late_slot": bool(
+            experimental_sorted_toggle_late_slot),
         "type_implausible_candidates_tried": 0,
         "spectrum_failing_tests": 0,
         "spectrum_passing_tests": 0,
@@ -2987,9 +3698,12 @@ def propose_slotfill_repair(
         # at the first correct candidate / budget, so untried generated
         # candidates have no label and are not logged as correct=False.
         "candidate_records": [],
+        "experimental_kind_rr_head10": bool(experimental_kind_rr_head10),
+        "experimental_diversity_rerank": bool(experimental_diversity_rerank),
         "experimental_score_band_rerank": bool(experimental_score_band_rerank),
         "rerank_pool_generated": 0,
         "rerank_depth_cap": rerank_depth_cap,
+        "rerank_head_cap": rerank_head_cap,
         "rerank_continuation_tried": 0,
         "proposal": None,
         "proposal_kind": None,
@@ -3145,6 +3859,7 @@ def propose_slotfill_repair(
     scope_signatures = _scope_helper_signatures(instance.source)
     scope_constants = _scope_constants(instance.source)
     streams: list[dict[str, Any]] = []
+    late_specs: list[dict[str, Any]] = []
     for line_index, line in enumerate(lines):
         stripped = line.strip()
         if not stripped or stripped.startswith(
@@ -3314,6 +4029,61 @@ def propose_slotfill_repair(
         for rendered, rank, stream_kind in (
             (_swap_candidates(line.strip()), _SWAP_RANK, "anchored_edit"),
             (
+                _operator_negation_candidates(line.strip())
+                if experimental_operator_negation else [],
+                _OPERATOR_NEGATION_RANK,
+                "operator_negation",
+            ),
+            (
+                _arithmetic_candidates(line.strip())
+                if experimental_arithmetic else [],
+                _ARITHMETIC_RANK,
+                "arithmetic_edit",
+            ),
+            (
+                _transposition_candidates(line.strip())
+                if experimental_transposition else [],
+                _TRANSPOSITION_RANK,
+                "transposition_edit",
+            ),
+            (
+                _off_by_one_candidates(line.strip())
+                if (experimental_off_by_one
+                    or experimental_off_by_one_late_slot) else [],
+                _OFF_BY_ONE_RANK,
+                "off_by_one_edit",
+            ),
+            (
+                _not_toggle_candidates(line.strip())
+                if experimental_not_toggle_late_slot else [],
+                _NOT_TOGGLE_RANK,
+                "not_toggle_edit",
+            ),
+            (
+                _antonym_candidates(line.strip())
+                if experimental_antonym_late_slot else [],
+                _ANTONYM_RANK,
+                "antonym_edit",
+            ),
+            (
+                _sign_toggle_candidates(line.strip())
+                if experimental_sign_toggle_late_slot else [],
+                _SIGN_TOGGLE_RANK,
+                "sign_toggle_edit",
+            ),
+            (
+                _index_toggle_candidates(line.strip())
+                if experimental_index_toggle_late_slot else [],
+                _INDEX_TOGGLE_RANK,
+                "index_toggle_edit",
+            ),
+            (
+                _sorted_toggle_candidates(line.strip())
+                if experimental_sorted_toggle_late_slot else [],
+                _SORTED_TOGGLE_RANK,
+                "sorted_toggle_edit",
+            ),
+            (
                 _literal_edit_candidates(line.strip(), test_strings, test_numbers),
                 _LITERAL_RANK,
                 "anchored_edit",
@@ -3393,19 +4163,33 @@ def propose_slotfill_repair(
                 "anchored_pair",
             ),
         ):
-            if rendered:
+            penalty = round(
+                (1.0 - spectrum.get(line_index, 0.0)) * _LOCALIZATION_PENALTY
+            ) if spectrum else 0
+            if rendered and stream_kind in ("off_by_one_edit", "not_toggle_edit",
+                                            "antonym_edit", "sign_toggle_edit", "index_toggle_edit",
+                                            "sorted_toggle_edit") and (
+                    experimental_off_by_one_late_slot
+                    or experimental_not_toggle_late_slot
+                    or experimental_antonym_late_slot
+                    or experimental_sign_toggle_late_slot
+                    or experimental_index_toggle_late_slot
+                    or experimental_sorted_toggle_late_slot):
+                # Held out of the heap; spent only in late slots below.
+                late_specs.extend(
+                    {"line_index": line_index, "line": line, "indent": indent,
+                     "priority": line_priority(line_index, line),
+                     "localization_penalty": penalty, "rendered": text,
+                     "kind": stream_kind}
+                    for text in rendered)
+            elif rendered:
                 streams.append(
                     {
                         "line_index": line_index,
                         "line": line,
                         "indent": indent,
                         "priority": line_priority(line_index, line),
-                        "localization_penalty": round(
-                            (1.0 - spectrum.get(line_index, 0.0))
-                            * _LOCALIZATION_PENALTY
-                        )
-                        if spectrum
-                        else 0,
+                        "localization_penalty": penalty,
                         "mold_rank": rank,
                         "kind": stream_kind,
                         "rendered": rendered,
@@ -3456,6 +4240,24 @@ def propose_slotfill_repair(
             result["condition_extension_candidates_tried"] += 1
         if entry["kind"] == "ingredient_edit":
             result["ingredient_candidates_tried"] += 1
+        if entry["kind"] == "operator_negation":
+            result["operator_negation_candidates_tried"] += 1
+        if entry["kind"] == "arithmetic_edit":
+            result["arithmetic_candidates_tried"] += 1
+        if entry["kind"] == "transposition_edit":
+            result["transposition_candidates_tried"] += 1
+        if entry["kind"] == "off_by_one_edit":
+            result["off_by_one_candidates_tried"] += 1
+        if entry["kind"] == "not_toggle_edit":
+            result["not_toggle_candidates_tried"] += 1
+        if entry["kind"] == "antonym_edit":
+            result["antonym_candidates_tried"] += 1
+        if entry["kind"] == "sign_toggle_edit":
+            result["sign_toggle_candidates_tried"] += 1
+        if entry["kind"] == "index_toggle_edit":
+            result["index_toggle_candidates_tried"] += 1
+        if entry["kind"] == "sorted_toggle_edit":
+            result["sorted_toggle_candidates_tried"] += 1
         correct = _run_oracle(instance, entry["candidate"], timeout_seconds)
         # score = generator ordering score (higher tried earlier; heap
         # key scalarised, implausible tier dominates), NOT a verifier
@@ -3526,6 +4328,36 @@ def propose_slotfill_repair(
             yield entry
 
     entries = generate_entries()
+    if (experimental_kind_round_robin or experimental_min_edit_rerank
+            or experimental_line_round_robin or experimental_kind_rr_head10
+            or experimental_diversity_rerank):
+        pool = []
+        for entry in entries:
+            pool.append(entry)
+            if len(pool) >= 100:
+                break
+        reordered = (_diversity_rerank(pool)
+                     if experimental_diversity_rerank
+                     else _min_edit_rerank(pool, lines)
+                     if experimental_min_edit_rerank
+                     else pool[:10] + _kind_round_robin(pool[10:], "kind")
+                     if experimental_kind_rr_head10
+                     else _kind_round_robin(
+                         pool, "line_index" if experimental_line_round_robin
+                         else "kind"))
+        for entry in reordered:
+            if result["candidates_tried"] >= max_candidates:
+                result["status"] = "budget_exhausted"
+                return result
+            if verify_candidate(entry):
+                return result
+        for entry in entries:
+            if result["candidates_tried"] >= max_candidates:
+                result["status"] = "budget_exhausted"
+                return result
+            if verify_candidate(entry):
+                return result
+        return result
     if experimental_score_band_rerank:
         # Generation only: no oracle budget consumed while pooling.
         rerank_pool = []
@@ -3535,7 +4367,8 @@ def propose_slotfill_repair(
                 break
         result["rerank_pool_generated"] = len(rerank_pool)
         for entry in score_band_rerank(rerank_pool, lambda e: e["score"],
-                                       depth_cap=rerank_depth_cap):
+                                       depth_cap=rerank_depth_cap,
+                                       head_cap=rerank_head_cap):
             if result["candidates_tried"] >= max_candidates:
                 result["status"] = "budget_exhausted"
                 return result
@@ -3552,6 +4385,66 @@ def propose_slotfill_repair(
             result["rerank_continuation_tried"] += 1
             if verify_candidate(entry):
                 return result
+        return result
+    if (experimental_off_by_one_late_slot or experimental_not_toggle_late_slot
+            or experimental_antonym_late_slot
+            or experimental_sign_toggle_late_slot
+            or experimental_index_toggle_late_slot
+            or experimental_sorted_toggle_late_slot):
+        # Late specs never entered the heap: positions <=40 are exactly
+        # default. Odd positions >40 spend them (plausible, localized
+        # lines first); dedup/syntax checks mirror generate_entries.
+        late_specs.sort(key=lambda spec: (
+            1 if (_type_implausible(spec["rendered"])
+                  or _degenerate(spec["rendered"])) else 0,
+            spec["localization_penalty"], spec["priority"],
+            spec["line_index"]))
+
+        def next_late() -> dict[str, Any] | None:
+            while late_specs:
+                spec = late_specs.pop(0)
+                candidate_line = spec["indent"] + spec["rendered"] + "\n"
+                if candidate_line == spec["line"]:
+                    continue
+                candidate = "".join(
+                    lines[:spec["line_index"]] + [candidate_line]
+                    + lines[spec["line_index"] + 1:])
+                if candidate in tried_sources:
+                    continue
+                tried_sources.add(candidate)
+                try:
+                    ast.parse(candidate)
+                except SyntaxError:
+                    result["candidates_skipped_invalid"] += 1
+                    continue
+                key = (spec["line_index"],
+                       _canonical_line_key(spec["rendered"]))
+                if key in tried_equivalent:
+                    result["candidates_skipped_equivalent"] += 1
+                    continue
+                tried_equivalent.add(key)
+                implausible = 1 if (_type_implausible(spec["rendered"])
+                                    or _degenerate(spec["rendered"])) else 0
+                return {"implausible": implausible, "kind": spec["kind"],
+                        "line_index": spec["line_index"],
+                        "rendered": spec["rendered"], "candidate": candidate,
+                        "score": float(-(implausible * 1_000_000 + _OFF_BY_ONE_RANK
+                                         + spec["localization_penalty"]))}
+            return None
+
+        while result["candidates_tried"] < max_candidates:
+            position = result["candidates_tried"] + 1
+            entry = next_late() if position > 40 and position % 2 == 1 else None
+            if entry is None:
+                entry = next(entries, None)
+            if entry is None and position > 40:
+                entry = next_late()
+            if entry is None:
+                break
+            if verify_candidate(entry):
+                return result
+        if result["candidates_tried"] >= max_candidates:
+            result["status"] = "budget_exhausted"
         return result
     for entry in entries:
         if result["candidates_tried"] >= max_candidates:

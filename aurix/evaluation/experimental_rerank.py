@@ -62,6 +62,17 @@ EVIDENCE = {
         "verified_at_50": 3, "verified_at_100": 4,
         "gate_verdict": "PASSOU"},
     # History held-out depths (gate pre-registered, n=24): FALHOU.
+    # Adaptive head_cap=25+depth2, history n=24 (gate pre-registered
+    # 1d6afcf): FALHOU -- mean 161.17 vs 160.08, @25 4 vs 5, @50 6 vs 7.
+    # Diagnosis: depth2 wins only inside default<=25 (2W/3L), loses in
+    # 26-50 and 51-100 buckets, unchanged >100 (continuation).
+    "heldout_history_adaptive_head25": {
+        "n": 24, "capped_mean_position": 161.17,
+        "default_capped_mean_position": 160.08,
+        "verified_at_25": 4, "default_verified_at_25": 5,
+        "verified_at_50": 6, "default_verified_at_50": 7,
+        "verified_at_100": 11, "default_verified_at_100": 11,
+        "gate_verdict": "FALHOU"},
     "heldout_history_depth_2": {
         "n": 24, "capped_mean_position": 161.33,
         "default_capped_mean_position": 160.08,
@@ -73,7 +84,7 @@ EVIDENCE = {
 
 
 def score_band_rerank(items: Sequence[T], score: Callable[[T], float],
-                      depth_cap: int = 0) -> list[T]:
+                      depth_cap: int = 0, head_cap: int = 0) -> list[T]:
     """Round-robin across exact-score bands, best band first.
 
     Stable: original order is kept inside each band, and the result is
@@ -88,6 +99,12 @@ def score_band_rerank(items: Sequence[T], score: Callable[[T], float],
     measurement above. A cap of 2 (one probe + one follow-up per band)
     should keep the shallow-band gain at budget 25 while the tail
     returns to default order instead of being diluted. Pre-registered
+    ``head_cap`` > 0 (adaptive, opt-in): truncate the round-robin head
+    to ``head_cap`` positions, rest in default order. Rationale fixed
+    before measuring: measured gain exists only at tight budget 25 and
+    dilution past it caused the @50/@100 failures, so let re-rank
+    decide only that window. Gate pre-registered in
+    research/slotfill/rerank_adaptive_diagnosis.py.
     gate (research/slotfill/rerank_depth_cap_measure.py, fixed
     2026-12-13 before running): PASSOU iff on the same OOS pool,
     pool 100, depth_cap=2: verified@25 >= 2 AND verified@50 >= 3 AND
@@ -96,6 +113,9 @@ def score_band_rerank(items: Sequence[T], score: Callable[[T], float],
     if isinstance(depth_cap, bool) or not isinstance(depth_cap, int) \
             or depth_cap < 0:
         raise ValueError("depth_cap must be a non-negative integer")
+    if isinstance(head_cap, bool) or not isinstance(head_cap, int) \
+            or head_cap < 0:
+        raise ValueError("head_cap must be a non-negative integer")
     bands: dict[float, list[int]] = {}
     for index, item in enumerate(items):
         bands.setdefault(score(item), []).append(index)
@@ -110,7 +130,12 @@ def score_band_rerank(items: Sequence[T], score: Callable[[T], float],
             if depth < limit:
                 head_indices.append(queue[depth])
         depth += 1
-    if depth_cap:
+    if head_cap:
+        # Adaptive depth: re-rank decides only the first ``head_cap``
+        # positions (the tight verification budget); everything after
+        # returns to default order, bounding dilution harm past it.
+        head_indices = head_indices[:head_cap]
+    if depth_cap or head_cap:
         seen = set(head_indices)
         head_indices.extend(i for i in range(len(items)) if i not in seen)
     return [items[i] for i in head_indices]
