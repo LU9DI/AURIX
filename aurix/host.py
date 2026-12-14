@@ -50,10 +50,12 @@ aplicada nova fica. Metadado e copia: source do cache e
 id/links de aprendido retirados purgam, link retirado sai
 de entrada manual, sources.source retirado suprime e
 entrada de aplicada fica intacta. Variante Unicode
-(zero-width/fullwidth/acento) casa igual na
-comparacao; legitimo/aplicada nessas grafias ficam.
-Retirado codificado (base64/base64url/hex, 1 nivel)
-casa igual; codificado legitimo/aplicada ficam.
+(zero-width/fullwidth/acento/homoglyph cirilico-grego)
+casa igual na comparacao; legitimo/aplicada nessas
+grafias ficam.
+Retirado codificado (base64/base64url/hex/percent/
+entidade HTML, 1 nivel) casa igual; codificado
+legitimo/aplicada ficam.
 Viagem: contato e export_held (mule/
 gateway) nao transportam revogado/substituido/barrado, sem
 hops nem vencido; exportar consome 1 hop na copia.
@@ -75,9 +77,11 @@ import binascii
 import copy
 import hashlib
 import hmac
+import html
 import json
 import re
 import unicodedata
+import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
@@ -96,16 +100,33 @@ def _checksum(state: dict[str, Any]) -> str:
         separators=(",", ":")).encode()).hexdigest()
 
 
+# Confusiveis cirilicos/gregos -> latino (homoglyph nao
+# disfarca retirado). So na comparacao do _norm.
+_CONFUSABLES = str.maketrans({
+    "а": "a", "с": "c", "е": "e", "о": "o", "р": "p",
+    "х": "x", "у": "y", "А": "a", "В": "b", "С": "c",
+    "Е": "e", "Н": "h", "К": "k", "М": "m", "О": "o",
+    "Р": "p", "Т": "t", "Х": "x",
+    "α": "a", "ϲ": "c", "ε": "e", "η": "h", "κ": "k",
+    "ν": "n", "ο": "o", "ρ": "p", "τ": "t", "χ": "x",
+    "υ": "y", "Α": "a", "Β": "b", "Ε": "e", "Η": "h",
+    "Ι": "i", "Κ": "k", "Μ": "m", "Ν": "n", "Ο": "o",
+    "Ρ": "p", "Τ": "t", "Χ": "x", "Ζ": "z",
+})
+
+
 def _norm(text: str) -> str:
     # Comparacao anti-evasao: NFKC (fullwidth/compat), sem
     # format chars (zero-width/bidi) nem marcas combinantes
-    # (acento trocado nao disfarca retirado). So comparacao:
+    # (acento trocado nao disfarca retirado), homoglyph
+    # cirilico/grego dobrado p/ latino. So comparacao:
     # texto servido/aplicada nunca e reescrito.
     folded = unicodedata.normalize("NFKC", text)
     stripped = "".join(
         ch for ch in unicodedata.normalize("NFKD", folded)
         if unicodedata.category(ch) not in ("Cf", "Mn", "Me"))
-    return " ".join(stripped.casefold().split())
+    return " ".join(
+        stripped.translate(_CONFUSABLES).casefold().split())
 
 
 _B64_TOKEN = re.compile(r"[A-Za-z0-9+/=_-]{20,}")
@@ -113,13 +134,17 @@ _HEX_TOKEN = re.compile(r"[0-9a-fA-F]{40,}")
 
 
 def _decoded_variants(text: str) -> list[str]:
-    """Textos decodificados de tokens base64/hex (1 nivel).
+    """Textos decodificados (1 nivel): percent/entity/base64/hex.
 
     Codificar nao disfarca retirado: candidato que decodifica
     p/ texto retirado casa igual. Token invalido/binario e
-    ignorado; base64 legitimo de outro conteudo nao censura.
+    ignorado; codificado legitimo de outro conteudo nao censura.
     """
     out: list[str] = []
+    for decoded in (urllib.parse.unquote(text),
+                    html.unescape(text)):
+        if decoded != text:
+            out.append(decoded)
     for token in _HEX_TOKEN.findall(text):
         if len(token) % 2 == 0:
             try:
