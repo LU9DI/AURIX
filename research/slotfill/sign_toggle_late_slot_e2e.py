@@ -14,7 +14,13 @@ corpus: PASSOU iff arm@50>default@50 AND arm@25>=default@25 AND
 tried>0 AND toda ordem sign_toggle >40. Miss=FALHOU; opt-in, sem claim.
 """
 from __future__ import annotations
-import importlib.util, json, multiprocessing, pathlib, statistics, sys, time
+import importlib.util
+import json
+import multiprocessing
+import pathlib
+import statistics
+import sys
+import time
 from datetime import UTC, datetime
 BUDGET = 50
 THRESHOLDS = {"budget": BUDGET, "arm": "sign_toggle_late_slot_pos40",
@@ -24,8 +30,10 @@ THRESHOLDS = {"budget": BUDGET, "arm": "sign_toggle_late_slot_pos40",
 def _load(name):
     p = pathlib.Path(__file__).parent / name
     s = importlib.util.spec_from_file_location(p.stem, p)
-    m = importlib.util.module_from_spec(s); sys.modules[p.stem] = m
-    s.loader.exec_module(m); return m
+    m = importlib.util.module_from_spec(s)
+    sys.modules[p.stem] = m
+    s.loader.exec_module(m)
+    return m
 def _pool():
     x, h = _load("run_heldout_xrepo.py"), _load("run_heldout_r13.py")
     return (x.INSTANCES + x.INSTANCES_R9 + x.INSTANCES_R10
@@ -52,13 +60,15 @@ def main():
     done = {}
     if ckpt.exists():
         for line in ckpt.read_text(encoding="utf-8").splitlines():
-            r = json.loads(line); done[(r["instance_id"], r["arm"])] = r
+            r = json.loads(line)
+            done[(r["instance_id"], r["arm"])] = r
     todo = [j for j in jobs if (j[0].instance_id, j[1]) not in done]
     print(f"resume: {len(done)} done, {len(todo)} todo", flush=True)
     with multiprocessing.get_context("fork").Pool(4) as w, ckpt.open("a", encoding="utf-8") as fh:
         for row in w.imap_unordered(_run, todo):
             done[(row["instance_id"], row["arm"])] = row
-            fh.write(json.dumps(row) + "\n"); fh.flush()
+            fh.write(json.dumps(row) + "\n")
+            fh.flush()
             print("done", row["instance_id"], row["arm"], row["verified"],
                   row["oracle_calls"], len(done), flush=True)
     rows = [done[(j[0].instance_id, j[1])] for j in jobs]

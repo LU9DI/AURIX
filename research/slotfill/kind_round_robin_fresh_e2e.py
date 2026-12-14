@@ -15,7 +15,12 @@ arm@25>=default@25 AND kind_seq difere em >=1 instancia. Miss=FALHOU;
 opt-in, sem claim de default. Instancias preenchidas apos este commit.
 """
 from __future__ import annotations
-import json, multiprocessing, pathlib, statistics, sys, time
+import json
+import multiprocessing
+import pathlib
+import statistics
+import sys
+import time
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from aurix.evaluation.ige01 import SkillInstance
@@ -100,13 +105,15 @@ def main():
     done = {}
     if ckpt.exists():
         for line in ckpt.read_text(encoding="utf-8").splitlines():
-            r = json.loads(line); done[(r["instance_id"], r["arm"])] = r
+            r = json.loads(line)
+            done[(r["instance_id"], r["arm"])] = r
     todo = [j for j in jobs if (j[0].instance_id, j[1]) not in done]
     print(f"resume: {len(done)} done, {len(todo)} todo", flush=True)
     with multiprocessing.get_context("fork").Pool(4) as w, ckpt.open("a", encoding="utf-8") as fh:
         for row in w.imap_unordered(_run, todo):
             done[(row["instance_id"], row["arm"])] = row
-            fh.write(json.dumps(row) + "\n"); fh.flush()
+            fh.write(json.dumps(row) + "\n")
+            fh.flush()
             print("done", row["instance_id"], row["arm"], row["verified"],
                   row["oracle_calls"], len(done), flush=True)
     rows = [done[(j[0].instance_id, j[1])] for j in jobs]

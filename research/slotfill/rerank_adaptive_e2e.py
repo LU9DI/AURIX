@@ -86,7 +86,8 @@ def main():
             ckpt.open("a", encoding="utf-8") as fh:
         for row in w.imap_unordered(_run, todo):
             done[(row["instance_id"], row["arm"])] = row
-            fh.write(json.dumps(row) + "\n"); fh.flush()
+            fh.write(json.dumps(row) + "\n")
+            fh.flush()
             print("done", row["arm"], row["instance_id"], len(done),
                   flush=True)
     rows = sorted(done.values(), key=lambda r: (r["instance_id"], r["arm"]))

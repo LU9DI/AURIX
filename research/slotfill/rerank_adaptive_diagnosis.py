@@ -121,14 +121,16 @@ def main():
     done = {}
     if ckpt.exists():
         for line in ckpt.read_text(encoding="utf-8").splitlines():
-            row = json.loads(line); done[row["instance_id"]] = row
+            row = json.loads(line)
+            done[row["instance_id"]] = row
     todo = [j for j in jobs if j[0].instance_id not in done]
     print(f"resume: {len(done)} done, {len(todo)} todo", flush=True)
     with multiprocessing.get_context("fork").Pool(8) as w, \
             ckpt.open("a", encoding="utf-8") as fh:
         for row in w.imap_unordered(_run, todo):
             done[row["instance_id"]] = row
-            fh.write(json.dumps(row) + "\n"); fh.flush()
+            fh.write(json.dumps(row) + "\n")
+            fh.flush()
             print("done", row["instance_id"], len(done), flush=True)
     rows = sorted(done.values(), key=lambda r: r["instance_id"])
     arms = list(rows[0]["positions"])

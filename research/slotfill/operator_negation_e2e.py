@@ -78,7 +78,8 @@ def main():
             ckpt.open("a", encoding="utf-8") as fh:
         for row in w.imap_unordered(_run, todo):
             done[row["instance_id"]] = row
-            fh.write(json.dumps(row) + "\n"); fh.flush()
+            fh.write(json.dumps(row) + "\n")
+            fh.flush()
             print("done", row["instance_id"], row["verified"],
                   row["oracle_calls"], len(done), flush=True)
     rows = [done[j[0].instance_id] for j in jobs]
