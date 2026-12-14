@@ -376,7 +376,7 @@ class EmbeddedSurface:
                 "capabilities": ["single-surface", "optional-tab",
                                  "offline-local-content",
                                  "predictive-prefetch", "back-forward",
-                                 "snapshot-restore"]}
+                                 "snapshot-restore", "close-space"]}
 
     @property
     def tabs(self) -> list[Space]:
@@ -505,6 +505,47 @@ class EmbeddedSurface:
                 space.tab = True
                 return space
         return self.open(content_id, as_tab=True)
+
+    def close_space(self, index: int) -> None:
+        """Close a space; history indices remap, current falls back
+        to the previous (else next) visited space. Invalid index
+        changes nothing."""
+        if type(index) is not int or not 0 <= index < len(self.spaces):
+            raise ValueError("no such space")
+        was_current = index == self._current
+        del self.spaces[index]
+        mapped = [(pos, h - 1 if h > index else h)
+                  for pos, h in enumerate(self._history) if h != index]
+        new_history = [h for _, h in mapped]
+        if not was_current:
+            if self._current > index:
+                self._current -= 1
+            before = [i for i, (pos, _) in enumerate(mapped)
+                      if pos <= self._hpos]
+            self._hpos = before[-1] if before else -1
+        else:
+            prev = [i for i, (pos, _) in enumerate(mapped)
+                    if pos < self._hpos]
+            nxt = [i for i, (pos, _) in enumerate(mapped)
+                   if pos > self._hpos]
+            self._hpos = prev[-1] if prev else (nxt[0] if nxt else -1)
+            if self._hpos >= 0:
+                self._current = new_history[self._hpos]
+            elif self.spaces:
+                self._current = min(index, len(self.spaces) - 1)
+                new_history, self._hpos = [self._current], 0
+            else:
+                self._current = -1
+        self._history = new_history
+
+    def close_tab(self, index: int) -> None:
+        """Unpin the optional tab view; the space stays."""
+        tabs = self.tabs
+        if type(index) is not int or not 0 <= index < len(tabs):
+            raise ValueError("no such tab")
+        tabs[index].tab = False
+
+    unpin_tab = close_tab
 
     def state(self) -> dict[str, Any]:
         """JSON-safe snapshot the host renders; no host code here."""

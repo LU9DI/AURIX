@@ -1,0 +1,28 @@
+{
+ "thresholds": {
+  "external_attempts_max": 0,
+  "accent_top1_min": 20,
+  "accent_cases": 20,
+  "negative_hits_max": 0,
+  "negative_cases": 10,
+  "persist_entries": 50,
+  "tampered_rejected_min": 8,
+  "tampered_cases": 8,
+  "invalid_close_no_mutation_min": 4,
+  "fixed_before_running": "2026-12-14"
+ },
+ "accent_top1": 20,
+ "negative_hits": 0,
+ "ranking_title_over_body": true,
+ "persist_roundtrip_50": true,
+ "restart_surface": true,
+ "tampered_rejected": 8,
+ "close_noncurrent": true,
+ "close_current_to_history": true,
+ "unpin_keeps_space": true,
+ "snapshot_after_close": true,
+ "invalid_no_mutation": 4,
+ "external_attempts": 0,
+ "ran_at": "2026-12-14T19:12:20.052930+00:00",
+ "passed": true
+}

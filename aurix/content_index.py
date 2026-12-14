@@ -18,7 +18,10 @@ import base64
 import binascii
 import hashlib
 import json
+import os
+import pathlib
 import re
+import unicodedata
 import zlib
 from collections import Counter
 from typing import Any
@@ -32,6 +35,13 @@ _CREDENTIAL_KEYS = {
 _MAX_ENTRIES = 10000
 _MAX_TITLE, _MAX_BODY, _MAX_LINKS = 500, 200000, 200
 _ENTRY_KEYS = {"source", "id", "title", "body", "links"}
+
+
+def _tokens(text: str) -> list[str]:
+    """Accent/case-folded tokens: 'navegacao' finds 'Navegação'."""
+    folded = "".join(c for c in unicodedata.normalize("NFKD", text)
+                     if not unicodedata.combining(c))
+    return _TOKEN_RE.findall(folded.lower())
 
 
 def _validate(source: Any, content_id: Any, title: Any, body: Any,
@@ -65,9 +75,9 @@ class ContentIndex:
         key = (entry["source"], entry["id"])
         self._seq[key] = len(self._seq)
         scores: Counter = Counter()
-        for t in _TOKEN_RE.findall(entry["title"].lower()):
+        for t in _tokens(entry["title"]):
             scores[t] += 10
-        for t in _TOKEN_RE.findall(entry["body"].lower()):
+        for t in _tokens(entry["body"]):
             scores[t] += 1
         for term, score in scores.items():
             self._postings.setdefault(term, {})[key] = score
@@ -116,7 +126,7 @@ class ContentIndex:
             raise ValueError("query must be text")
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("limit must be an int in 1..100")
-        terms = _TOKEN_RE.findall(query.lower())
+        terms = _tokens(query)
         if not terms:
             return []
         postings = [self._postings.get(t, {}) for t in terms]
@@ -268,3 +278,63 @@ class ContentIndex:
                 added += staged.import_manifest(chunk)
         self._absorb(staged)
         return added
+
+
+    # -- offline persistence: local file, atomic, checksummed --
+    _MAX_FILE = 32_000_000
+
+    @staticmethod
+    def _digest(entries: list[dict[str, Any]]) -> str:
+        canonical = json.dumps(entries, ensure_ascii=False,
+                               sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+    def save_to(self, path: Any) -> int:
+        """Persist the index to a local file (tmp + atomic replace),
+        so offline content survives a host restart. Returns count."""
+        target = pathlib.Path(path)
+        entries = self.entries()
+        payload = json.dumps(
+            {"version": 1, "kind": "aurix-index",
+             "sha256": self._digest(entries), "entries": entries},
+            ensure_ascii=False, separators=(",", ":"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.parent / f".{target.name}.tmp"
+        tmp.write_text(payload, encoding="utf-8")
+        os.replace(tmp, target)
+        return len(entries)
+
+    def load_from(self, path: Any) -> int:
+        """Replace this index from a saved file, atomically: any
+        corrupt/tampered/credential-bearing file changes nothing."""
+        raw = pathlib.Path(path).read_bytes()
+        if len(raw) > self._MAX_FILE:
+            raise ValueError("index file too large; nothing loaded")
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError("index file is not valid JSON") from exc
+        if not isinstance(data, dict) or set(data) != {
+                "version", "kind", "sha256", "entries"} \
+                or data["version"] != 1 or data["kind"] != "aurix-index" \
+                or not isinstance(data["sha256"], str) \
+                or not isinstance(data["entries"], list) \
+                or len(data["entries"]) > _MAX_ENTRIES:
+            raise ValueError("invalid index file shape; nothing loaded")
+        staged = ContentIndex()
+        for item in data["entries"]:
+            if not isinstance(item, dict):
+                raise ValueError("invalid index entry; nothing loaded")
+            if set(item) & _CREDENTIAL_KEYS:
+                raise ValueError("index files never carry credentials")
+            if set(item) != _ENTRY_KEYS:
+                raise ValueError("index entry has unknown/missing fields")
+            entry = _validate(item["source"], item["id"], item["title"],
+                              item["body"], item["links"])
+            staged.register(entry["source"], entry["id"],
+                            title=entry["title"], body=entry["body"],
+                            links=entry["links"])  # duplicate -> refuse
+        if self._digest(staged.entries()) != data["sha256"]:
+            raise ValueError("index checksum mismatch; nothing loaded")
+        self._absorb(staged)
+        return len(staged)
