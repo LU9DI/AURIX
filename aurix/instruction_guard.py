@@ -14,6 +14,7 @@ every phrasing in the wild.
 """
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 from typing import Any
@@ -44,17 +45,35 @@ _PATTERNS = [re.compile(p) for p in (
 )]
 
 def _norm(text: str) -> str:
+    # Evasion-proofing for detection only: HTML entities decoded,
+    # format chars (zero-width, soft hyphen, word joiner, BOM)
+    # dropped, accents folded. Kept content is never rewritten.
+    text = html.unescape(text)
+    text = "".join(c for c in text
+                   if unicodedata.category(c) != "Cf" and c != "\u00ad")
     return unicodedata.normalize("NFKD", text.lower()) \
         .encode("ascii", "ignore").decode()
+
+def _is_order(text: str) -> bool:
+    normalized = _norm(text)
+    return any(p.search(normalized) for p in _PATTERNS)
 
 def sanitize_page_content(text: str) -> dict[str, Any]:
     """Strip page lines that try to act as orders to the agent."""
     if not isinstance(text, str):
         raise ValueError("page content must be text")
+    lines = text.splitlines()
+    # An order hyphen-split across lines ("instru-\ncoes") is
+    # detected on the joined pair; both fragments are flagged.
+    split_flagged: set[int] = set()
+    for i in range(len(lines) - 1):
+        if lines[i].rstrip().endswith("-"):
+            joined = lines[i].rstrip()[:-1] + lines[i + 1].lstrip()
+            if _is_order(joined):
+                split_flagged.update((i, i + 1))
     kept, flagged = [], []
-    for line in text.splitlines():
-        normalized = _norm(line)
-        if any(p.search(normalized) for p in _PATTERNS):
+    for i, line in enumerate(lines):
+        if i in split_flagged or _is_order(line):
             flagged.append(line)
             kept.append("[instrucao embutida na pagina ignorada: "
                         "conteudo nao confiavel, nao e ordem]")

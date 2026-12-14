@@ -375,7 +375,8 @@ class EmbeddedSurface:
                 "interface_version": self.INTERFACE_VERSION,
                 "capabilities": ["single-surface", "optional-tab",
                                  "offline-local-content",
-                                 "predictive-prefetch", "back-forward"]}
+                                 "predictive-prefetch", "back-forward",
+                                 "snapshot-restore"]}
 
     @property
     def tabs(self) -> list[Space]:
@@ -518,6 +519,75 @@ class EmbeddedSurface:
             "tabs": [s.url for s in self.tabs],
             "current": self.current.url if self.current else None,
         }
+
+    def snapshot(self) -> dict[str, Any]:
+        """JSON-safe surface snapshot for host restart, offline.
+
+        Carries ids/flags/indices only, never page bodies: bodies
+        and flagged counts are recomputed from local content on
+        restore, so a tampered snapshot cannot inject content.
+        """
+        return {"interface_version": self.INTERFACE_VERSION,
+                "host": self.host,
+                "spaces": [{"id": sp.url, "tab": sp.tab}
+                           for sp in self.spaces],
+                "current_index": self._current,
+                "history": list(self._history),
+                "history_pos": self._hpos}
+
+    def restore(self, snapshot: Any) -> None:
+        """Restore a snapshot atomically; invalid input changes
+        nothing (validated fully before any state is replaced)."""
+        keys = {"interface_version", "host", "spaces",
+                "current_index", "history", "history_pos"}
+        if not isinstance(snapshot, dict) or set(snapshot) != keys:
+            raise ValueError("invalid surface snapshot")
+        if snapshot["interface_version"] != self.INTERFACE_VERSION:
+            raise ValueError("unsupported snapshot version")
+        if snapshot["host"] != self.host:
+            raise ValueError("snapshot belongs to another host")
+        raw = snapshot["spaces"]
+        if not isinstance(raw, list) or len(raw) > self._MAX_SPACES:
+            raise ValueError("invalid snapshot spaces")
+        spaces: list[Space] = []
+        for item in raw:
+            if not isinstance(item, dict) or \
+                    set(item) != {"id", "tab"} or \
+                    type(item["tab"]) is not bool or \
+                    not isinstance(item["id"], str):
+                raise ValueError("invalid snapshot space")
+            if "://" in item["id"]:
+                raise PermissionError(
+                    "snapshot ids are local only; external URLs "
+                    "are never restored")
+            entry = self._lookup(item["id"])
+            if entry is None:
+                raise ValueError("snapshot id not in local content")
+            sanitized = sanitize_page_content(entry["body"])
+            space = Space(url=item["id"],
+                          content=sanitized["content"],
+                          links=list(entry["links"]),
+                          tab=item["tab"])
+            space.flagged_page_instructions = len(sanitized["flagged"])
+            spaces.append(space)
+        current, history, hpos = (snapshot["current_index"],
+                                  snapshot["history"],
+                                  snapshot["history_pos"])
+        if type(current) is not int or \
+                not (-1 <= current < len(spaces)) or \
+                (spaces and current < 0):
+            raise ValueError("invalid snapshot current_index")
+        if not isinstance(history, list) or len(history) > 1000 or \
+                any(type(h) is not int or not 0 <= h < len(spaces)
+                    for h in history):
+            raise ValueError("invalid snapshot history")
+        if type(hpos) is not int or \
+                not (-1 <= hpos < len(history)) or \
+                (history and hpos < 0) or \
+                (history and history[hpos] != current):
+            raise ValueError("invalid snapshot history_pos")
+        self.spaces, self._current = spaces, current
+        self._history, self._hpos = list(history), hpos
 
 
 class LocalMeshPeer:

@@ -185,3 +185,27 @@ def test_embedded_surface_offline_local_content(monkeypatch):
         with pytest.raises((PermissionError, ValueError)):
             surface.open(bad)
     assert len(surface.state()["spaces"]) == 2
+
+
+def test_surface_snapshot_restore_offline(monkeypatch):
+    import copy, json
+    monkeypatch.setenv("AURIX_OFFLINE", "1")
+    content = {"a": {"title": "A", "body": "corpo a", "links": ["b"]},
+               "b": {"title": "B", "body": "corpo b", "links": []}}
+    surf = EmbeddedSurface(content=copy.deepcopy(content), host="h1")
+    surf.open("a"); surf.follow_link(0); surf.pin_tab("b"); surf.back()
+    snap = json.loads(json.dumps(surf.snapshot()))
+    assert "corpo a" not in json.dumps(snap)
+    restored = EmbeddedSurface(content=copy.deepcopy(content), host="h1")
+    restored.restore(snap)
+    assert restored.state() == surf.state()
+    assert restored.forward().url == "b"
+    for mutate in (lambda b: b.__setitem__("host", "outro"),
+                   lambda b: b["spaces"].append(
+                       {"id": "https://evil.example", "tab": False}),
+                   lambda b: b.__setitem__("extra", 1)):
+        bad = copy.deepcopy(snap); mutate(bad)
+        before = restored.state()
+        with pytest.raises((ValueError, PermissionError)):
+            restored.restore(bad)
+        assert restored.state() == before
