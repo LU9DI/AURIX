@@ -207,12 +207,20 @@ def write_run_report(
 
 
 def attach_audit_to_run_report(
-    workspace: str | Path, destination: str | Path, *, audit_result: dict[str, Any]
+    workspace: str | Path, destination: str | Path, *, audit_result: dict[str, Any],
+    signing_keypair: Any = None,
 ) -> dict[str, Any]:
     """Append compact audit evidence to an existing schema-v2 run report.
 
     Raw test output and full review findings are deliberately excluded. The report
     must already exist; this function never creates a misleading partial run.
+    ``signing_keypair`` (opt-in aurix.signing.HybridKeyPair) re-signs
+    after attaching: a hybrid report first verifies ``valid`` against
+    that keypair's own public keys pinned (wrong keypair or tampered
+    report is refused untouched, never re-signed over), and a sha256
+    report first verifies its digest, then upgrades to the hybrid
+    envelope. Without it, a hybrid report is refused rather than
+    downgraded and a sha256 report stays sha256, exactly as before.
     """
     root = Path(workspace).expanduser().resolve(strict=True)
     raw = Path(destination).expanduser()
@@ -239,15 +247,24 @@ def attach_audit_to_run_report(
     if not isinstance(report.get("run_id"), str) or not isinstance(report.get("artifacts"), dict):
         raise ValueError("Run report is missing required identity or artifacts metadata")
     existing = report.get("integrity")
-    if isinstance(existing, dict) and existing.get("algorithm") != "sha256":
+    algorithm = existing.get("algorithm") if isinstance(existing, dict) else None
+    if algorithm != "sha256" and signing_keypair is None:
         # Refreshing integrity here would silently downgrade a hybrid
         # signature to a recomputable sha256; re-signing needs the
-        # operator keypair, which attachment does not hold.
+        # operator keypair.
         raise ValueError(
             "Cannot attach audit to a hybrid-signed report without "
             "re-signing; refusing to downgrade its integrity envelope")
-    # Never silently bless a modified report by recalculating its digest during attachment.
-    integrity = verify_run_report(root, raw)
+    # Never silently bless a modified report by recalculating its
+    # digest (or re-signing over it) during attachment: a hybrid
+    # report must verify against the re-signing keypair's own public
+    # keys pinned, a sha256 report against its digest, before attach.
+    if signing_keypair is not None and algorithm != "sha256":
+        integrity = verify_run_report(
+            root, raw, require_hybrid=True,
+            trusted_public_keys=signing_keypair.public_keys())
+    else:
+        integrity = verify_run_report(root, raw)
     if integrity["status"] != "valid":
         raise ValueError(
             f"Cannot attach audit to report with integrity status: {integrity['status']}"
@@ -351,6 +368,7 @@ def attach_audit_to_run_report(
             "run_id": report["run_id"],
             "audit_count": len(audits),
             "integrity": "valid",
+            "integrity_algorithm": algorithm,
         }
 
     # Preserve a compact digest history before updating the current report digest.
@@ -367,7 +385,12 @@ def attach_audit_to_run_report(
     )
     audits.append(compact)
 
-    _refresh_integrity(report)
+    if signing_keypair is not None:
+        from aurix.signing import sign_report
+
+        report = sign_report(report, signing_keypair)
+    else:
+        _refresh_integrity(report)
     fd, temp_name = tempfile.mkstemp(prefix=".aurix-report-", suffix=".tmp", dir=target.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -390,4 +413,5 @@ def attach_audit_to_run_report(
         "audit_count": len(audits),
         "previous_digest": previous_digest,
         "current_digest": report["integrity"]["digest"],
+        "integrity_algorithm": report["integrity"]["algorithm"],
     }

@@ -134,7 +134,8 @@ def main() -> None:
     parser.add_argument(
         "--report-signing-key-file",
         metavar="PATH",
-        help="With --report-run, hybrid-sign the report with this key file",
+        help="With --report-run, hybrid-sign the report with this key file; "
+        "with --attach-audit-to-report, re-sign it after attaching",
     )
     parser.add_argument(
         "--require-hybrid-report",
@@ -487,8 +488,11 @@ def main() -> None:
         help="Maximum concurrent specialist calls (1-4)",
     )
     args = parser.parse_args()
-    if args.report_signing_key_file and not args.report_run:
-        parser.error("--report-signing-key-file requires --report-run")
+    if args.report_signing_key_file and not (
+            args.report_run or args.attach_audit_to_report):
+        parser.error(
+            "--report-signing-key-file requires --report-run or "
+            "--attach-audit-to-report")
     if (args.require_hybrid_report or args.report_trusted_public_keys) \
             and not args.verify_run_report:
         parser.error(
@@ -1571,8 +1575,15 @@ def main() -> None:
                     sandbox_image=args.sandbox_image,
                 )
                 if args.attach_audit_to_report:
+                    signing_keypair = None
+                    if args.report_signing_key_file:
+                        from aurix.signing import load_hybrid_keypair
+
+                        signing_keypair = load_hybrid_keypair(
+                            args.report_signing_key_file)
                     result["report_attachment"] = attach_audit_to_run_report(
-                        args.workspace, args.attach_audit_to_report, audit_result=result
+                        args.workspace, args.attach_audit_to_report,
+                        audit_result=result, signing_keypair=signing_keypair
                     )
         except (ValueError, PermissionError, OSError, RuntimeError) as exc:
             parser.exit(2, f"AURIX patch operation refused/failed: {exc}\n")

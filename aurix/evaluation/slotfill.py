@@ -905,6 +905,14 @@ _MAX_TERNARY_SWAP_PER_LINE = 1
 # Gate: research/slotfill/len_toggle_late_slot_e2e.py.
 _LEN_TOGGLE_RANK = 5
 _MAX_LEN_TOGGLE_PER_LINE = 1
+# Abs-toggle neighbours (opt-in only, experimental_abs_toggle_late_slot):
+# remove existing ``abs(expr)`` or wrap a numeric-looking return/assign
+# value in ``abs(...)`` -- magnitude error; no stream generates it
+# (sign-toggle inverts with ``-(expr)``, arithmetic is binary, antonym
+# has no abs). Late slots 41/43/45/47/49 like len-toggle.
+# Gate: research/slotfill/abs_toggle_late_slot_e2e.py.
+_ABS_TOGGLE_RANK = 5
+_MAX_ABS_TOGGLE_PER_LINE = 1
 _MAX_LITERAL_ASSERT_VALUES = 8
 _MAX_LITERAL_EDITS_PER_LINE = 32
 # In-scope helper-call edits (wrap a subexpression in a one-argument
@@ -1750,6 +1758,69 @@ def _len_toggle_candidates(stripped: str) -> list[str]:
     for begin, end, text in sorted(group, reverse=True):
         candidate = candidate[:begin] + text + candidate[end:]
     return [candidate] if candidate != stripped else []
+
+def _abs_toggle_candidates(stripped: str) -> list[str]:
+    """Abs-toggle neighbours of one line (opt-in).
+
+    Earliest of: unwrapping a bare ``abs(expr)`` call (single
+    positional arg, no keywords) anywhere on the line, or wrapping a
+    numeric-looking return/assign value (BinOp/Call/Name/Attribute/
+    Subscript/numeric constant, not bool/str/None/comparison) in
+    ``abs(...)``. AST spans, cap 1/line.
+    """
+    offset, tree = 0, None
+    for text, shift in ((stripped, 0),
+                        (stripped + "\n    pass", 0),
+                        (f"({stripped.rstrip(',')})", 1)):
+        try:
+            tree, offset = ast.parse(text), shift
+            break
+        except SyntaxError:
+            continue
+    if tree is None:
+        return []
+    edits: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "abs" and len(node.args) == 1
+                and not node.keywords and node.lineno == node.end_lineno):
+            arg = node.args[0]
+            edits.append((node.col_offset - offset,
+                          arg.col_offset - offset, ""))
+            edits.append((arg.end_col_offset - offset,
+                          node.end_col_offset - offset, ""))
+        elif isinstance(node, (ast.Return, ast.Assign, ast.AnnAssign)):
+            expr = node.value
+            numeric = isinstance(expr, (ast.BinOp, ast.Call, ast.Name,
+                                        ast.Attribute, ast.Subscript)) or (
+                isinstance(expr, ast.Constant)
+                and isinstance(expr.value, (int, float))
+                and not isinstance(expr.value, bool))
+            if expr is not None and numeric and not (
+                    isinstance(expr, ast.Call)
+                    and isinstance(expr.func, ast.Name)
+                    and expr.func.id == "abs") \
+                    and expr.end_lineno == expr.lineno:
+                edits.append((expr.col_offset - offset,
+                              expr.col_offset - offset, "abs("))
+                edits.append((expr.end_col_offset - offset,
+                              expr.end_col_offset - offset, ")"))
+    edits = sorted({e for e in edits
+                    if 0 <= e[0] <= e[1] <= len(stripped)})
+    if not edits:
+        return []
+    first = edits[0]
+    group = [first]
+    partner = ")" if first[2] == "abs(" else ""
+    if first[2] in ("abs(", ""):
+        group += [e for e in edits[1:] if e[2] == partner][:1]
+        if len(group) < 2:
+            return []
+    candidate = stripped
+    for begin, end, text in sorted(group, reverse=True):
+        candidate = candidate[:begin] + text + candidate[end:]
+    return [candidate] if candidate != stripped else []
+
 
 def _none_default_candidates(stripped: str) -> list[str]:
     """Anchored None-default toggle neighbours of one line.
@@ -3978,6 +4049,42 @@ def _exception_feedback_rerank(
     return reordered, best_tier, assert_probes, changed
 
 
+_CRASH_DEMOTE_SIMILARITY = 0.80
+
+
+def _crash_demote_rerank(
+        remaining: list[dict[str, Any]],
+        probe_results: list[tuple[dict[str, Any], tuple]]
+) -> tuple[list[dict[str, Any]], int, int]:
+    """Demote-only: protect preset order, never promote by similarity.
+
+    Crash-only probes (exception tier 0 with at least one exception:
+    no AssertionError, the candidate did not even run cleanly) mark
+    their near-duplicates in the untried pool: entries with
+    ``_feedback_similarity`` >= 0.80 to any crash probe move to the
+    end of their plausibility tier. Both groups keep exact preset
+    relative order; assert/mixed probes promote nobody (promoting
+    assert-similar entries buried the correct candidate held-out).
+    No crash probe means no reorder. Returns
+    (reordered, crash_probes, demoted). Pure permutation."""
+    crash = [entry for entry, exc in probe_results
+             if exc and _exception_tier(exc) == 0]
+    if not remaining or not crash:
+        return list(remaining), len(crash), 0
+    demoted_ids = {
+        id(entry) for entry in remaining
+        if any(_feedback_similarity(entry, probe)
+               >= _CRASH_DEMOTE_SIMILARITY for probe in crash)}
+    if not demoted_ids:
+        return list(remaining), len(crash), 0
+    out: list[dict[str, Any]] = []
+    for implausible in (0, 1):
+        tier = [e for e in remaining if e["implausible"] == implausible]
+        out.extend(e for e in tier if id(e) not in demoted_ids)
+        out.extend(e for e in tier if id(e) in demoted_ids)
+    return out, len(crash), len(demoted_ids)
+
+
 def _token_edit_distance(a: str, b: str) -> int:
     """Levenshtein distance over token values of two lines."""
     ta = [v for _, v in _typed_tokens(a)]
@@ -4361,6 +4468,7 @@ def propose_slotfill_repair(
     experimental_sorted_toggle_late_slot: bool = False,
     experimental_ternary_swap_late_slot: bool = False,
     experimental_len_toggle_late_slot: bool = False,
+    experimental_abs_toggle_late_slot: bool = False,
     experimental_kind_round_robin: bool = False,
     experimental_min_edit_rerank: bool = False,
     experimental_line_round_robin: bool = False,
@@ -4369,6 +4477,7 @@ def propose_slotfill_repair(
     experimental_kind_cap_head10: bool = False,
     experimental_oracle_feedback_rerank: bool = False,
     experimental_exception_feedback_rerank: bool = False,
+    experimental_crash_demote_rerank: bool = False,
     experimental_diversity_rerank: bool = False,
     experimental_undefined_name_filter: bool = False,
     experimental_oracle_fail_fast: bool = False,
@@ -4418,7 +4527,9 @@ def propose_slotfill_repair(
     ``experimental_ternary_swap_late_slot`` the ternary branch-swap
     family (see ``_ternary_swap_candidates``), and
     ``experimental_len_toggle_late_slot`` the len-toggle family
-    (see ``_len_toggle_candidates``).
+    (see ``_len_toggle_candidates``), and
+    ``experimental_abs_toggle_late_slot`` the abs-toggle family
+    (see ``_abs_toggle_candidates``).
     ``experimental_kind_round_robin`` (opt-in, default off) generates the
     first 100 candidates in default order without oracle calls, reorders
     them round-robin by ``kind`` (see ``_kind_round_robin``), then
@@ -4509,6 +4620,12 @@ def propose_slotfill_repair(
     ``_exception_feedback_rerank``): all-AssertionError probes rank
     above mixed, above crash-only; no assertion signal leaves the
     order untouched.
+    ``experimental_crash_demote_rerank`` (opt-in, default off) is
+    the demote-only inverse of exception feedback (see
+    ``_crash_demote_rerank``): same probe15 preset order, but only
+    near-duplicates of crash-only probes are demoted to the end of
+    their plausibility tier, preset relative order preserved and
+    nobody promoted by similarity.
     ``experimental_arity_filter`` (opt-in, default off) is static
     elimination like the undefined-name filter, with the known-arity
     rule (see ``_arity_candidate``): impossible-arity calls to local
@@ -4531,6 +4648,7 @@ def propose_slotfill_repair(
                 experimental_sorted_toggle_late_slot,
                 experimental_ternary_swap_late_slot,
                 experimental_len_toggle_late_slot,
+                experimental_abs_toggle_late_slot,
                 experimental_kind_round_robin,
                 experimental_min_edit_rerank, experimental_line_round_robin,
                 experimental_kind_rr_head10,
@@ -4538,6 +4656,7 @@ def propose_slotfill_repair(
                 experimental_kind_cap_head10,
                 experimental_oracle_feedback_rerank,
                 experimental_exception_feedback_rerank,
+                experimental_crash_demote_rerank,
                 experimental_diversity_rerank,
                 experimental_undefined_name_filter,
                 experimental_oracle_fail_fast, experimental_arity_filter,
@@ -4590,6 +4709,7 @@ def propose_slotfill_repair(
             experimental_kind_cap_head10,
             experimental_oracle_feedback_rerank,
             experimental_exception_feedback_rerank,
+            experimental_crash_demote_rerank,
             experimental_diversity_rerank)) > 1:
         # Previously the first matching branch silently won and the
         # other re-rank was ignored; fail closed instead.
@@ -4607,6 +4727,7 @@ def propose_slotfill_repair(
         or experimental_sorted_toggle_late_slot
         or experimental_ternary_swap_late_slot
         or experimental_len_toggle_late_slot
+        or experimental_abs_toggle_late_slot
     ):
         raise ValueError(
             "experimental_oracle_batch combines with any single "
@@ -4666,6 +4787,9 @@ def propose_slotfill_repair(
         "len_toggle_candidates_tried": 0,
         "experimental_len_toggle_late_slot": bool(
             experimental_len_toggle_late_slot),
+        "abs_toggle_candidates_tried": 0,
+        "experimental_abs_toggle_late_slot": bool(
+            experimental_abs_toggle_late_slot),
         "type_implausible_candidates_tried": 0,
         "spectrum_failing_tests": 0,
         "spectrum_passing_tests": 0,
@@ -4698,6 +4822,11 @@ def propose_slotfill_repair(
         "exception_best_tier": 0,
         "exception_assert_probes": 0,
         "exception_reordered": 0,
+        "experimental_crash_demote_rerank": bool(
+            experimental_crash_demote_rerank),
+        "crash_probe_tried": 0,
+        "crash_probes": 0,
+        "crash_demoted": 0,
         "experimental_diversity_rerank": bool(experimental_diversity_rerank),
         "experimental_undefined_name_filter": bool(
             experimental_undefined_name_filter),
@@ -5105,6 +5234,12 @@ def propose_slotfill_repair(
                 "len_toggle_edit",
             ),
             (
+                _abs_toggle_candidates(line.strip())
+                if experimental_abs_toggle_late_slot else [],
+                _ABS_TOGGLE_RANK,
+                "abs_toggle_edit",
+            ),
+            (
                 _literal_edit_candidates(line.strip(), test_strings, test_numbers),
                 _LITERAL_RANK,
                 "anchored_edit",
@@ -5191,7 +5326,8 @@ def propose_slotfill_repair(
                                             "antonym_edit", "sign_toggle_edit", "index_toggle_edit",
                                             "sorted_toggle_edit",
                                             "ternary_swap_edit",
-                                            "len_toggle_edit") and (
+                                            "len_toggle_edit",
+                                            "abs_toggle_edit") and (
                     experimental_off_by_one_late_slot
                     or experimental_not_toggle_late_slot
                     or experimental_antonym_late_slot
@@ -5199,7 +5335,8 @@ def propose_slotfill_repair(
                     or experimental_index_toggle_late_slot
                     or experimental_sorted_toggle_late_slot
                     or experimental_ternary_swap_late_slot
-                    or experimental_len_toggle_late_slot):
+                    or experimental_len_toggle_late_slot
+                    or experimental_abs_toggle_late_slot):
                 # Held out of the heap; spent only in late slots below.
                 late_specs.extend(
                     {"line_index": line_index, "line": line, "indent": indent,
@@ -5288,6 +5425,8 @@ def propose_slotfill_repair(
             result["ternary_swap_candidates_tried"] += 1
         if entry["kind"] == "len_toggle_edit":
             result["len_toggle_candidates_tried"] += 1
+        if entry["kind"] == "abs_toggle_edit":
+            result["abs_toggle_candidates_tried"] += 1
         result["oracle_test_executions"] += executed
         # score = generator ordering score (higher tried earlier; heap
         # key scalarised, implausible tier dominates), NOT a verifier
@@ -5468,6 +5607,7 @@ def propose_slotfill_repair(
             or experimental_kind_cap_head10
             or experimental_oracle_feedback_rerank
             or experimental_exception_feedback_rerank
+            or experimental_crash_demote_rerank
             or experimental_diversity_rerank):
         pool = []
         for entry in entries:
@@ -5484,25 +5624,35 @@ def propose_slotfill_repair(
                      else pool[:10] + _kind_round_robin(pool[10:], "kind")
                      if (experimental_kind_rr_head10
                          or experimental_oracle_feedback_rerank
-                         or experimental_exception_feedback_rerank)
+                         or experimental_exception_feedback_rerank
+                     or experimental_crash_demote_rerank)
                      else _kind_round_robin(
                          pool, "line_index" if experimental_line_round_robin
                          else "kind"))
         result["rerank_pool_generated"] = len(pool)
         if (experimental_oracle_feedback_rerank
-                or experimental_exception_feedback_rerank):
+                or experimental_exception_feedback_rerank
+                or experimental_crash_demote_rerank):
             probe, rest = reordered[:15], reordered[15:]
             sink: list = []
-            kind = ("exceptions" if experimental_exception_feedback_rerank
+            kind = ("exceptions" if (experimental_exception_feedback_rerank
+                    or experimental_crash_demote_rerank)
                     else "passed")
             outcome = verify_entries(probe, feedback_sink=sink,
                                      feedback_kind=kind)
-            if kind == "exceptions":
+            if experimental_crash_demote_rerank:
+                result["crash_probe_tried"] = len(sink)
+            elif kind == "exceptions":
                 result["exception_probe_tried"] = len(sink)
             else:
                 result["feedback_probe_tried"] = len(sink)
             if outcome == "exhausted":
-                if kind == "exceptions":
+                if experimental_crash_demote_rerank:
+                    rest, crash_probes, demoted = _crash_demote_rerank(
+                        rest, sink)
+                    result["crash_probes"] = crash_probes
+                    result["crash_demoted"] = demoted
+                elif kind == "exceptions":
                     rest, tier, assert_probes, changed = (
                         _exception_feedback_rerank(rest, sink))
                     result["exception_best_tier"] = tier
@@ -5589,7 +5739,8 @@ def propose_slotfill_repair(
             or experimental_index_toggle_late_slot
             or experimental_sorted_toggle_late_slot
             or experimental_ternary_swap_late_slot
-            or experimental_len_toggle_late_slot):
+            or experimental_len_toggle_late_slot
+            or experimental_abs_toggle_late_slot):
         # Late specs never entered the heap: positions <=40 are exactly
         # default. Odd positions >40 spend them (plausible, localized
         # lines first); dedup/syntax checks mirror generate_entries.
