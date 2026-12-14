@@ -204,6 +204,7 @@ passing candidate is a proposal for review, not an applied change.
 from __future__ import annotations
 
 import ast
+import builtins
 import functools
 import heapq
 import itertools
@@ -264,9 +265,12 @@ except BaseException:
 _RUNNER = _PYTEST_STUB + """
 import importlib, sys, traceback
 module = importlib.import_module(sys.argv[1])
+fail_fast = len(sys.argv) > 2 and sys.argv[2] == "fail-fast"
 failed = 0
+executed = 0
 for name in sorted(dir(module)):
     if name.startswith("test_"):
+        executed += 1
         try:
             getattr(module, name)()
         except (KeyboardInterrupt, SystemExit):
@@ -274,6 +278,9 @@ for name in sorted(dir(module)):
         except BaseException:
             traceback.print_exc()
             failed += 1
+            if fail_fast:
+                break
+print("AURIX_ORACLE_EXECUTED:%d" % executed)
 sys.exit(1 if failed else 0)
 """
 
@@ -282,9 +289,35 @@ def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int) -> b
     return _run_oracle_detailed(instance, source, timeout_seconds)[0]
 
 
+def _run_oracle_counted(
+    instance: SkillInstance, source: str, timeout_seconds: int,
+    *, fail_fast: bool = False,
+) -> tuple[bool, int]:
+    passed, _stderr, executed = _run_oracle_detailed(
+        instance, source, timeout_seconds, fail_fast=fail_fast)
+    return passed, executed
+
+
+def _test_count(test_source: str) -> int:
+    try:
+        tree = ast.parse(test_source)
+    except SyntaxError:
+        return 0
+    return sum(1 for node in tree.body
+               if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+               and node.name.startswith("test_"))
+
+
 def _run_oracle_detailed(
-    instance: SkillInstance, source: str, timeout_seconds: int
-) -> tuple[bool, str]:
+    instance: SkillInstance, source: str, timeout_seconds: int,
+    *, fail_fast: bool = False,
+) -> tuple[bool, str, int]:
+    """(passed, stderr, tests executed). ``fail_fast`` stops candidate
+    verification at the first failing test: the verdict is unchanged
+    (pass iff every test passes), only executions after a known
+    failure are saved. The executed count is the runner's last
+    sentinel line; on timeout it is charged as the full test count.
+    """
     with tempfile.TemporaryDirectory(prefix="aurix-slotfill-") as tmp:
         root = Path(tmp)
         (root / f"{instance.module_name}.py").write_text(source, encoding="utf-8")
@@ -292,17 +325,24 @@ def _run_oracle_detailed(
             instance.test_source, encoding="utf-8"
         )
         try:
+            argv = [sys.executable, "-c", _RUNNER,
+                    f"test_{instance.module_name}"]
+            if fail_fast:
+                argv.append("fail-fast")
             completed = subprocess.run(
-                [sys.executable, "-c", _RUNNER, f"test_{instance.module_name}"],
-                cwd=root,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
-                check=False,
+                argv, cwd=root, capture_output=True, text=True,
+                timeout=timeout_seconds, check=False,
             )
         except subprocess.TimeoutExpired:
-            return False, ""
-        return completed.returncode == 0, completed.stderr
+            return False, "", _test_count(instance.test_source)
+        executed = _test_count(instance.test_source)
+        for line in completed.stdout.splitlines():
+            if line.startswith("AURIX_ORACLE_EXECUTED:"):
+                try:
+                    executed = int(line.rsplit(":", 1)[1])
+                except ValueError:
+                    pass
+        return completed.returncode == 0, completed.stderr, executed
 
 # Spectrum runner: run each test_* once on the baseline, tracing only the
 # target module's lines. Modules are re-imported fresh per test so a test
@@ -3527,6 +3567,305 @@ def _diversity_rerank(pool: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _always_evaluated(node: ast.AST):
+    """Yield nodes evaluated whenever the statement itself executes.
+
+    Short-circuit/conditional positions are not descended into (BoolOp
+    tail, IfExp branches, comprehension element, loop/if bodies, lambda
+    and function bodies, annotations, chained-compare tail, assert
+    message): a provable failure there might never trigger, so static
+    elimination must not claim it.
+    """
+    yield node
+    if isinstance(node, ast.IfExp):
+        yield from _always_evaluated(node.test)
+    elif isinstance(node, ast.BoolOp):
+        yield from _always_evaluated(node.values[0])
+    elif isinstance(node, ast.Compare):
+        yield from _always_evaluated(node.left)
+        yield from _always_evaluated(node.comparators[0])
+    elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp,
+                           ast.GeneratorExp)):
+        yield from _always_evaluated(node.generators[0].iter)
+    elif isinstance(node, ast.Lambda):
+        for default in node.args.defaults:
+            yield from _always_evaluated(default)
+        for default in node.args.kw_defaults:
+            if default is not None:
+                yield from _always_evaluated(default)
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        for decorator in node.decorator_list:
+            yield from _always_evaluated(decorator)
+        for default in node.args.defaults:
+            yield from _always_evaluated(default)
+        for default in node.args.kw_defaults:
+            if default is not None:
+                yield from _always_evaluated(default)
+    elif isinstance(node, ast.ClassDef):
+        for decorator in node.decorator_list:
+            yield from _always_evaluated(decorator)
+        for base in node.bases:
+            yield from _always_evaluated(base)
+        for keyword_node in node.keywords:
+            yield from _always_evaluated(keyword_node.value)
+        for stmt in node.body:
+            yield from _always_evaluated(stmt)
+    elif isinstance(node, ast.AnnAssign):
+        yield from _always_evaluated(node.target)
+        if node.value is not None:
+            yield from _always_evaluated(node.value)
+    elif isinstance(node, (ast.If, ast.While)):
+        yield from _always_evaluated(node.test)
+    elif isinstance(node, (ast.For, ast.AsyncFor)):
+        yield from _always_evaluated(node.iter)
+        yield from _always_evaluated(node.target)
+    elif isinstance(node, ast.Assert):
+        yield from _always_evaluated(node.test)
+    elif isinstance(node, ast.Match):
+        yield from _always_evaluated(node.subject)
+    else:
+        for child in ast.iter_child_nodes(node):
+            yield from _always_evaluated(child)
+
+
+_DYNAMIC_NAMES = frozenset(
+    {"exec", "eval", "globals", "locals", "vars", "__import__"})
+
+
+def _static_filter_context(
+    source: str, test_source: str
+) -> tuple[frozenset[str], frozenset[int]] | None:
+    """(bound names, try-body line indexes) or None when elimination is
+    unsafe: tests expecting an exception, star imports, module
+    ``__getattr__``, or dynamic name machinery in the target. Bound
+    names over-approximate (any binding anywhere in the module, plus
+    builtins), so only a name bound nowhere is ever flagged. Lines
+    physically inside a ``try`` body are excluded by the caller; an
+    exception caught by a *caller* is a declared limit, not proven.
+    """
+    if "raises" in test_source or "assertRaises" in test_source:
+        return None
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    bound = set(dir(builtins)) | {
+        "__name__", "__file__", "__doc__", "__package__", "__loader__",
+        "__spec__", "__builtins__", "__cached__", "__annotations__"}
+    try_lines: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and any(
+                alias.name == "*" for alias in node.names):
+            return None
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name == "__getattr__":
+                return None
+            bound.add(node.name)
+        elif isinstance(node, ast.ClassDef):
+            bound.add(node.name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            bound.add(node.id)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                bound.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                bound.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bound.add(node.name)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            bound.update(node.names)
+        elif isinstance(node, (ast.Try, ast.TryStar)):
+            for stmt in node.body:
+                try_lines.update(range(stmt.lineno - 1, stmt.end_lineno))
+        name = getattr(node, "name", None)
+        if type(node).__name__ in ("MatchAs", "MatchStar") and name:
+            bound.add(name)
+        rest = getattr(node, "rest", None)
+        if type(node).__name__ == "MatchMapping" and rest:
+            bound.add(rest)
+        if (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+                and node.id in _DYNAMIC_NAMES):
+            return None
+    return frozenset(bound), frozenset(try_lines)
+
+
+def _undefined_name_candidate(rendered: str, bound: frozenset[str]) -> bool:
+    """True when an always-evaluated Load name is bound nowhere.
+
+    Executing the line then raises NameError; not executing it leaves
+    baseline behaviour, which already fails the oracle. Names bound by
+    the rendered line itself (assignment/walrus/params) are exempt --
+    conservative, since ``x = x + 1`` with x otherwise unbound is
+    missed, never falsely skipped.
+    """
+    try:
+        tree = ast.parse(rendered.strip())
+    except SyntaxError:
+        return False
+    local = set(bound)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            local.add(node.id)
+        elif isinstance(node, ast.arg):
+            local.add(node.arg)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
+                               ast.ClassDef)):
+            local.add(node.name)
+    return any(
+        isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+        and node.id not in local
+        for node in _always_evaluated(tree))
+
+
+# Conservative builtin positional-arity table (min, max; None = unbounded).
+# Only applied with no keywords and when the name is shadowed nowhere in
+# the target; anything outside the table is never flagged.
+_BUILTIN_ARITY = {
+    "len": (1, 1), "abs": (1, 1), "bool": (0, 1), "list": (0, 1),
+    "set": (0, 1), "tuple": (0, 1), "frozenset": (0, 1), "dict": (0, 1),
+    "str": (0, 3), "bytes": (0, 3), "bytearray": (0, 3), "int": (0, 2),
+    "float": (0, 1), "complex": (0, 2), "sorted": (1, 1), "sum": (1, 2),
+    "min": (1, None), "max": (1, None), "range": (1, 3),
+    "enumerate": (1, 2), "isinstance": (2, 2), "issubclass": (2, 2),
+    "hasattr": (2, 2), "getattr": (2, 3), "setattr": (3, 3),
+    "delattr": (2, 2), "repr": (1, 1), "id": (1, 1), "hash": (1, 1),
+    "callable": (1, 1), "dir": (0, 1), "vars": (0, 1), "iter": (1, 2),
+    "next": (1, 2), "reversed": (1, 1), "round": (1, 2),
+    "divmod": (2, 2), "pow": (2, 3), "format": (1, 2), "chr": (1, 1),
+    "ord": (1, 1), "hex": (1, 1), "oct": (1, 1), "bin": (1, 1),
+    "input": (0, 1), "type": (1, 3), "object": (0, 0), "slice": (1, 3),
+    "memoryview": (1, 1), "ascii": (1, 1), "compile": (3, 6),
+}
+
+
+def _arity_context(source: str, test_source: str):
+    """(local signatures, shadowed names, try-body lines) or None.
+
+    Same safety guards as ``_static_filter_context``. A module-level
+    function enters the signature table only undecorated, defined
+    once, and rebound/shadowed nowhere (any store/arg/import/class of
+    the same name anywhere removes it -- over-conservative on purpose).
+    """
+    if "raises" in test_source or "assertRaises" in test_source:
+        return None
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    shadowed: set[str] = set()
+    try_lines: set[int] = set()
+    defs: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and any(
+                alias.name == "*" for alias in node.names):
+            return None
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name == "__getattr__":
+                return None
+            shadowed.add(node.name)
+        elif isinstance(node, ast.ClassDef):
+            shadowed.add(node.name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            shadowed.add(node.id)
+        elif isinstance(node, ast.arg):
+            shadowed.add(node.arg)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                shadowed.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            shadowed.add(node.name)
+        elif isinstance(node, (ast.Try, ast.TryStar)):
+            for stmt in node.body:
+                try_lines.update(range(stmt.lineno - 1, stmt.end_lineno))
+        if (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
+                and node.id in _DYNAMIC_NAMES):
+            return None
+    seen_defs: set[str] = set()
+    for stmt in tree.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if stmt.name in seen_defs or stmt.decorator_list:
+                defs.pop(stmt.name, None)
+            else:
+                defs[stmt.name] = stmt
+            seen_defs.add(stmt.name)
+    signatures = {}
+    for name, stmt in defs.items():
+        rebound = any(
+            (isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+             and n.id == name)
+            or (isinstance(n, ast.arg) and n.arg == name)
+            or (isinstance(n, ast.ClassDef) and n.name == name)
+            for n in ast.walk(tree))
+        if rebound:
+            continue
+        args = stmt.args
+        pos = [a.arg for a in args.posonlyargs + args.args]
+        required = pos[:len(pos) - len(args.defaults)]
+        kwonly = [a.arg for a in args.kwonlyargs]
+        kw_required = [a.arg for a, d in zip(args.kwonlyargs, args.kw_defaults)
+                       if d is None]
+        signatures[name] = (pos, required, kwonly, kw_required,
+                            args.vararg is not None, args.kwarg is not None)
+    return signatures, frozenset(shadowed), frozenset(try_lines)
+
+
+def _arity_candidate(rendered: str, context) -> bool:
+    """True when an always-evaluated call has impossible arity.
+
+    Local signature: too many positionals (no ``*args``), a keyword
+    duplicating a positional, an unknown keyword (no ``**kwargs``),
+    or a required parameter left unfilled. Builtin table: positional
+    count outside the conservative range, no keywords, unshadowed.
+    Starred/``**`` calls and names bound by the rendered line itself
+    are never flagged.
+    """
+    signatures, shadowed, _try_lines = context
+    try:
+        tree = ast.parse(rendered.strip())
+    except SyntaxError:
+        return False
+    local_bound = {
+        node.id for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)}
+    local_bound.update(
+        node.arg for node in ast.walk(tree) if isinstance(node, ast.arg))
+    for node in _always_evaluated(tree):
+        if not (isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)):
+            continue
+        if any(isinstance(a, ast.Starred) for a in node.args):
+            continue
+        if any(k.arg is None for k in node.keywords):
+            continue
+        name = node.func.id
+        if name in local_bound:
+            continue
+        npos = len(node.args)
+        kws = [k.arg for k in node.keywords]
+        if name in signatures:
+            pos, required, kwonly, kw_required, vararg, kwarg = (
+                signatures[name])
+            filled = set(pos[:npos])
+            if npos > len(pos) and not vararg:
+                return True
+            if any(kw in filled for kw in kws):
+                return True
+            if any(kw not in pos + kwonly for kw in kws) and not kwarg:
+                return True
+            if set(required) - filled - set(kws):
+                return True
+            if set(kw_required) - set(kws):
+                return True
+        elif name in _BUILTIN_ARITY and name not in shadowed and not kws:
+            low, high = _BUILTIN_ARITY[name]
+            if npos < low or (high is not None and npos > high):
+                return True
+    return False
+
+
 def propose_slotfill_repair(
     instance: SkillInstance,
     corpus: Sequence[str],
@@ -3553,6 +3892,9 @@ def propose_slotfill_repair(
     experimental_line_round_robin: bool = False,
     experimental_kind_rr_head10: bool = False,
     experimental_diversity_rerank: bool = False,
+    experimental_undefined_name_filter: bool = False,
+    experimental_oracle_fail_fast: bool = False,
+    experimental_arity_filter: bool = False,
 ) -> dict[str, Any]:
     """Search mold/slot single-line candidates; only a verified one is proposed.
 
@@ -3609,6 +3951,23 @@ def propose_slotfill_repair(
     ``experimental_diversity_rerank`` (opt-in, default off) likewise
     reorders the first 100 by greedy max-min token-set diversity
     (see ``_diversity_rerank``), then continues in default order.
+    ``experimental_undefined_name_filter`` (opt-in, default off) is
+    static elimination, not re-ranking or new generation: candidates
+    whose always-evaluated Load name is bound nowhere (see
+    ``_undefined_name_candidate``) are skipped without consuming the
+    oracle budget, default order otherwise preserved. Guarded by
+    ``_static_filter_context``; applies to the default stream only
+    (late-slot specs bypass it).
+    ``experimental_oracle_fail_fast`` (opt-in, default off) stops each
+    candidate oracle run at its first failing test (see
+    ``_run_oracle_detailed``); baseline and spectrum runs are
+    unchanged, candidate verdicts are equivalent, and
+    ``oracle_test_executions`` counts executed tests either way.
+    ``experimental_arity_filter`` (opt-in, default off) is static
+    elimination like the undefined-name filter, with the known-arity
+    rule (see ``_arity_candidate``): impossible-arity calls to local
+    module functions or tabled builtins are skipped without oracle
+    budget, default order otherwise preserved.
     """
     if not confirm:
         raise PermissionError(
@@ -3642,9 +4001,8 @@ def propose_slotfill_repair(
     ):
         raise ValueError("rerank_head_cap must be a non-negative integer")
 
-    baseline_passed, baseline_stderr = _run_oracle_detailed(
-        instance, instance.source, timeout_seconds
-    )
+    baseline_passed, baseline_stderr, _baseline_executed = (
+        _run_oracle_detailed(instance, instance.source, timeout_seconds))
     result: dict[str, Any] = {
         "instance_id": instance.instance_id,
         "baseline_passed": baseline_passed,
@@ -3700,6 +4058,13 @@ def propose_slotfill_repair(
         "candidate_records": [],
         "experimental_kind_rr_head10": bool(experimental_kind_rr_head10),
         "experimental_diversity_rerank": bool(experimental_diversity_rerank),
+        "experimental_undefined_name_filter": bool(
+            experimental_undefined_name_filter),
+        "undefined_name_skipped": 0,
+        "experimental_oracle_fail_fast": bool(experimental_oracle_fail_fast),
+        "oracle_test_executions": 0,
+        "experimental_arity_filter": bool(experimental_arity_filter),
+        "arity_skipped": 0,
         "experimental_score_band_rerank": bool(experimental_score_band_rerank),
         "rerank_pool_generated": 0,
         "rerank_depth_cap": rerank_depth_cap,
@@ -4258,7 +4623,10 @@ def propose_slotfill_repair(
             result["index_toggle_candidates_tried"] += 1
         if entry["kind"] == "sorted_toggle_edit":
             result["sorted_toggle_candidates_tried"] += 1
-        correct = _run_oracle(instance, entry["candidate"], timeout_seconds)
+        correct, executed = _run_oracle_counted(
+            instance, entry["candidate"], timeout_seconds,
+            fail_fast=experimental_oracle_fail_fast)
+        result["oracle_test_executions"] += executed
         # score = generator ordering score (higher tried earlier; heap
         # key scalarised, implausible tier dominates), NOT a verifier
         # score: offline re-ranking replaces it. cost = 1 oracle
@@ -4281,6 +4649,13 @@ def propose_slotfill_repair(
             result["status"] = "verified_proposal"
             return True
         return False
+
+    filter_context = (
+        _static_filter_context(instance.source, instance.test_source)
+        if experimental_undefined_name_filter else None)
+    arity_context = (
+        _arity_context(instance.source, instance.test_source)
+        if experimental_arity_filter else None)
 
     def generate_entries():
         """Yield candidates in exact default order (generation only)."""
@@ -4317,6 +4692,18 @@ def propose_slotfill_repair(
                 result["candidates_skipped_equivalent"] += 1
                 continue
             tried_equivalent.add(equivalent_key)
+            if (filter_context is not None
+                    and line_index not in filter_context[1]
+                    and _undefined_name_candidate(rendered, filter_context[0])):
+                # Provably NameError if executed, baseline if not: not
+                # an oracle execution, must not consume the budget.
+                result["undefined_name_skipped"] += 1
+                continue
+            if (arity_context is not None
+                    and line_index not in arity_context[2]
+                    and _arity_candidate(rendered, arity_context)):
+                result["arity_skipped"] += 1
+                continue
             entry = {
                 "implausible": implausible,
                 "kind": stream["kind"],
