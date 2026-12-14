@@ -20,7 +20,12 @@ Gate fixado ANTES de implementar (2026-12-14). PASSOU iff:
 Fixtures locais; sem servico/aparelho real, sem claim externo.
 """
 from __future__ import annotations
-import copy, json, os, pathlib, socket, sys
+import copy
+import json
+import os
+import pathlib
+import socket
+import sys
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -32,7 +37,8 @@ THRESHOLDS = {"grants_exact_min": 20, "revoked_kept": 5,
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     from aurix.agent_protocol import AgentCard, AgentDirectory, LocalAgentNode
@@ -115,7 +121,8 @@ def main():
     # 5. adulteracoes do ledger embutido
     def tamper(fn):
         bad = copy.deepcopy(state)
-        data = json.loads(bad["ledger"]); fn(data)
+        data = json.loads(bad["ledger"])
+        fn(data)
         bad["ledger"] = json.dumps(data)
         try:
             AurixSession.restore_state(bad, transports=transports)

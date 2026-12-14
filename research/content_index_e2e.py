@@ -22,7 +22,11 @@ contando tentativas externas==0, AURIX_OFFLINE=1. PASSOU iff:
 Sem rede; "todo conteudo" e visao: aqui so fixture local.
 """
 from __future__ import annotations
-import json, os, pathlib, socket, sys
+import json
+import os
+import pathlib
+import socket
+import sys
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -51,7 +55,8 @@ EXPECTED_TOP3 = [("web", "a1"), ("docs", "d1"), ("web", "a2")]
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = blocked
     socket.getaddrinfo = blocked
     socket.socket.connect = blocked
@@ -78,8 +83,10 @@ def main():
                                  and idx.sources() == ["docs", "peer-x", "web"])
     for bad in [lambda: idx.register("web", "a1", title="x", body="y"),
                 lambda: idx.register("web", "bad id!", title="x", body="y")]:
-        try: bad()
-        except ValueError: refusals += 1
+        try:
+            bad()
+        except ValueError:
+            refusals += 1
     hits = idx.search("peer offline", limit=3)
     checks["search_top3"] = [(h["source"], h["id"]) for h in hits] == EXPECTED_TOP3
     checks["search_limit_empty"] = (len(idx.search("peer", limit=2)) == 2
@@ -93,19 +100,23 @@ def main():
     checks["peer_roundtrip"] = (
         [(h["source"], h["id"]) for h in idx2.search("peer offline", limit=3)]
         == EXPECTED_TOP3 and len(idx2) == 12)
-    evil = json.loads(manifest); evil["entries"][0]["api_key"] = "x"
+    evil = json.loads(manifest)
+    evil["entries"][0]["api_key"] = "x"
     conflict = json.loads(manifest)
     conflict["entries"] = [dict(conflict["entries"][0], body="mudado"),
                            {"source": "novo", "id": "n1", "title": "t",
                             "body": "b", "links": []}]
     for bad in [lambda: ContentIndex().import_manifest(json.dumps(evil)),
                 lambda: idx.import_manifest(json.dumps(conflict))]:
-        try: bad()
-        except ValueError: refusals += 1
+        try:
+            bad()
+        except ValueError:
+            refusals += 1
     checks["no_partial_mutation"] = len(idx) == 12 and "novo" not in idx.sources()
     s_aegis = EmbeddedSurface.from_index(idx, host="aegis")
     s_other = EmbeddedSurface.from_index(idx, host="outro-host")
-    s_aegis.open("web--a1"); s_aegis.follow_link(0) if False else None
+    s_aegis.open("web--a1")
+    s_aegis.follow_link(0) if False else None
     s_other.open("docs--d1")
     checks["surfaces_independent"] = (
         s_aegis.state()["current"] == "web--a1"
@@ -114,8 +125,10 @@ def main():
         and s_aegis.describe()["host"] == "aegis"
         and s_other.describe()["host"] == "outro-host")
     before = s_aegis.state()
-    try: s_aegis.open("https://example.com/x")
-    except PermissionError: refusals += 1
+    try:
+        s_aegis.open("https://example.com/x")
+    except PermissionError:
+        refusals += 1
     checks["external_refused_state_intact"] = s_aegis.state() == before
     checks["refusals"] = refusals == THRESHOLDS["refusals"]
     checks["external_attempts"] = attempts["n"] == 0

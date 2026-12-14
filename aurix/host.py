@@ -36,7 +36,23 @@ Resposta de consult que casa e suprimida (bloqueado_revogado,
 outbound honesto: transporte rodou) e o registro de
 idempotencia dela e purgado -- replay bloqueia de novo,
 nunca serve retirado cacheado ao chamador; retirada/flush/restore
-purgam registro ok que casa, legitimo replayavel fica.
+purgam registro ok que casa, legitimo replayavel fica. Purga
+imediata: entrada que retira (receive/frames/contato/promote/
+revalidate), manutencao e snapshot purgam na hora copias
+(cache/aprendido/pending/outbox/registro) de qualquer retirado
+conhecido, inclusive tombstone-first; legitimo/manual ficam,
+forjado nao censura. Titulo e copia: cache/aprendido com
+titulo retirado purgam igual e sources.title retirado
+suprime a resposta (manual fica no indice, nao serve titulo);
+titulo longo (>=20) do proprio payload retirado e texto
+retirado, curto/generico nao censura e mesmo titulo em
+aplicada nova fica. Metadado e copia: source do cache e
+id/links de aprendido retirados purgam, link retirado sai
+de entrada manual, sources.source retirado suprime e
+entrada de aplicada fica intacta.
+Viagem: contato e export_held (mule/
+gateway) nao transportam revogado/substituido/barrado, sem
+hops nem vencido; exportar consome 1 hop na copia.
 Relogio monotonico: toda
 entrada com ``now`` valida tipo/faixa e recusa rollback (now menor
 que o maior ja observado) sem mutar nada -- sem piso, replay com
@@ -98,6 +114,14 @@ def _matches_retired(text: Any, retired: set[str],
     return False
 
 
+def _long_title(payload: dict[str, Any]) -> str | None:
+    """Titulo de payload >=20 chars e texto retirado tambem;
+    curto/generico ("Doc") nao censura copia legitima."""
+    title = payload.get("title")
+    return title if isinstance(title, str) \
+        and len(_norm(title)) >= 20 else None
+
+
 def _retired_bodies_of(store: dict[str, Any],
                        applied: set[str]) -> set[str]:
     retired = {r["bundle"]["payload"]["body"]
@@ -108,22 +132,72 @@ def _retired_bodies_of(store: dict[str, Any],
                    and r["reason"] == "substituida")
                or (r["state"] == "verificada"
                    and r["reason"] == "proveniencia_revogada")}
+    retired |= {t for r in store.values()
+                if r["bundle"]["payload"]["body"] in retired
+                and (t := _long_title(r["bundle"]["payload"]))}
+    # Replay barrado pela guarda (tombstone-first/downgrade) fica
+    # confiavel/sink_recusou, mas o corpo ja esta retirado por
+    # tombstone revogada ou aplicada mais nova da mesma chave/
+    # fonte: copias dele tambem sao retirado. Forjado sozinho
+    # nao cria retirada (exige aplicada/tombstone confiavel).
+    guards = [r for r in store.values()
+              if r["state"] == "aplicada"
+              or (r["state"] == "revogada"
+                  and r["bundle"]["payload"].get("revoked"))]
+    for record in store.values():
+        payload = record["bundle"]["payload"]
+        if record["state"] == "aplicada" or payload.get("revoked"):
+            continue
+        for guard in guards:
+            gp = guard["bundle"]["payload"]
+            if gp["source"] == payload["source"] \
+                    and gp["id"] == payload["id"] \
+                    and guard["bundle"]["source"] \
+                    == payload["source"] \
+                    and (guard["bundle"]["created_at"]
+                         > record["bundle"]["created_at"]
+                         or (gp.get("revoked")
+                             and guard["bundle"]["created_at"]
+                             == record["bundle"]["created_at"])):
+                retired.add(payload["body"])
+                if title := _long_title(payload):
+                    retired.add(title)
+                break
     return retired - applied
 
 
 def _purge_cache_matching(cache: Any, retired: set[str],
                           applied: set[str]) -> int:
-    bodies = {d["body"] for d in cache._docs.values()
-              if _matches_retired(d["body"], retired, applied)}
-    return cache.purge_bodies(bodies) if bodies else 0
+    # Titulo tambem e copia: titulo=corpo retirado com corpo
+    # legitimo vazava em sources.title/snapshot.
+    stale = [doc_id for doc_id, d in cache._docs.items()
+             if _matches_retired(d["body"], retired, applied)
+             or _matches_retired(d["title"], retired, applied)
+             or _matches_retired(d["source"], retired, applied)]
+    for doc_id in stale:
+        del cache._docs[doc_id]
+    return len(stale)
 
 
 def _purge_learned_matching(index: Any, retired: set[str],
-                            applied: set[str]) -> int:
+                            applied: set[str],
+                            protected: Any = ()) -> int:
+    # Metadado tambem e copia: cache source / aprendido id e
+    # links retirados purgam; link retirado sai de entrada
+    # manual (entrada fica), aplicada protegida intacta.
     removed = 0
     for (source, cid), entry in list(index._entries.items()):
-        if source == "aprendido" and _matches_retired(
-                entry["body"], retired, applied):
+        if source != "aprendido" and (source, cid) not in protected:
+            entry["links"] = [
+                link for link in entry["links"]
+                if not _matches_retired(link, retired, applied)]
+        if source == "aprendido" and (
+                _matches_retired(entry["body"], retired, applied)
+                or _matches_retired(entry["title"], retired,
+                                    applied)
+                or _matches_retired(cid, retired, applied)
+                or any(_matches_retired(link, retired, applied)
+                       for link in entry["links"])):
             try:
                 index.remove(source, cid)
                 removed += 1
@@ -235,12 +309,54 @@ class AurixHost:
                 for bid, r in self.acl._store.items()
                 if r["state"] == "aplicada"}
 
+    def _applied_keys(self) -> set[tuple[str, str]]:
+        return {(r["bundle"]["payload"]["source"],
+                 r["bundle"]["payload"]["id"])
+                for r in self.acl._store.values()
+                if r["state"] == "aplicada"}
+
+    def _applied_texts(self) -> set[str]:
+        """Corpos + titulos longos de aplicada: excecao da
+        purga (versao nova com mesmo titulo longo fica)."""
+        texts = set(self._applied_bodies().values())
+        texts |= {t for r in self.acl._store.values()
+                  if r["state"] == "aplicada"
+                  and (t := _long_title(r["bundle"]["payload"]))}
+        return texts
+
     def _purge_stale_cache(self, before: dict[str, str]) -> int:
-        still = set(self._applied_bodies().values())
-        gone = {body for bid, body in before.items()
-                if self.acl.state_of(bid) != "aplicada"} - still
+        # Purga imediata: transicao aplicada->nao-aplicada E
+        # qualquer retirado conhecido (tombstone-first: corpo
+        # nunca aplicado aqui) tiram copias de cache/aprendido/
+        # pending/outbox/registro ja na retirada, sem esperar
+        # pergunta/flush/restore. Retorna so cache purgado
+        # (contrato de contagem existente).
+        still = self._applied_texts()
+        gone = ({body for bid, body in before.items()
+                 if self.acl.state_of(bid) != "aplicada"}
+                | self._retired_bodies()) - still
         if not gone:
             return 0
+        _purge_learned_matching(self.session.index, gone, still,
+                                self._applied_keys())
+        _purge_queue_matching(self.brain, gone, still)
+        _purge_outbox_matching(self.session, gone, still)
+        _purge_seen_matching(self.session, gone, still)
+        return _purge_cache_matching(self.brain.cache, gone, still)
+
+    def _purge_retired_copies(self) -> int:
+        return self._purge_stale_cache(self._applied_bodies())
+
+    def _purge_copies_of(self, retired: set[str]) -> int:
+        """Contato local: retirado conhecido do par purga copias
+        daqui mesmo sem o corpo viajar (tombstone nao carrega
+        corpo; a instrucao de purga e local ao contato)."""
+        still = self._applied_texts()
+        gone = retired - still
+        if not gone:
+            return 0
+        _purge_learned_matching(self.session.index, gone, still,
+                                self._applied_keys())
         _purge_queue_matching(self.brain, gone, still)
         _purge_outbox_matching(self.session, gone, still)
         _purge_seen_matching(self.session, gone, still)
@@ -248,21 +364,30 @@ class AurixHost:
 
     def _retired_bodies(self) -> set[str]:
         return _retired_bodies_of(
-            self.acl._store, set(self._applied_bodies().values()))
+            self.acl._store, self._applied_texts())
 
     def _suppress_retired(self, result: dict[str, Any]
                           ) -> dict[str, Any]:
         retired = self._retired_bodies()
         if not retired:
             return result
-        applied = set(self._applied_bodies().values())
+        applied = self._applied_texts()
         _purge_cache_matching(self.brain.cache, retired, applied)
-        _purge_learned_matching(self.session.index, retired, applied)
+        _purge_learned_matching(self.session.index, retired,
+                                applied, self._applied_keys())
         _purge_queue_matching(self.brain, retired, applied)
         _purge_outbox_matching(self.session, retired, applied)
         answer = result.get("answer")
-        if result.get("status") == "ok" and _matches_retired(
-                answer, retired, applied):
+        # sources.title tambem serve texto: entrada manual com
+        # titulo retirado fica no indice, mas nao serve o titulo.
+        titles = [s.get(field)
+                  for s in result.get("sources") or []
+                  if isinstance(s, dict)
+                  for field in ("title", "source")]
+        if result.get("status") == "ok" and (
+                _matches_retired(answer, retired, applied)
+                or any(_matches_retired(t, retired, applied)
+                       for t in titles)):
             return {"status": "bloqueado_revogado", "origin": "local",
                     "answer": None, "sources": [],
                     "outbound": bool(result.get("outbound"))}
@@ -323,6 +448,19 @@ class AurixHost:
         self.session.log_audit({"kind": "broadcast", **counts})
         return counts
 
+    def export_held(self, *, now: int) -> list[dict[str, Any]]:
+        """Bundles p/ mule/gateway sob o relogio do host.
+
+        Mesmo filtro do contato: revogado/substituido/barrado,
+        sem hops e vencido em ``now`` nao viajam; copia exportada
+        consome 1 hop. Auditoria so contagem, nunca payload.
+        """
+        self._advance_now(now)
+        bundles = self.acl.held_bundles(now=now)
+        self.session.log_audit({"kind": "exportacao",
+                                "bundles": len(bundles)})
+        return bundles
+
     def contact(self, other: AurixHost, *, now: int) -> dict[str, int]:
         """Contato DTN explicito: so bundles ACL viajam.
 
@@ -342,7 +480,9 @@ class AurixHost:
                                 other._applied_bodies())
         moved = self.acl.contact(other.acl, now=now)
         purged = self._purge_stale_cache(before) \
-            + other._purge_stale_cache(other_before)
+            + other._purge_stale_cache(other_before) \
+            + self._purge_copies_of(other._retired_bodies()) \
+            + other._purge_copies_of(self._retired_bodies())
         if purged:
             moved = {**moved, "cache_purged": purged}
         self.session.log_audit({"kind": "contato", "peer": other.name,
@@ -414,7 +554,8 @@ class AurixHost:
         result = {"acl_expired": acl["expired"],
                   "acl_purged": acl["purged"],
                   "acl_kept_aplicada": acl["kept_aplicada"],
-                  "cache_purged": self.brain.expire_sweep(now=now)}
+                  "cache_purged": self.brain.expire_sweep(now=now)
+                  + self._purge_retired_copies()}
         self.session.log_audit({"kind": "manutencao", **result})
         return result
 
@@ -422,12 +563,12 @@ class AurixHost:
     def ask(self, query: str, *, now: int) -> dict[str, Any]:
         self._advance_now(now)
         retired = self._retired_bodies()
-        applied = set(self._applied_bodies().values())
+        applied = self._applied_texts()
         if retired and _matches_retired(query, retired, applied):
             # Nao enfileira offline nem sai p/ braco online.
             _purge_cache_matching(self.brain.cache, retired, applied)
             _purge_learned_matching(self.session.index, retired,
-                                    applied)
+                                    applied, self._applied_keys())
             _purge_queue_matching(self.brain, retired, applied)
             _purge_outbox_matching(self.session, retired, applied)
             result = {"status": "bloqueado_revogado",
@@ -448,13 +589,13 @@ class AurixHost:
                 message_id: str | None = None) -> dict[str, Any]:
         self._advance_now(now)
         retired = self._retired_bodies()
-        applied = set(self._applied_bodies().values())
+        applied = self._applied_texts()
         if retired and _task_matches_retired(task, retired, applied):
             # Nao enfileira offline, nao sai online, nao gasta
             # orcamento e replay pre-retirada nao volta.
             _purge_cache_matching(self.brain.cache, retired, applied)
             _purge_learned_matching(self.session.index, retired,
-                                    applied)
+                                    applied, self._applied_keys())
             _purge_queue_matching(self.brain, retired, applied)
             _purge_outbox_matching(self.session, retired, applied)
             entry: dict[str, Any] = {
@@ -487,7 +628,7 @@ class AurixHost:
         """Sincronizacao controlada: offline nao envia nada."""
         self._advance_now(now)
         retired = self._retired_bodies()
-        applied = set(self._applied_bodies().values())
+        applied = self._applied_texts()
         purged = _purge_queue_matching(
             self.brain, retired, applied) if retired else 0
         if retired:
@@ -511,6 +652,9 @@ class AurixHost:
 
     # -- restart atomico dos tres componentes --------------------------
     def snapshot_state(self) -> dict[str, Any]:
+        # Snapshot nunca exporta copia de retirado fora do
+        # registro ACL (guarda anti-replay): purga antes.
+        self._purge_retired_copies()
         state = {"version": 1, "kind": "aurix-host", "name": self.name,
                  "last_now": self._last_now,
                  "session": self.session.snapshot_state(),
@@ -613,10 +757,16 @@ class AurixHost:
         still = {r["bundle"]["payload"]["body"]
                  for r in acl._store.values()
                  if r["state"] == "aplicada"}
+        still |= {t for r in acl._store.values()
+                  if r["state"] == "aplicada"
+                  and (t := _long_title(r["bundle"]["payload"]))}
         gone = {r["bundle"]["payload"]["body"]
                 for r in acl._store.values()
                 if r["state"] == "revogada"
                 and not r["bundle"]["payload"].get("revoked")}
+        gone |= {t for r in acl._store.values()
+                 if r["bundle"]["payload"]["body"] in gone
+                 and (t := _long_title(r["bundle"]["payload"]))}
         gone |= {rec["bundle"]["payload"]["body"]
                  for rec in state["acl"]["records"]
                  if isinstance(rec, dict)
@@ -624,9 +774,21 @@ class AurixHost:
                  and isinstance(rec.get("bundle"), dict)
                  and acl.state_of(rec["bundle"].get("bundle_id"))
                  != "aplicada"}
+        gone |= {t for rec in state["acl"]["records"]
+                 if isinstance(rec, dict)
+                 and rec.get("state") == "aplicada"
+                 and isinstance(rec.get("bundle"), dict)
+                 and acl.state_of(rec["bundle"].get("bundle_id"))
+                 != "aplicada"
+                 and (t := _long_title(rec["bundle"]["payload"]))}
         retired = _retired_bodies_of(acl._store, still) | (gone - still)
         _purge_cache_matching(brain.cache, retired, still)
-        _purge_learned_matching(session.index, retired, still)
+        _purge_learned_matching(
+            session.index, retired, still,
+            {(r["bundle"]["payload"]["source"],
+              r["bundle"]["payload"]["id"])
+             for r in acl._store.values()
+             if r["state"] == "aplicada"})
         _purge_queue_matching(brain, retired, still)
         _purge_outbox_matching(session, retired, still)
         _purge_seen_matching(session, retired, still)

@@ -22,7 +22,11 @@ Externas==0. Fixtures locais; sem servico/aparelho real, sem claim
 de interoperabilidade; termos/autoridade do usuario antes de tudo.
 """
 from __future__ import annotations
-import json, os, pathlib, socket, sys
+import json
+import os
+import pathlib
+import socket
+import sys
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -37,7 +41,8 @@ THRESHOLDS = {"external_attempts_max": 0, "chains_ok_min": 20,
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     from aurix.agent_protocol import AgentMessage
@@ -63,7 +68,7 @@ def main():
         led.spend(cur.grant_id, scope="consult", amount=10, now=10)
         chains_ok += 1
     widening = 0
-    base = led.issue_root("base", holder="aurix",
+    led.issue_root("base", holder="aurix",
                           scopes={"consult"}, budget=40, expires_at=500)
     tries = [
         dict(scopes={"consult", "operate"}, budget=10, expires_at=400),

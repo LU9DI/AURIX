@@ -13,7 +13,12 @@ AURIX_OFFLINE=1, externas==0. PASSOU iff:
    extra, history fora do intervalo, >100 spaces.
 """
 from __future__ import annotations
-import copy, json, os, pathlib, socket, sys
+import copy
+import json
+import os
+import pathlib
+import socket
+import sys
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -30,13 +35,17 @@ CONTENT = {
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     from aurix.peerweb import EmbeddedSurface
     surf = EmbeddedSurface(content=copy.deepcopy(CONTENT), host="aegis")
-    surf.open("p1"); surf.follow_link(0); surf.pin_tab("p2")
-    surf.open("p3"); surf.back()  # current=p2(tab), forward=p3
+    surf.open("p1")
+    surf.follow_link(0)
+    surf.pin_tab("p2")
+    surf.open("p3")
+    surf.back()  # current=p2(tab), forward=p3
     snap = json.loads(json.dumps(surf.snapshot()))
     restored = EmbeddedSurface(content=copy.deepcopy(CONTENT),
                                host="aegis")
@@ -50,7 +59,9 @@ def main():
                    and restored.state()["spaces"][1]
                    ["flagged_page_instructions"] == 1)
     def tampered(mutate):
-        bad = copy.deepcopy(snap); mutate(bad); return bad
+        bad = copy.deepcopy(snap)
+        mutate(bad)
+        return bad
     cases = [
         tampered(lambda b: b["spaces"].__setitem__(
             0, {"id": "desconhecido", "tab": False})),
@@ -67,7 +78,8 @@ def main():
     rejected = 0
     for bad in cases:
         target = EmbeddedSurface(content=copy.deepcopy(CONTENT))
-        target.open("p3"); before = target.state()
+        target.open("p3")
+        before = target.state()
         try:
             target.restore(bad)
         except (ValueError, PermissionError):

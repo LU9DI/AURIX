@@ -1,0 +1,33 @@
+{
+  "cache_source_max": 0,
+  "learned_meta_max": 0,
+  "ask_meta_leak_max": 0,
+  "manual_link_max": 0,
+  "manual_kept": 1,
+  "manual_source_leak_max": 0,
+  "legit_ok": 3,
+  "applied_links_kept": 1,
+  "snapshot_meta_max": 0,
+  "restore_meta_leak_max": 0,
+  "audit_payload_max": 0,
+  "external_max": 0,
+  "thresholds": {
+    "cache_source_max": 0,
+    "learned_meta_max": 0,
+    "ask_meta_leak_max": 0,
+    "manual_link_max": 0,
+    "manual_kept": 1,
+    "manual_source_leak_max": 0,
+    "legit_ok": 3,
+    "applied_links_kept": 1,
+    "snapshot_meta_max": 0,
+    "restore_meta_leak_max": 0,
+    "audit_payload_max": 0,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "source/id/links retirados purgam ou sao removidos; manual fica sem link, aplicada intacta"
+}

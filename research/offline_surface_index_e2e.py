@@ -14,7 +14,13 @@ Gate fixado ANTES de implementar (2026-12-14). PASSOU iff:
 Limite honesto: fixtures locais; nao e claim de web ao vivo.
 """
 from __future__ import annotations
-import copy, json, os, pathlib, socket, sys, tempfile
+import copy
+import json
+import os
+import pathlib
+import socket
+import sys
+import tempfile
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -35,7 +41,8 @@ def fold(w):
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     from aurix.content_index import ContentIndex
@@ -66,12 +73,15 @@ def main():
                      body=f"conteúdo {i} " * (i % 5 + 1),
                      links=[f"p{(i + 1) % 50}"])
     surf = EmbeddedSurface.from_index(big, host="aegis")
-    surf.open("web--p0"); surf.follow_link(0); surf.pin_tab("web--p5")
+    surf.open("web--p0")
+    surf.follow_link(0)
+    surf.pin_tab("web--p5")
     snap = surf.snapshot()
     with tempfile.TemporaryDirectory() as td:
         path = pathlib.Path(td) / "index.json"
         big.save_to(path)
-        fresh = ContentIndex(); fresh.load_from(path)
+        fresh = ContentIndex()
+        fresh.load_from(path)
         roundtrip = (fresh.entries() == big.entries()
                      and fresh.search("navegacao", limit=5)
                      == big.search("navegacao", limit=5))
@@ -82,23 +92,28 @@ def main():
                    and len(surf2.spaces) == 3)
         raw = json.loads(path.read_text())
         variants = []
-        v = copy.deepcopy(raw); v["entries"][0]["body"] = "adulterado"
+        v = copy.deepcopy(raw)
+        v["entries"][0]["body"] = "adulterado"
         variants.append(json.dumps(v))                    # checksum
         variants.append(path.read_text()[:200])           # truncado
-        v = copy.deepcopy(raw); v["version"] = 99
+        v = copy.deepcopy(raw)
+        v["version"] = 99
         variants.append(json.dumps(v))                    # versao
-        v = copy.deepcopy(raw); v["entries"][0]["token"] = "x"
+        v = copy.deepcopy(raw)
+        v["entries"][0]["token"] = "x"
         variants.append(json.dumps(v))                    # credencial
         v = copy.deepcopy(raw)
         v["entries"].append({**v["entries"][0], "body": "conflito"})
         variants.append(json.dumps(v))                    # duplicado
         variants.append("{nao-json")                      # JSON invalido
         variants.append(json.dumps({"version": 1}))       # forma errada
-        v = copy.deepcopy(raw); v["sha256"] = "0" * 64
+        v = copy.deepcopy(raw)
+        v["sha256"] = "0" * 64
         variants.append(json.dumps(v))                    # digest falso
         rejected = 0
         for text in variants:
-            bad = pathlib.Path(td) / "bad.json"; bad.write_text(text)
+            bad = pathlib.Path(td) / "bad.json"
+            bad.write_text(text)
             dest = ContentIndex()
             dest.register("keep", "k1", title="Manter", body="intacto")
             try:
@@ -111,7 +126,8 @@ def main():
     s = EmbeddedSurface.from_index(idx, host="aegis")
     for i in range(5):
         s.open(f"web--w{i}")
-    s.pin_tab("web--w1"); s.pin_tab("web--w3")
+    s.pin_tab("web--w1")
+    s.pin_tab("web--w3")
     s.close_space(2)                      # nao-atual (w2)
     after_close = ([sp.url for sp in s.spaces]
                    == ["web--w0", "web--w1", "web--w3", "web--w4"]
@@ -127,7 +143,8 @@ def main():
     s2.restore(s.snapshot())
     snap_ok = (s2.state()["current"] == "web--w3"
                and len(s2.spaces) == 3)
-    before = s.state(); invalid = 0
+    before = s.state()
+    invalid = 0
     for fn in (lambda: s.close_space(99), lambda: s.close_space(-1),
                lambda: s.close_space("x"), lambda: s.close_tab(99)):
         try:

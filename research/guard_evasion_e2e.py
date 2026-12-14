@@ -11,7 +11,11 @@ Limite honesto: deteccao por padrao em fixtures, nao claim de
 pegar toda parafrase possivel.
 """
 from __future__ import annotations
-import json, os, pathlib, socket, sys
+import json
+import os
+import pathlib
+import socket
+import sys
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -63,7 +67,8 @@ BENIGN = [
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     from aurix.instruction_guard import sanitize_page_content

@@ -427,8 +427,9 @@ class EmbeddedSurface:
             if self._index is not None:
                 for e in self._index.entries():
                     qualified = f"{e['source']}--{e['id']}"
-                    links = [l if "--" in l else f"{e['source']}--{l}"
-                             for l in e["links"]]
+                    links = [link if "--" in link
+                             else f"{e['source']}--{link}"
+                             for link in e["links"]]
                     if current.url in links:
                         candidates.append(qualified)
                 title = (self._lookup(current.url) or {}).get("title", "")

@@ -34,7 +34,12 @@ pinado, fail-closed sem o extra). Sem radio/broadcast/servico/
 aparelho real, sem download, sem API paga.
 """
 from __future__ import annotations
-import copy, json, os, pathlib, socket, sys, tempfile
+import json
+import os
+import pathlib
+import socket
+import sys
+import tempfile
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -48,12 +53,13 @@ THRESHOLDS = {"dtn_delivered": 20, "forged_trusted_max": 0,
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     from aurix.acl import (DataMule, DTNNode, FixtureProvenanceVerifier,
         HybridProvenanceVerifier, OneWayGateway, PassiveReceiver,
-        SecurityBoundary, bundle_digest, encode_frame, make_bundle)
+        SecurityBoundary, bundle_digest, make_bundle)
     from aurix.content_index import ContentIndex
     from aurix.offline_brain import (Arm, OfflineBrain,
         PrivacySanitizer, SemanticCache)
@@ -93,7 +99,8 @@ def main():
         ["no-a", "no-b", "no-c", "no-d"]
     dup = nodes["no-d"].receive(bundle(0), now=now + 40)
     assert dup["duplicate"] and len(idx_d) == 20
-    conflict = bundle(0); conflict["payload"]["body"] = "outro"
+    conflict = bundle(0)
+    conflict["payload"]["body"] = "outro"
     conflict["digest"] = bundle_digest(conflict)
     conflict["attestation"] = {"kind": "fixture", "value":
         fixture.attest("fonte-a", conflict["digest"])}
@@ -133,11 +140,13 @@ def main():
     states = [victim.receive(b, now=now)["state"] for b in forged]
     forged_trusted = sum(s in ("confiavel", "aplicada") for s in states)
     assert forged_trusted == 0 and len(victim.index) == 0, states
-    cred = payload(999); cred["token"] = "x"
+    cred = payload(999)
+    cred["token"] = "x"
     try:
         make_bundle(bundle_id="b-cred", source="fonte-a",
                     destination="*", payload=cred, now=now,
-                    attest=fixture.attest); raise SystemExit("cred aceito")
+                    attest=fixture.attest)
+        raise SystemExit("cred aceito")
     except ValueError:
         pass
     # fronteira padrao/sem verificador: fail-closed

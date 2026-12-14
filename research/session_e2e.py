@@ -21,7 +21,12 @@ Fixtures locais; sem servico/aparelho real, sem claim de
 interoperabilidade; autoridade do usuario/termos antes de tudo.
 """
 from __future__ import annotations
-import copy, json, os, pathlib, socket, sys
+import copy
+import json
+import os
+import pathlib
+import socket
+import sys
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -35,7 +40,8 @@ THRESHOLDS = {"discover_top1_min": 20, "surface_open_min": 20,
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     from aurix.agent_protocol import AgentCard, AgentDirectory, LocalAgentNode
@@ -77,7 +83,7 @@ def main():
         hit = session.discover_open(f"tema{i}", capability=f"tema{i}")
         top1 += hit["agent_id"] == f"agente-{i}"
         opened += f"agente-{i}" in hit["content"] or \
-            f"Especialista" in hit["content"]
+            "Especialista" in hit["content"]
 
     # 2. consulta online sob concessao
     consult_ok = flagged = 0
@@ -153,7 +159,8 @@ def main():
             lambda s: s["index_frames"].__setitem__(0, "{quebrado"),
             lambda s: s.update(extra=1),
             lambda s: s["index_frames"].pop()):
-        bad = copy.deepcopy(state); mutate(bad)
+        bad = copy.deepcopy(state)
+        mutate(bad)
         try:
             AurixSession.restore_state(bad, ledger=ledger2,
                                        transports=transports)

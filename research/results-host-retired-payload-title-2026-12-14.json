@@ -1,0 +1,33 @@
+{
+  "cache_title_max": 0,
+  "learned_title_max": 0,
+  "ask_title_leak_max": 0,
+  "manual_title_leak_max": 0,
+  "manual_kept": 1,
+  "legit_ok": 3,
+  "applied_same_title": 1,
+  "short_title_kept": 1,
+  "snapshot_title_max": 0,
+  "restore_title_leak_max": 0,
+  "audit_payload_max": 0,
+  "external_max": 0,
+  "thresholds": {
+    "cache_title_max": 0,
+    "learned_title_max": 0,
+    "ask_title_leak_max": 0,
+    "manual_title_leak_max": 0,
+    "manual_kept": 1,
+    "legit_ok": 3,
+    "applied_same_title": 1,
+    "short_title_kept": 1,
+    "snapshot_title_max": 0,
+    "restore_title_leak_max": 0,
+    "audit_payload_max": 0,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "titulo longo do payload retirado purga/suprime como corpo; mesmo titulo em aplicada e titulo curto ficam"
+}

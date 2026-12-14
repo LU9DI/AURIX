@@ -127,22 +127,29 @@ def main():
 
     # Adulteracoes ACL (sem recalcular, salvo onde indicado).
     variants = []
-    v = copy.deepcopy(snap); v["records"][0]["state"] = "verificada"
+    v = copy.deepcopy(snap)
+    v["records"][0]["state"] = "verificada"
     variants.append(v)
-    v = copy.deepcopy(snap); v["extra"] = 1; variants.append(v)
-    v = copy.deepcopy(snap); v["version"] = 99
+    v = copy.deepcopy(snap)
+    v["extra"] = 1
+    variants.append(v)
+    v = copy.deepcopy(snap)
+    v["version"] = 99
     variants.append(rechecksum(v))
     v = copy.deepcopy(snap)
     v["records"].append(copy.deepcopy(v["records"][0]))
     variants.append(rechecksum(v))
-    v = copy.deepcopy(snap); v["records"][0]["custody"] = ["no-a"]
+    v = copy.deepcopy(snap)
+    v["records"][0]["custody"] = ["no-a"]
     variants.append(rechecksum(v))
-    v = copy.deepcopy(snap); v["records"][0]["state"] = "recebida"
+    v = copy.deepcopy(snap)
+    v["records"][0]["state"] = "recebida"
     variants.append(rechecksum(v))
     v = copy.deepcopy(snap)
     v["records"][0]["bundle"]["payload"]["body"] = "adulterado"
     variants.append(rechecksum(v))
-    v = copy.deepcopy(snap); v["name"] = "NOME INVALIDO!"
+    v = copy.deepcopy(snap)
+    v["name"] = "NOME INVALIDO!"
     variants.append(rechecksum(v))
     rejected = 0
     for v in variants:
@@ -199,9 +206,14 @@ def main():
     # Adulteracoes cerebro.
     bsnap = brain.snapshot_state()
     bvariants = []
-    v = copy.deepcopy(bsnap); v["pending"] = ["x y"]; bvariants.append(v)
-    v = copy.deepcopy(bsnap); v["extra"] = 1; bvariants.append(v)
-    v = copy.deepcopy(bsnap); v["version"] = 99
+    v = copy.deepcopy(bsnap)
+    v["pending"] = ["x y"]
+    bvariants.append(v)
+    v = copy.deepcopy(bsnap)
+    v["extra"] = 1
+    bvariants.append(v)
+    v = copy.deepcopy(bsnap)
+    v["version"] = 99
     bvariants.append(rechecksum(v))
     v = copy.deepcopy(bsnap)
     v["cache"]["docs"][0]["body"] = "adulterado"
@@ -209,11 +221,14 @@ def main():
     v = copy.deepcopy(bsnap)
     v["cache"]["docs"].append(copy.deepcopy(v["cache"]["docs"][0]))
     bvariants.append(rechecksum(v))
-    v = copy.deepcopy(bsnap); v["pending"] = ["senha=abc123 tema"]
+    v = copy.deepcopy(bsnap)
+    v["pending"] = ["senha=abc123 tema"]
     bvariants.append(rechecksum(v))
-    v = copy.deepcopy(bsnap); v["pending"] = ["tema pessoa@exemplo.com"]
+    v = copy.deepcopy(bsnap)
+    v["pending"] = ["tema pessoa@exemplo.com"]
     bvariants.append(rechecksum(v))
-    v = copy.deepcopy(bsnap); v["learned_seq"] = -1
+    v = copy.deepcopy(bsnap)
+    v["learned_seq"] = -1
     bvariants.append(rechecksum(v))
     brejected = 0
     for v in bvariants:

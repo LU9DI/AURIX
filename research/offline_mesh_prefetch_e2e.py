@@ -24,7 +24,12 @@ fixture), embeddings semanticos (fora do gargalo offline).
 Sem claim de rede real/mesh fisico/conteudo total.
 """
 from __future__ import annotations
-import json, os, pathlib, socket, sys, tempfile
+import json
+import os
+import pathlib
+import socket
+import sys
+import tempfile
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -53,7 +58,8 @@ def fixture():
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     try:
@@ -63,7 +69,8 @@ def main():
         stub = types.ModuleType("httpx")
         class _S:
             def __init__(self, *a, **k):
-                attempts["n"] += 1; raise AssertionError("httpx offline")
+                attempts["n"] += 1
+                raise AssertionError("httpx offline")
         stub.Client = stub.Timeout = stub.Request = stub.Response = _S
         stub.BaseTransport = object
         stub.HTTPError = stub.ConnectError = type("E", (Exception,), {})
@@ -88,14 +95,18 @@ def main():
                    ratio=round(sum(map(len, frames)) / raw, 4))
     checks["frames_bounded_compressed"] = (
         metrics["frame_max"] <= 12000 and metrics["ratio"] <= 0.5)
-    clone = ContentIndex(); added = clone.import_frames(frames)
+    clone = ContentIndex()
+    added = clone.import_frames(frames)
     checks["frames_roundtrip"] = added == 60 and len(clone) == 60
-    bad = list(frames); bad[0] = bad[0].replace('"payload":"', '"payload":"X', 1) \
+    bad = list(frames)
+    bad[0] = bad[0].replace('"payload":"', '"payload":"X', 1) \
         if '"payload":"' in bad[0] else bad[0][:-2] + "xx"
     for cand in (bad, frames[:-1]):
         victim = ContentIndex()
-        try: victim.import_frames(cand)
-        except ValueError: refusals += 1
+        try:
+            victim.import_frames(cand)
+        except ValueError:
+            refusals += 1
         checks.setdefault("frames_atomic_refusals", True)
         checks["frames_atomic_refusals"] &= len(victim) == 0
     # mesh ring explicito
@@ -109,7 +120,8 @@ def main():
         nodes.append(LocalMeshPeer(f"no{n}", sub))
     rounds = syncs = 0
     while not all(len(n.index) == 60 for n in nodes) and rounds < 3:
-        syncs += LocalMeshPeer.gossip_round(nodes); rounds += 1
+        syncs += LocalMeshPeer.gossip_round(nodes)
+        rounds += 1
     metrics.update(mesh_rounds=rounds, mesh_syncs=syncs,
                    mesh_sizes=[len(n.index) for n in nodes])
     checks["mesh_converges"] = (all(len(n.index) == 60 for n in nodes)
@@ -131,8 +143,10 @@ def main():
         and surf.forward().url == "web--novo1"
         and surf.state()["tabs"] == [] and other.state()["current"] is None)
     before = surf.state()
-    try: surf.open("https://example.com/x")
-    except PermissionError: refusals += 1
+    try:
+        surf.open("https://example.com/x")
+    except PermissionError:
+        refusals += 1
     checks["external_refused"] = surf.state() == before
     # canal alternativo file-drop
     with tempfile.TemporaryDirectory() as td:
@@ -145,8 +159,10 @@ def main():
         f0 = sorted(pathlib.Path(td).glob("*.json"))[0]
         f0.write_text(f0.read_text().replace('"payload":"', '"payload":"Y', 1))
         victim = ContentIndex()
-        try: victim.import_frames(ch.read_frames())
-        except ValueError: refusals += 1
+        try:
+            victim.import_frames(ch.read_frames())
+        except ValueError:
+            refusals += 1
         checks["file_drop_tamper_refused"] = len(victim) == 0
     checks["refusals"] = refusals == THRESHOLDS["refusals"]
     checks["external_attempts"] = attempts["n"] == 0

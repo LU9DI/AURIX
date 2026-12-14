@@ -704,14 +704,37 @@ class DTNNode:
             out[record["state"]] += 1
         return out
 
-    def held_bundles(self) -> list[dict[str, Any]]:
-        # Conteudo revogado/substituido/barrado nao sai (mule/
-        # gateway nao ressuscita stale); tombstone sai como guarda.
-        return [copy.deepcopy(r["bundle"]) for r in self._store.values()
-                if r["state"] not in ("rejeitada", "expirada")
-                and not self._stale_record(r)
-                and not (r["state"] == "revogada" and not
-                         r["bundle"]["payload"].get("revoked"))]
+    def held_bundles(self, *, now: int | None = None
+                     ) -> list[dict[str, Any]]:
+        """Copias exportaveis (mule/gateway/frames).
+
+        Revogado/substituido/barrado nao sai (nao ressuscita
+        stale); tombstone sai como guarda. Sem hops nao sai
+        nunca e vencido em ``now`` nao sai -- contato ja barrava
+        os dois, held era o bypass (max_hops=0 local aplicava
+        no par via frames). Exportar consome 1 hop na copia,
+        como contato: ultimo hop aplica no par, nao reexporta.
+        Sem ``now`` nao ha relogio p/ TTL (uso direto do
+        componente); host exporta sempre com relogio.
+        """
+        if now is not None and (type(now) is not int
+                                or not 0 <= now <= 2**40):
+            raise ValueError("now must be an int in 0..2**40")
+        out = []
+        for record in self._store.values():
+            bundle = record["bundle"]
+            if record["state"] in ("rejeitada", "expirada") \
+                    or self._stale_record(record) \
+                    or (record["state"] == "revogada" and not
+                        bundle["payload"].get("revoked")) \
+                    or bundle["hop_count"] >= bundle["max_hops"] \
+                    or (now is not None and now >
+                        bundle["created_at"] + bundle["ttl_seconds"]):
+                continue
+            forwarded = copy.deepcopy(bundle)
+            forwarded["hop_count"] += 1
+            out.append(forwarded)
+        return out
 
     # -- restart: snapshot/restore sem reaplicar ----------------------
     def snapshot_state(self) -> dict[str, Any]:

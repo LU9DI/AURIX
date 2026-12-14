@@ -25,7 +25,12 @@ Checksum sem chave = integridade acidental/adulteracao ingenua, nao
 autenticacao contra atacante que recalcula.
 """
 from __future__ import annotations
-import copy, json, os, pathlib, socket, sys
+import copy
+import json
+import os
+import pathlib
+import socket
+import sys
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -37,7 +42,8 @@ THRESHOLDS = {"online_once": 20, "conflict_refused_min": 10,
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     from aurix.agent_protocol import AgentCard, AgentDirectory, LocalAgentNode
@@ -54,7 +60,8 @@ def main():
         directory.register(card)
         node = LocalAgentNode(card, lambda m, i=i: {"resposta": f"ok {i}"})
         def counting(m, node=node):
-            calls["n"] += 1; return node.handle(m)
+            calls["n"] += 1
+            return node.handle(m)
         transports[card.agent_id] = counting
     ledger = DelegationLedger(user_scopes={"consult", "operate"})
     ledger.issue_root("root", holder="aurix",
@@ -109,18 +116,21 @@ def main():
                      capabilities=["x"], description="Instavel")
     directory.register(card)
     def handler(m):
-        flaky["handler"] += 1; return {"resposta": "x"}
+        flaky["handler"] += 1
+        return {"resposta": "x"}
     node_x = LocalAgentNode(card, handler)
     def flaky_transport(m):
         reply = node_x.handle(m)
         if flaky["fail"]:
-            flaky["fail"] = False; raise ConnectionError("caiu")
+            flaky["fail"] = False
+            raise ConnectionError("caiu")
         return reply
     session.transports["agente-x"] = flaky_transport
     session._client.transports["agente-x"] = flaky_transport
     try:
         session.consult("agente-x", "oi", grant_id="root", now=23,
-                        message_id="flaky-1"); assert False
+                        message_id="flaky-1")
+        assert False
     except ConnectionError:
         pass
     assert ledger.remaining("root") == 960  # sem gasto na falha
@@ -140,7 +150,8 @@ def main():
     assert ledger.remaining("root") == 939
     try:
         session.run_mobile_plan(plan[:5], grant_id="root", now=31,
-                                plan_id="plano-1"); assert False
+                                plan_id="plano-1")
+        assert False
     except ValueError:
         pass
     ledger.delegate("sub", parent_id="root", holder="sub",
@@ -177,7 +188,9 @@ def main():
                      ("directory", "[]"), ("index_frames", []),
                      ("counter", 999), ("seen", []), ("plans", []),
                      ("checksum", "0" * 64)]:
-        bad = copy.deepcopy(state); bad[key] = val; tampers.append(bad)
+        bad = copy.deepcopy(state)
+        bad[key] = val
+        tampers.append(bad)
     rejected = 0
     for bad in tampers:
         try:
@@ -191,7 +204,8 @@ def main():
     v2["version"] = 2
     assert AurixSession.restore_state(v2, transports={}) is not None
     v1 = {k: v2[k] for k in ("kind", "directory", "index_frames",
-                             "outbox")}; v1["version"] = 1
+                             "outbox")}
+    v1["version"] = 1
     assert AurixSession.restore_state(
         v1, ledger=other, transports={}) is not None
     blob = json.dumps(state)

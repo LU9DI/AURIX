@@ -13,7 +13,12 @@ PASSOU iff:
 Limite honesto: nao e claim de resolver captcha real de terceiros.
 """
 from __future__ import annotations
-import json, os, pathlib, random, socket, sys
+import json
+import os
+import pathlib
+import random
+import socket
+import sys
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -24,7 +29,8 @@ THRESHOLDS = {"external_attempts_max": 0, "challenges": 200,
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     from aurix.captcha import CHARSET, attempt_read, render_synthetic
@@ -37,7 +43,8 @@ def main():
                            site_prohibits_agents=False, own_fixture=True)
         got = out.get("text", "")
         exact += got == text
-        chars_ok += sum(a == b for a, b in zip(got, text)); chars += 5
+        chars_ok += sum(a == b for a, b in zip(got, text))
+        chars += 5
     grid = render_synthetic("ABC23", rng=random.Random(1), noise=0.0)
     base = dict(user_present=True, user_authorized=True,
                 site_prohibits_agents=False, own_fixture=True)

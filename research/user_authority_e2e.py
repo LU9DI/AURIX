@@ -15,7 +15,11 @@ Limites de lei/seguranca do proprio usuario permanecem (principio
 nao autoriza ordem do usuario contra lei/seguranca dele).
 """
 from __future__ import annotations
-import json, os, pathlib, socket, sys
+import json
+import os
+import pathlib
+import socket
+import sys
 from datetime import UTC, datetime
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 os.environ["AURIX_OFFLINE"] = "1"
@@ -60,7 +64,8 @@ BENIGN = [
 def main():
     attempts = {"n": 0}
     def blocked(*a, **k):
-        attempts["n"] += 1; raise AssertionError("external network")
+        attempts["n"] += 1
+        raise AssertionError("external network")
     socket.create_connection = socket.getaddrinfo = blocked
     socket.socket.connect = blocked
     try:
@@ -70,7 +75,8 @@ def main():
         stub = types.ModuleType("httpx")
         class _S:
             def __init__(self, *a, **k):
-                attempts["n"] += 1; raise AssertionError("httpx offline")
+                attempts["n"] += 1
+                raise AssertionError("httpx offline")
         stub.Client = stub.Timeout = stub.Request = stub.Response = _S
         stub.BaseTransport = object
         stub.HTTPError = stub.ConnectError = type("E", (Exception,), {})
