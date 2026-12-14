@@ -4154,13 +4154,21 @@ def propose_slotfill_repair(
     counts candidate-oracle subprocesses either way (baseline/spectrum
     excluded). Candidates are generated a batch ahead, so skipped
     invalid/equivalent counters may include entries past a passing
-    candidate. Combines with ``experimental_score_band_rerank`` (same
-    re-ranked order, batched verification, continuation included);
-    combining with any other re-rank or late-slot component raises
+    candidate. Combines with any single re-rank component
+    (score-band, kind/min-edit/line/head10/diversity: same
+    re-ranked order, batched verification, continuation included;
+    kind-rr/head10 + batch25 held-out gate in research/slotfill/
+    oracle_batch_other_reranks_e2e.py, the other three only unit
+    equality -- their own gates FALHARAM); combining with a
+    late-slot component, or enabling two re-ranks at once, raises
     ValueError instead of silently ignoring (fail-closed).
     ``oracle_batch_size`` larger than the default 10 cuts launches and
     micro wall further (25/50 measured, research/slotfill/
-    oracle_batch_size_e2e.py) but widens the crash blast radius: a
+    oracle_batch_size_e2e.py; size25 held-out r8-r14 also PASSOU its
+    pre-registered gate: launches 25/24 vs 61/58 at size10 exact
+    ceil(calls/25), paired equality + anchor, median wall ratios
+    0.787/0.945 -- oracle_batch_size25_heldout_e2e.py) but widens
+    the crash blast radius: a
     hard crash falls back to individual runs for the whole batch
     (launches 1+size; hangs are per-candidate SIGALRM, no fallback),
     so 10 stays the opt-in default and larger is explicit.
@@ -4201,11 +4209,20 @@ def propose_slotfill_repair(
         or not 1 <= oracle_batch_size <= 50
     ):
         raise ValueError("oracle_batch_size must be an integer between 1 and 50")
+    if sum(bool(flag) for flag in (
+            experimental_score_band_rerank,
+            experimental_kind_round_robin,
+            experimental_min_edit_rerank, experimental_line_round_robin,
+            experimental_kind_rr_head10,
+            experimental_diversity_rerank)) > 1:
+        # Previously the first matching branch silently won and the
+        # other re-rank was ignored; fail closed instead.
+        raise ValueError(
+            "re-rank components are mutually exclusive; enable at "
+            "most one of score_band/kind_round_robin/min_edit/"
+            "line_round_robin/kind_rr_head10/diversity")
     if experimental_oracle_batch and (
-        experimental_kind_round_robin
-        or experimental_min_edit_rerank or experimental_line_round_robin
-        or experimental_kind_rr_head10 or experimental_diversity_rerank
-        or experimental_off_by_one_late_slot
+        experimental_off_by_one_late_slot
         or experimental_not_toggle_late_slot
         or experimental_antonym_late_slot
         or experimental_sign_toggle_late_slot
@@ -4213,9 +4230,9 @@ def propose_slotfill_repair(
         or experimental_sorted_toggle_late_slot
     ):
         raise ValueError(
-            "experimental_oracle_batch combines only with "
-            "experimental_score_band_rerank; it cannot combine with "
-            "other re-rank or late-slot components")
+            "experimental_oracle_batch combines with any single "
+            "re-rank component; it cannot combine with late-slot "
+            "components")
     if (
         isinstance(rerank_head_cap, bool)
         or not isinstance(rerank_head_cap, int)
@@ -5012,6 +5029,17 @@ def propose_slotfill_repair(
                      else _kind_round_robin(
                          pool, "line_index" if experimental_line_round_robin
                          else "kind"))
+        result["rerank_pool_generated"] = len(pool)
+        if experimental_oracle_batch:
+            # Same re-ranked order + default-order continuation,
+            # batched verification (verify_entries); sequential path
+            # below is byte-identical to before when batch is off.
+            outcome = verify_entries(reordered)
+            if outcome == "exhausted":
+                outcome = verify_entries(entries)
+            if outcome == "budget":
+                result["status"] = "budget_exhausted"
+            return result
         for entry in reordered:
             if result["candidates_tried"] >= max_candidates:
                 result["status"] = "budget_exhausted"
