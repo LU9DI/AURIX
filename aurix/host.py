@@ -25,7 +25,11 @@ contencao normalizada (embutido, caixa/espacos, fragmento >=20
 chars; retirado curto so exato) nao volta ao cache/indice
 'aprendido' nem a resposta (bloqueado_revogado, outbound
 honesto; flush/braco local idem); texto contido em corpo
-aplicada (versao nova citando a antiga) serve. Relogio monotonico: toda
+aplicada (versao nova citando a antiga) serve. Egresso: pergunta
+que casa com retirado nao enfileira offline nem sai p/ braco
+(bloqueado_revogado, outbound falso); retirada/flush/restore
+purgam pending/outbound que casam, pending legitimo fica.
+Relogio monotonico: toda
 entrada com ``now`` valida tipo/faixa e recusa rollback (now menor
 que o maior ja observado) sem mutar nada -- sem piso, replay com
 relogio para tras ressuscitaria bundle expirado/podado, doc de
@@ -120,6 +124,17 @@ def _purge_learned_matching(index: Any, retired: set[str],
     return removed
 
 
+def _purge_queue_matching(brain: Any, retired: set[str],
+                          applied: set[str]) -> int:
+    """Pending/outbound com retirado nao persistem nem saem."""
+    before = len(brain.pending)
+    brain.pending = [q for q in brain.pending
+                     if not _matches_retired(q, retired, applied)]
+    brain.outbound = [q for q in brain.outbound
+                      if not _matches_retired(q, retired, applied)]
+    return before - len(brain.pending)
+
+
 class AurixHost:
     """Sessao + ACL + cerebro sobre o mesmo indice local."""
 
@@ -164,8 +179,10 @@ class AurixHost:
         still = set(self._applied_bodies().values())
         gone = {body for bid, body in before.items()
                 if self.acl.state_of(bid) != "aplicada"} - still
-        return _purge_cache_matching(
-            self.brain.cache, gone, still) if gone else 0
+        if not gone:
+            return 0
+        _purge_queue_matching(self.brain, gone, still)
+        return _purge_cache_matching(self.brain.cache, gone, still)
 
     def _retired_bodies(self) -> set[str]:
         return _retired_bodies_of(
@@ -179,6 +196,7 @@ class AurixHost:
         applied = set(self._applied_bodies().values())
         _purge_cache_matching(self.brain.cache, retired, applied)
         _purge_learned_matching(self.session.index, retired, applied)
+        _purge_queue_matching(self.brain, retired, applied)
         answer = result.get("answer")
         if result.get("status") == "ok" and _matches_retired(
                 answer, retired, applied):
@@ -340,7 +358,20 @@ class AurixHost:
     # -- cerebro offline / bracos sob demanda --------------------------
     def ask(self, query: str, *, now: int) -> dict[str, Any]:
         self._advance_now(now)
-        result = self._suppress_retired(self.brain.ask(query, now=now))
+        retired = self._retired_bodies()
+        applied = set(self._applied_bodies().values())
+        if retired and _matches_retired(query, retired, applied):
+            # Nao enfileira offline nem sai p/ braco online.
+            _purge_cache_matching(self.brain.cache, retired, applied)
+            _purge_learned_matching(self.session.index, retired,
+                                    applied)
+            _purge_queue_matching(self.brain, retired, applied)
+            result = {"status": "bloqueado_revogado",
+                      "origin": "local", "answer": None,
+                      "sources": [], "outbound": False}
+        else:
+            result = self._suppress_retired(
+                self.brain.ask(query, now=now))
         self.session.log_audit({"kind": "pergunta",
                            "status": result["status"],
                            "origin": result["origin"],
@@ -359,6 +390,10 @@ class AurixHost:
     def flush(self, *, now: int) -> dict[str, Any]:
         """Sincronizacao controlada: offline nao envia nada."""
         self._advance_now(now)
+        retired = self._retired_bodies()
+        purged = _purge_queue_matching(
+            self.brain, retired,
+            set(self._applied_bodies().values())) if retired else 0
         if not self.online:
             result = {"online": False,
                       "session": self.session.flush(now=now,
@@ -367,9 +402,10 @@ class AurixHost:
         else:
             result = {"online": True,
                       "session": self.session.flush(now=now),
-                      "brain": [self._suppress_retired(r)["status"]
-                                for r in
-                                self.brain.flush_pending(now=now)]}
+                      "brain": ["bloqueado_revogado"] * purged
+                      + [self._suppress_retired(r)["status"]
+                         for r in
+                         self.brain.flush_pending(now=now)]}
         self.session.log_audit({"kind": "flush", "online": self.online})
         return result
 
@@ -491,6 +527,7 @@ class AurixHost:
         retired = _retired_bodies_of(acl._store, still) | (gone - still)
         _purge_cache_matching(brain.cache, retired, still)
         _purge_learned_matching(session.index, retired, still)
+        _purge_queue_matching(brain, retired, still)
         for rec in state["acl"]["records"]:
             if not isinstance(rec, dict) \
                     or rec.get("state") != "aplicada" \

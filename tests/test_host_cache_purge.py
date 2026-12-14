@@ -61,7 +61,8 @@ def test_online_arm_cannot_relearn_revoked_body():
     host.set_online(True)
     result = host.ask("temaalfa temabeta", now=1200)
     assert result["status"] == "bloqueado_revogado"
-    assert result["answer"] is None and result["outbound"] is True
+    # Pergunta contendo o retirado nem sai p/ o braco.
+    assert result["answer"] is None and result["outbound"] is False
     assert len(host.brain.cache) == 0
     assert not any(source == "aprendido"
                    for source, _ in host.session.index._entries)
@@ -106,3 +107,30 @@ def test_restore_purges_learned_variant_of_superseded_body():
                         now=1200)["status"] != "ok"
     assert restored.ask("novotema novoalfa",
                         now=1200)["status"] == "ok"
+
+
+def test_retired_body_does_not_leave_via_ask_pending_or_flush():
+    host, _, arm = make()
+    body = "temaalfa temabeta texto completo detalhado"
+    variant = f"resumo {body} fim"
+    sent = []
+    arm.handler = lambda q: sent.append(q) or "<p>resposta legitima</p>"
+    host.receive_bundle(bundle("v1", {
+        "source": "fonte", "id": "doc-0", "title": "Doc",
+        "body": body, "links": []}), now=1000)
+    host.brain.pending.extend([variant, "pergunta legitima xyzq"])
+    host.receive_bundle(bundle("t1", {
+        "source": "fonte", "id": "doc-0", "title": "", "body": "",
+        "links": [], "revoked": True}, created=1100), now=1100)
+    assert host.brain.pending == ["pergunta legitima xyzq"]
+    result = host.ask(variant, now=1200)  # offline: nao enfileira
+    assert result["status"] == "bloqueado_revogado"
+    assert not result["outbound"]
+    assert host.brain.pending == ["pergunta legitima xyzq"]
+    host.set_online(True)
+    result = host.ask(variant, now=1300)  # online: nao sai
+    assert result["status"] == "bloqueado_revogado" and sent == []
+    flushed = host.flush(now=1400)
+    assert flushed["brain"] == ["ok"]
+    assert sent == ["pergunta legitima xyzq"]
+    assert not any("temaalfa" in q for q in host.brain.outbound)
