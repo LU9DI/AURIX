@@ -48,7 +48,11 @@ def is_loopback_url(url: str) -> bool:
 
 def assert_network_allowed(url: str, *, action: str = "network access") -> None:
     """Raise PermissionError offline for any non-loopback target."""
-    if offline_enabled() and not is_loopback_url(url):
+    if offline_enabled() and (
+            not isinstance(url, str)
+            or any(ord(c) <= 0x20 or ord(c) == 0x7F or c == "\\"
+                   for c in url)
+            or not is_loopback_url(url)):
         raise PermissionError(
             f"AURIX_OFFLINE is set: {action} to a non-loopback "
             "endpoint is blocked (fail-closed, before DNS/socket)"

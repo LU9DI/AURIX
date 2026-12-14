@@ -98,3 +98,62 @@ def test_navigation_tab_flow(monkeypatch):
     assert nav.active.url.endswith("/a")
     nav.close_tab(1)
     assert len(nav.tabs) == 1
+
+
+def test_envelope_type_strict_and_reply_bounded():
+    base = {"version": 1, "message_id": "m1", "sender": "a",
+            "kind": "ping", "body": ""}
+    for bad in ({**base, "version": True}, {**base, "version": "1"},
+                {**base, "message_id": 123}, {**base, "sender": None},
+                {**base, "kind": 7}):
+        with pytest.raises(ValueError):
+            PeerEnvelope.from_dict(bad)
+    node = LocalPeerNode("b", StructuredProvider())
+    reply = node.handle(PeerEnvelope(
+        message_id="x" * 64, sender="a", kind="ping", body=""))
+    assert len(reply.message_id) <= 64
+
+
+def test_peer_sender_allowlist_and_replay():
+    node = LocalPeerNode("b", StructuredProvider(),
+                         allowed_senders=["a"])
+    env = PeerEnvelope(message_id="m1", sender="a",
+                       kind="ping", body="")
+    node.handle(env)
+    with pytest.raises(ValueError):
+        node.handle(env)  # replay
+    with pytest.raises(PermissionError):
+        node.handle(PeerEnvelope(message_id="m2", sender="mallory",
+                                 kind="ping", body=""))
+
+
+def test_navigation_credential_params_and_caps(monkeypatch):
+    monkeypatch.delenv("AURIX_OFFLINE", raising=False)
+
+    def fetch(url, *, allowed_domains):
+        return {"content": "x" * 300000,
+                "links": ["https://docs.example.org/"] * 300}
+
+    nav = NavigationSession(allowed_domains=["docs.example.org"],
+                            user_granted=True, fetch=fetch, max_tabs=2)
+    for url in ("https://docs.example.org/a?api_key=s",
+                "https://docs.example.org/a#token=s"):
+        with pytest.raises(ValueError):
+            nav.open_tab(url)
+    assert nav.tabs == []
+    tab = nav.open_tab("https://docs.example.org/a")
+    assert len(tab.content) == 200000 and len(tab.links) == 200
+    nav.open_tab("https://docs.example.org/a")
+    with pytest.raises(ValueError):
+        nav.open_tab("https://docs.example.org/a")
+    with pytest.raises(ValueError):
+        nav.switch_tab(True)
+
+
+def test_offline_parser_divergence_refused(monkeypatch):
+    monkeypatch.setenv("AURIX_OFFLINE", "1")
+    assert_network_allowed("http://localhost:11434/api/chat")
+    for url in ("http://local host:11434/",
+                "http://localhost\\@evil.com/"):
+        with pytest.raises(PermissionError):
+            assert_network_allowed(url)

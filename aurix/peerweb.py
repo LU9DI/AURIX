@@ -27,7 +27,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
-from urllib.parse import urlparse
+from collections import OrderedDict
+from urllib.parse import parse_qsl, urlparse
 
 from aurix.offline import offline_enabled
 from aurix.providers.base import Provider
@@ -53,13 +54,16 @@ class PeerEnvelope:
     version: int = 1
 
     def __post_init__(self) -> None:
-        if self.version != 1:
+        if type(self.version) is not int or self.version != 1:
             raise ValueError("unsupported peer envelope version")
-        if not _ID_RE.fullmatch(self.message_id or ""):
+        if not isinstance(self.message_id, str) or \
+                not _ID_RE.fullmatch(self.message_id):
             raise ValueError("invalid peer message_id")
-        if not _ID_RE.fullmatch(self.sender or ""):
+        if not isinstance(self.sender, str) or \
+                not _ID_RE.fullmatch(self.sender):
             raise ValueError("invalid peer sender")
-        if self.kind not in _ENVELOPE_KINDS:
+        if not isinstance(self.kind, str) or \
+                self.kind not in _ENVELOPE_KINDS:
             raise ValueError(f"unsupported peer envelope kind: {self.kind!r}")
         if not isinstance(self.body, str) or len(self.body) > _MAX_BODY:
             raise ValueError("peer envelope body must be text <= 12000 chars")
@@ -85,13 +89,30 @@ class PeerEnvelope:
 class LocalPeerNode:
     """A peer answering envelopes directly with a local provider."""
 
-    def __init__(self, name: str, provider: Provider) -> None:
-        if not _ID_RE.fullmatch(name or ""):
+    _DEDUP_CAP = 1024
+
+    def __init__(self, name: str, provider: Provider, *,
+                 allowed_senders: list[str] | None = None) -> None:
+        if not isinstance(name, str) or not _ID_RE.fullmatch(name):
             raise ValueError("invalid peer node name")
         self.name = name
         self.provider = provider
+        # Opt-in sender allowlist (explicit peers, no discovery);
+        # None keeps the previous accept-any-configured-caller path.
+        self.allowed_senders = (None if allowed_senders is None
+                                else frozenset(allowed_senders))
+        self._seen: OrderedDict[tuple[str, str], None] = OrderedDict()
 
     def handle(self, envelope: PeerEnvelope) -> PeerEnvelope:
+        if self.allowed_senders is not None and \
+                envelope.sender not in self.allowed_senders:
+            raise PermissionError("peer sender is not in the allowlist")
+        key = (envelope.sender, envelope.message_id)
+        if key in self._seen:
+            raise ValueError("peer envelope replay refused")
+        self._seen[key] = None
+        while len(self._seen) > self._DEDUP_CAP:
+            self._seen.popitem(last=False)
         if envelope.kind == "ping":
             body = "pong"
         elif envelope.kind == "consult":
@@ -104,7 +125,7 @@ class LocalPeerNode:
         else:
             raise ValueError("a response envelope needs no reply")
         return PeerEnvelope(
-            message_id=f"{envelope.message_id}-reply",
+            message_id=f"{envelope.message_id[:57]}-reply",
             sender=self.name, kind="response", body=body)
 
 
@@ -125,7 +146,11 @@ class NavigationSession:
         blocked_domains: list[str] | None = None,
         user_granted: bool = False,
         fetch: Callable[..., dict[str, Any]] | None = None,
+        max_tabs: int = 20,
     ) -> None:
+        if type(max_tabs) is not int or max_tabs < 1:
+            raise ValueError("max_tabs must be a positive int")
+        self.max_tabs = max_tabs
         self.allowed_domains = list(allowed_domains)
         self.blocked_domains = list(blocked_domains or [])
         self.user_granted = bool(user_granted)
@@ -151,6 +176,12 @@ class NavigationSession:
         if parsed.username or parsed.password:
             raise ValueError(
                 "URLs with embedded credentials are never opened")
+        params = parse_qsl(parsed.query, keep_blank_values=True) + \
+            parse_qsl(parsed.fragment, keep_blank_values=True)
+        if any(k.strip().lower() in _CREDENTIAL_KEYS
+               for k, _ in params):
+            raise ValueError(
+                "URLs carrying credential parameters are never opened")
         if _domain_is_allowed(parsed.hostname, self.blocked_domains):
             raise PermissionError(
                 "domain is operator-blocked (site prohibits agents)")
@@ -158,30 +189,35 @@ class NavigationSession:
             raise PermissionError("domain is not in the navigation allowlist")
 
     def open_tab(self, url: str) -> Tab:
+        if len(self.tabs) >= self.max_tabs:
+            raise ValueError("tab limit reached; close a tab first")
         self._check(url)
         # Fetch (robots fail-closed inside) before mutating state:
         # a refused page leaves tabs and the active tab unchanged.
         page = self._fetch(url, allowed_domains=self.allowed_domains)
-        tab = Tab(url=url, content=str(page.get("content", "")),
-                  links=[str(link) for link in page.get("links", [])])
+        tab = Tab(url=url,
+                  content=str(page.get("content", ""))[:200000],
+                  links=[str(link) for link in
+                         list(page.get("links", []))[:200]])
         self.tabs.append(tab)
         self._active = len(self.tabs) - 1
         return tab
 
     def follow_link(self, index: int) -> Tab:
         active = self.active
-        if active is None or not 0 <= index < len(active.links):
+        if type(index) is not int or active is None or \
+                not 0 <= index < len(active.links):
             raise ValueError("no such link on the active tab")
         return self.open_tab(active.links[index])
 
     def switch_tab(self, index: int) -> Tab:
-        if not 0 <= index < len(self.tabs):
+        if type(index) is not int or not 0 <= index < len(self.tabs):
             raise ValueError("no such tab")
         self._active = index
         return self.tabs[index]
 
     def close_tab(self, index: int) -> None:
-        if not 0 <= index < len(self.tabs):
+        if type(index) is not int or not 0 <= index < len(self.tabs):
             raise ValueError("no such tab")
         del self.tabs[index]
         self._active = min(self._active, len(self.tabs) - 1)
