@@ -1,0 +1,28 @@
+{
+ "thresholds": {
+  "external_attempts_max": 0,
+  "discovery_top1_min": 20,
+  "discovery_cases": 20,
+  "agents": 30,
+  "tasks_ok_min": 20,
+  "task_cases": 20,
+  "privacy_rejected_min": 12,
+  "privacy_cases": 12,
+  "invalid_rejected_min": 8,
+  "invalid_cases": 8,
+  "fixed_before_running": "2026-12-14"
+ },
+ "discovery_top1": 20,
+ "published_to_index": 30,
+ "in_surface": true,
+ "hello_ok": true,
+ "tasks_ok": 20,
+ "authority_refusals": 3,
+ "authority_ok": true,
+ "privacy_rejected": 12,
+ "invalid_rejected": 8,
+ "injection_flagged": true,
+ "external_attempts": 0,
+ "ran_at": "2026-12-14T19:16:25.874743+00:00",
+ "passed": true
+}
