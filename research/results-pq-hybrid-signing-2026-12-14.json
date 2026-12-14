@@ -1,0 +1,30 @@
+{
+  "experiment": "pq-hybrid-signing-report-manifest",
+  "generated_at": "2026-12-14T15:18:22.542212+00:00",
+  "thresholds": {
+    "gate": "roundtrip100/100 AND tamper manifesto/assinaturas rejeitado AND downgrade rejeitado require_hybrid AND chave errada nao verifica AND re-sign atacante nao verifica vs chave fixada AND overhead medido",
+    "fixed_before_running": "2026-12-14",
+    "official_vectors": "not used (no unverified download)"
+  },
+  "checks": {
+    "roundtrip_100": true,
+    "tamper_manifest_rejected": true,
+    "tamper_mldsa_sig_rejected": true,
+    "tamper_ed_sig_rejected": true,
+    "downgrade_rejected": true,
+    "wrong_key_rejected": true,
+    "attacker_resign_rejected": true,
+    "overhead_measured": true
+  },
+  "verdict": "PASSOU",
+  "numbers": {
+    "roundtrip": "100/100",
+    "envelope_bytes": 7405,
+    "classical_sha256_bytes": 101,
+    "overhead_bytes": 7304,
+    "sign_median_ms": 0.811,
+    "verify_median_ms": 0.258,
+    "sha256_median_ms": 0.008
+  },
+  "limit": "modelo testado: atacante sem chave privada e verificador com chave publica confiavel fixada; sem vetores oficiais (sem download)"
+}
