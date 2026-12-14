@@ -1,0 +1,243 @@
+{
+  "experiment": "off_by_one-generation-budget50",
+  "generated_at": "2026-12-14T03:24:41.409006+00:00",
+  "thresholds": {
+    "budget": 50,
+    "arm": "off_by_one",
+    "baseline_default_existing": {
+      "verified_at_25": 5,
+      "verified_at_50": 7,
+      "n": 24
+    },
+    "gate": "verified@50>7 AND verified@25>=5",
+    "fixed_before_running": "2026-12-14"
+  },
+  "rows": [
+    {
+      "instance_id": "ignored-case-da4714e",
+      "status": "verified_proposal",
+      "verified": true,
+      "oracle_calls": 12,
+      "off_by_one_tried": 0,
+      "proposal_kind": "helper_edit",
+      "wall_seconds": 14.268
+    },
+    {
+      "instance_id": "hunks-check-d1a4ddb",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 41.086
+    },
+    {
+      "instance_id": "snapshot-name-a9c96a9",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 36.396
+    },
+    {
+      "instance_id": "hunks-patch-4759e9f",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 25.37
+    },
+    {
+      "instance_id": "jsonl-newline-6f769b7",
+      "status": "verified_proposal",
+      "verified": true,
+      "oracle_calls": 13,
+      "off_by_one_tried": 0,
+      "proposal_kind": "anchored_edit",
+      "wall_seconds": 9.284
+    },
+    {
+      "instance_id": "candidate-cap-98d882f",
+      "status": "verified_proposal",
+      "verified": true,
+      "oracle_calls": 49,
+      "off_by_one_tried": 0,
+      "proposal_kind": "anchored_edit",
+      "wall_seconds": 19.61
+    },
+    {
+      "instance_id": "extension-case-5b1e9e4",
+      "status": "verified_proposal",
+      "verified": true,
+      "oracle_calls": 20,
+      "off_by_one_tried": 0,
+      "proposal_kind": "helper_edit",
+      "wall_seconds": 11.884
+    },
+    {
+      "instance_id": "sensitive-patch-c76b64c",
+      "status": "verified_proposal",
+      "verified": true,
+      "oracle_calls": 34,
+      "off_by_one_tried": 0,
+      "proposal_kind": "anchored_pair",
+      "wall_seconds": 26.266
+    },
+    {
+      "instance_id": "origin-credentials-41742f6",
+      "status": "verified_proposal",
+      "verified": true,
+      "oracle_calls": 21,
+      "off_by_one_tried": 0,
+      "proposal_kind": "helper_edit",
+      "wall_seconds": 20.7
+    },
+    {
+      "instance_id": "origin-query-7c95611",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 26.285
+    },
+    {
+      "instance_id": "ssrf-port-c1132dc",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 21.937
+    },
+    {
+      "instance_id": "ollama-url-12958b3",
+      "status": "verified_proposal",
+      "verified": true,
+      "oracle_calls": 7,
+      "off_by_one_tried": 0,
+      "proposal_kind": "helper_edit",
+      "wall_seconds": 14.301
+    },
+    {
+      "instance_id": "rea-descendant-fa7bb5f",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 22.601
+    },
+    {
+      "instance_id": "knowledge-sensitive-ac7da5f",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 37.394
+    },
+    {
+      "instance_id": "command-allowlist-114c105",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 26.195
+    },
+    {
+      "instance_id": "rea-query-e4eb0fb",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 26.091
+    },
+    {
+      "instance_id": "deleted-path-3cf2d07",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 53.814
+    },
+    {
+      "instance_id": "brace-slot-ce6a781",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 25.713
+    },
+    {
+      "instance_id": "revalidate-journal-e7d16e4",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 28.383
+    },
+    {
+      "instance_id": "exact-applied-state-9bb2be4",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 25.592
+    },
+    {
+      "instance_id": "retain-deleted-hunks-ff1f2c0",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 50.305
+    },
+    {
+      "instance_id": "audit-lock-fsync-39c5ef6",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 25.179
+    },
+    {
+      "instance_id": "recheck-journal-e4744d6",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 28.788
+    },
+    {
+      "instance_id": "guard-waits-502ba2f",
+      "status": "budget_exhausted",
+      "verified": false,
+      "oracle_calls": 50,
+      "off_by_one_tried": 0,
+      "proposal_kind": null,
+      "wall_seconds": 168.46
+    }
+  ],
+  "summary": {
+    "n": 24,
+    "verified_at_25": 5,
+    "verified_at_50": 7,
+    "total_oracle_calls": 1006,
+    "off_by_one_tried_total": 0,
+    "median_wall_seconds": 25.902
+  },
+  "verdict": "FALHOU",
+  "limit": "history pool reused as held-out for this mechanism (never measured; prior failures motivated a new family); default baseline from existing exact-position data, not re-run; confirmation needs fresh held-out pool"
+}

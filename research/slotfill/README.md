@@ -1277,3 +1277,18 @@ função (`for dim` estava fora do escopo) e stream type-guard em tier
 cedo. Remedição r13: tensor-name inalterado (73), shape-types
 `verified_proposal` em 43 candidatos com o par bool+int prepended.
 Acumulado held-out segue 2/31 até r14 com pool/regra declarados.
+
+## Geração operator-negation opt-in (2026-12-13, rerank abandonado)
+
+Rerank falhou no histórico n=24 (e2e @25 4 vs 5) e foi abandonado;
+este ciclo ataca geração: família opt-in `experimental_operator_negation`
+gera negações `in`↔`not in`, `is`↔`is not`, `and`↔`or` (finito, sem
+doador, rank 3 a priori, default intacto). Gate pré-registrado em commit
+anterior (`operator_negation_e2e.py`): e2e budget 50, n=24, PASSOU só se
+@50 > 7 e @25 ≥ 5 contra o default existente (sem recalibrar, sem
+re-rodar o braço default). Resultado: **FALHOU** — @50 7=7, @25 5=5,
+1011 chamadas de oráculo, só 14 candidatos de negação tentados e nenhum
+verificado (`results-operator-negation-2026-12-13.json`). Leitura: a
+família é quase gratuita (diluição ~zero nas posições) mas não cobre
+nenhum defeito deste pool dentro de 50; fica opt-in, sem claim. Pool
+reusado; confirmação exigiria held-out fresco.

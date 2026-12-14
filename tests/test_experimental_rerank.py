@@ -114,3 +114,14 @@ def test_continuation_past_pool_recovers_default_coverage():
     assert reranked["rerank_pool_generated"] == 1
     assert reranked["rerank_continuation_tried"] == 37
     assert reranked["candidates_tried"] == 38
+
+
+def test_head_cap_adaptive_bounds_dilution():
+    items = [(c, s) for c, s in
+             zip("abcdefgh", [10, 10, 10, 5, 5, 1, 1, 1])]
+    out = score_band_rerank(items, lambda x: x[1], depth_cap=2, head_cap=3)
+    # Head = first 3 of depth2 round-robin (a,d,f); rest default order.
+    assert [x[0] for x in out] == ["a", "d", "f", "b", "c", "e", "g", "h"]
+    assert sorted(out) == sorted(items)
+    with pytest.raises(ValueError):
+        score_band_rerank(items, lambda x: x[1], head_cap=-1)
