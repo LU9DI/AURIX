@@ -1,0 +1,33 @@
+{
+  "experiment": "signing-optional-extra",
+  "generated_at": "2026-12-14T15:22:12.081005+00:00",
+  "thresholds": {
+    "gate": "extra signing cryptography>=51,<52 AND core sem cryptography AND instalada satisfaz+hybrid_available AND sem cryptography: imports ok, fail-closed citando extra, sha256 default valid",
+    "fixed_before_running": "2026-12-14"
+  },
+  "checks": {
+    "extra_declared": true,
+    "core_without_cryptography": true,
+    "installed_satisfies": true,
+    "blocked_imports_ok": true,
+    "blocked_fail_closed_cites_extra": true,
+    "blocked_sha256_default_valid": true
+  },
+  "verdict": "PASSOU",
+  "numbers": {
+    "extra": [
+      "cryptography>=51,<52"
+    ],
+    "core_dependencies": [
+      "httpx>=0.27,<1",
+      "python-dotenv>=1.0,<2"
+    ],
+    "installed_cryptography": "51.0.1",
+    "blocked": {
+      "hybrid_available": false,
+      "error": "hybrid signing requires cryptography with ML-DSA support (install aurix-agent[signing]); refusing to downgrade to classical-only",
+      "sha256_valid": true
+    }
+  },
+  "limit": "faixa ancorada na versao testada localmente; versoes fora dela nao afirmadas sem teste"
+}

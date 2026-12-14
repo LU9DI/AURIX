@@ -423,6 +423,16 @@ aurix --workspace . --verify-run-report reports/auth-review.json --json
 
 Verification reports `valid`, `tampered`, or `missing_integrity` (for older reports). This is a tamper-evident checksum, not a digital signature: someone who can rewrite the report and recompute its digest can forge it. Keep reports in a trusted workspace and use external signed storage if authenticity is required.
 
+Opt-in hybrid signing (Ed25519 + ML-DSA-65, both must verify) is available with the optional extra `pip install "aurix-agent[signing]"`; the base install does not require it and the default report stays SHA-256. Generate a keypair once (private seeds go only into a new `0600` file, never overwritten; only public keys are printed), sign reports with it, and verify against public keys pinned out of band:
+
+```bash
+aurix --generate-hybrid-keypair ~/.aurix-hybrid-key.json --json
+aurix "Inspect the authentication flow" --workspace . --report-run reports/auth-review.json --report-signing-key-file ~/.aurix-hybrid-key.json
+aurix --workspace . --verify-run-report reports/auth-review.json --require-hybrid-report --report-trusted-public-keys trusted-public-keys.json --json
+```
+
+`--require-hybrid-report` rejects SHA-256-only reports as a downgrade, and a hybrid report verified without pinned trusted public keys reports `unpinned`, never `valid`: without pinning, a self-signed envelope proves internal consistency only. Attaching an audit to a hybrid-signed report is refused rather than silently downgrading its envelope to SHA-256.
+
 
 ### Audit attachment integrity (v0.15.0)
 

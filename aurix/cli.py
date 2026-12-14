@@ -125,6 +125,29 @@ def main() -> None:
         metavar="PATH",
         help="Verify the SHA-256 integrity digest of an existing run report",
     )
+    parser.add_argument(
+        "--generate-hybrid-keypair",
+        metavar="PATH",
+        help="Generate an Ed25519+ML-DSA-65 keypair into a new 0600 file "
+        "(never overwrites); prints only the public keys to pin",
+    )
+    parser.add_argument(
+        "--report-signing-key-file",
+        metavar="PATH",
+        help="With --report-run, hybrid-sign the report with this key file",
+    )
+    parser.add_argument(
+        "--require-hybrid-report",
+        action="store_true",
+        help="With --verify-run-report, reject sha256-only reports "
+        "(downgrade) and unpinned hybrid signatures",
+    )
+    parser.add_argument(
+        "--report-trusted-public-keys",
+        metavar="PATH",
+        help="With --verify-run-report, pinned hybrid public keys JSON; "
+        "implies --require-hybrid-report",
+    )
     parser.add_argument("--json", action="store_true", help="Print machine-readable output")
     parser.add_argument(
         "--allow-agent-verification",
@@ -464,6 +487,35 @@ def main() -> None:
         help="Maximum concurrent specialist calls (1-4)",
     )
     args = parser.parse_args()
+    if args.report_signing_key_file and not args.report_run:
+        parser.error("--report-signing-key-file requires --report-run")
+    if (args.require_hybrid_report or args.report_trusted_public_keys) \
+            and not args.verify_run_report:
+        parser.error(
+            "--require-hybrid-report/--report-trusted-public-keys "
+            "require --verify-run-report")
+    if args.generate_hybrid_keypair:
+        if (args.task or args.report_run or args.verify_run_report
+                or args.benchmark or args.doctor or args.run_tests):
+            parser.error(
+                "--generate-hybrid-keypair cannot be combined with "
+                "another operation")
+        from aurix.signing import write_new_hybrid_keypair
+
+        try:
+            public_keys = write_new_hybrid_keypair(
+                args.generate_hybrid_keypair)
+        except (ValueError, PermissionError, OSError, RuntimeError) as exc:
+            parser.exit(
+                2, f"AURIX hybrid keypair generation failed: {exc}\n")
+        result = {"status": "generated",
+                  "key_file": args.generate_hybrid_keypair,
+                  "public_keys": public_keys,
+                  "note": "Private seeds are only in the 0600 key file; "
+                          "pin public_keys out of band for verification."}
+        print(json.dumps(result, ensure_ascii=False, indent=2)
+              if args.json else json.dumps(result, ensure_ascii=False))
+        return
     agent_ops = (
         args.agent_create is not None,
         args.agent_list,
@@ -1082,8 +1134,18 @@ def main() -> None:
 
     if args.verify_run_report:
         try:
-            result = verify_run_report(args.workspace, args.verify_run_report)
-        except (ValueError, PermissionError, OSError) as exc:
+            trusted = None
+            if args.report_trusted_public_keys:
+                from aurix.signing import load_trusted_public_keys
+
+                trusted = load_trusted_public_keys(
+                    args.report_trusted_public_keys)
+            result = verify_run_report(
+                args.workspace, args.verify_run_report,
+                require_hybrid=args.require_hybrid_report
+                or trusted is not None,
+                trusted_public_keys=trusted)
+        except (ValueError, PermissionError, OSError, RuntimeError) as exc:
             parser.exit(2, f"AURIX report verification failed: {exc}\n")
         print(
             json.dumps(result, ensure_ascii=False, indent=2)
@@ -1633,14 +1695,21 @@ def main() -> None:
     report_info = None
     if args.report_run:
         try:
+            signing_keypair = None
+            if args.report_signing_key_file:
+                from aurix.signing import load_hybrid_keypair
+
+                signing_keypair = load_hybrid_keypair(
+                    args.report_signing_key_file)
             report_info = write_run_report(
                 args.workspace,
                 args.report_run,
                 task=task,
                 result=result,
                 provider=type(provider).__name__,
+                signing_keypair=signing_keypair,
             )
-        except (ValueError, PermissionError, OSError) as exc:
+        except (ValueError, PermissionError, OSError, RuntimeError) as exc:
             parser.exit(2, f"AURIX report could not be written: {exc}\n")
     if args.json:
         output = {

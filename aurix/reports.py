@@ -29,8 +29,19 @@ def _refresh_integrity(report: dict[str, Any]) -> None:
     }
 
 
-def verify_run_report(workspace: str | Path, destination: str | Path) -> dict[str, Any]:
-    """Verify the integrity digest of an existing report without modifying it."""
+def verify_run_report(
+    workspace: str | Path, destination: str | Path, *,
+    require_hybrid: bool = False,
+    trusted_public_keys: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Verify an existing report without modifying it.
+
+    Default is the sha256 digest exactly as before. A hybrid
+    (Ed25519+ML-DSA-65) envelope, or ``require_hybrid``, delegates to
+    aurix.signing: a sha256-only report is then ``downgrade_rejected``
+    and a hybrid report without pinned ``trusted_public_keys`` is
+    ``unpinned`` (never ``valid``).
+    """
     root = Path(workspace).expanduser().resolve(strict=True)
     raw = Path(destination).expanduser()
     if raw.is_absolute() or not raw.parts:
@@ -54,7 +65,23 @@ def verify_run_report(workspace: str | Path, destination: str | Path) -> dict[st
     if not isinstance(report, dict) or report.get("schema_version") != 2:
         raise ValueError("Integrity verification requires a schema-version-2 run report")
     integrity = report.get("integrity")
-    if not isinstance(integrity, dict) or integrity.get("algorithm") != "sha256":
+    algorithm = integrity.get("algorithm") if isinstance(integrity, dict) else None
+    if require_hybrid or trusted_public_keys is not None or algorithm not in (
+            None, "sha256"):
+        from aurix.signing import verify_signed_report
+
+        verdict = verify_signed_report(
+            report, require_hybrid=True,
+            trusted_public_keys=trusted_public_keys)
+        return {
+            **verdict,
+            "path": target.relative_to(root).as_posix(),
+            "run_id": report.get("run_id"),
+            "expected_digest": integrity.get("digest")
+            if isinstance(integrity, dict) else None,
+            "actual_digest": _report_digest(report),
+        }
+    if not isinstance(integrity, dict) or algorithm != "sha256":
         return {
             "status": "missing_integrity",
             "valid": False,
@@ -76,10 +103,14 @@ def verify_run_report(workspace: str | Path, destination: str | Path) -> dict[st
 
 
 def write_run_report(
-    workspace: str | Path, destination: str | Path, *, task: str, result: Any, provider: str
+    workspace: str | Path, destination: str | Path, *, task: str, result: Any,
+    provider: str, signing_keypair: Any = None,
 ) -> dict[str, Any]:
     """Write a report only when explicitly requested; destination must be inside workspace.
 
+    ``signing_keypair`` (opt-in aurix.signing.HybridKeyPair) replaces
+    the default sha256 envelope with the hybrid signature; without it
+    the report bytes are exactly the default ones.
     Reports include the user's task and trace metadata, but never prompts, completions, or tool-result bodies.
     Existing symlinks are refused to prevent writes escaping the workspace.
     """
@@ -141,7 +172,12 @@ def write_run_report(
             "note": "Trace contains metadata only; inspect proposals and test output separately.",
         },
     }
-    _refresh_integrity(report)
+    if signing_keypair is not None:
+        from aurix.signing import sign_report
+
+        report = sign_report(report, signing_keypair)
+    else:
+        _refresh_integrity(report)
     target.parent.mkdir(parents=True, exist_ok=True)
     # Recheck after creating directories to guard against a symlink introduced during setup.
     cursor = root
@@ -166,6 +202,7 @@ def write_run_report(
         "run_id": report["run_id"],
         "status": "written",
         "schema_version": 2,
+        "integrity_algorithm": report["integrity"]["algorithm"],
     }
 
 
@@ -201,6 +238,14 @@ def attach_audit_to_run_report(
         raise ValueError("Audit attachment requires a schema-version-2 run report")
     if not isinstance(report.get("run_id"), str) or not isinstance(report.get("artifacts"), dict):
         raise ValueError("Run report is missing required identity or artifacts metadata")
+    existing = report.get("integrity")
+    if isinstance(existing, dict) and existing.get("algorithm") != "sha256":
+        # Refreshing integrity here would silently downgrade a hybrid
+        # signature to a recomputable sha256; re-signing needs the
+        # operator keypair, which attachment does not hold.
+        raise ValueError(
+            "Cannot attach audit to a hybrid-signed report without "
+            "re-signing; refusing to downgrade its integrity envelope")
     # Never silently bless a modified report by recalculating its digest during attachment.
     integrity = verify_run_report(root, raw)
     if integrity["status"] != "valid":
