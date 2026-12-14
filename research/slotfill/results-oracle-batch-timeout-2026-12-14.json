@@ -1,0 +1,46 @@
+{
+  "experiment": "oracle-batch-per-candidate-timeout",
+  "generated_at": "2026-12-14T13:43:06.337121+00:00",
+  "thresholds": {
+    "timeout_seconds": 1,
+    "gate": "hang: verdicts exact, launches==1, wall<4; swallow: verdicts exact, wall<9 via fallback",
+    "fixed_before_running": "2026-12-14"
+  },
+  "hang": {
+    "results": [
+      [
+        false,
+        3
+      ],
+      [
+        false,
+        3
+      ],
+      [
+        true,
+        3
+      ]
+    ],
+    "launches": 1,
+    "wall_seconds": 1.464
+  },
+  "swallow": {
+    "results": [
+      [
+        false,
+        3
+      ],
+      [
+        false,
+        3
+      ],
+      [
+        true,
+        3
+      ]
+    ],
+    "launches": 3,
+    "wall_seconds": 6.314
+  },
+  "verdict": "PASSOU"
+}

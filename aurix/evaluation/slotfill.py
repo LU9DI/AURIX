@@ -211,7 +211,9 @@ import itertools
 import json
 import keyword
 import math
+import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -343,6 +345,186 @@ def _run_oracle_detailed(
                 except ValueError:
                     pass
         return completed.returncode == 0, completed.stderr, executed
+
+# Batch oracle runner (opt-in, experimental_oracle_batch): verify up to
+# oracle_batch_size candidates in ONE subprocess, amortising Python
+# startup + imports the default runner pays per candidate. Order and
+# stop-at-first-pass are identical to sequential verification; each
+# candidate gets its own subdirectory (module/test files rewritten),
+# and sys.modules/sys.path/cwd/environ are restored between candidates
+# so one candidate's pollution cannot decide the next verdict. Results
+# stream as JSON lines to a protocol file (candidate prints go to
+# DEVNULL and cannot forge them); the parent validates every line and
+# falls back to individual _run_oracle_counted runs for any suffix the
+# batch did not validly report (hang, crash/os._exit, bad protocol).
+# One deliberate divergence: SystemExit/KeyboardInterrupt inside a test
+# counts as that candidate failing, where the default runner re-raises
+# (sys.exit(0) would read as a pass there).
+_BATCH_RUNNER = _PYTEST_STUB + """
+import importlib.util, json, os, signal, sys
+payload = json.load(sys.stdin)
+class _BatchTimeout(BaseException):
+    pass
+def _on_alarm(signum, frame):
+    raise _BatchTimeout()
+signal.signal(signal.SIGALRM, _on_alarm)
+module_name = payload["module_name"]
+test_name = "test_" + module_name
+protocol = open(payload["protocol_path"], "a", encoding="utf-8")
+root = os.getcwd()
+for index, source in enumerate(payload["candidates"]):
+    saved_modules = dict(sys.modules)
+    saved_path = list(sys.path)
+    saved_environ = dict(os.environ)
+    subdir = os.path.join(root, "cand_%d" % index)
+    os.makedirs(subdir, exist_ok=True)
+    with open(os.path.join(subdir, module_name + ".py"), "w",
+              encoding="utf-8") as fh:
+        fh.write(source)
+    with open(os.path.join(subdir, test_name + ".py"), "w",
+              encoding="utf-8") as fh:
+        fh.write(payload["test_source"])
+    os.chdir(subdir)
+    failed = 0
+    executed = 0
+    # Per-candidate deadline inside the batch: a hanging candidate is
+    # marked failed (full test count, like a default-runner timeout)
+    # and the batch continues. A candidate that swallows the timeout
+    # exception or disarms the timer still hits the parent fallback.
+    signal.signal(signal.SIGALRM, _on_alarm)
+    signal.setitimer(signal.ITIMER_REAL, payload["timeout_seconds"])
+    try:
+        # Load by file spec, pre-registered in sys.modules: touching
+        # sys.path + invalidate_caches() per candidate rescans every
+        # path entry and ate the startup saving (measured cycle 2).
+        def load(name):
+            spec = importlib.util.spec_from_file_location(
+                name, os.path.join(subdir, name + ".py"))
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[name] = mod
+            spec.loader.exec_module(mod)
+            return mod
+        candidate_module = load(module_name)
+        # Candidate top-level may have replaced its own sys.modules
+        # entry; the test must import the real candidate module.
+        sys.modules[module_name] = candidate_module
+        module = load(test_name)
+        for name in sorted(dir(module)):
+            if name.startswith("test_"):
+                executed += 1
+                try:
+                    getattr(module, name)()
+                except _BatchTimeout:
+                    raise
+                except BaseException:
+                    failed += 1
+                    if payload["fail_fast"]:
+                        break
+    except _BatchTimeout:
+        failed = max(failed, 1)
+        executed = payload["test_count"]
+    except BaseException:
+        # Import-time failure: default runner prints no sentinel and the
+        # parent charges the full test count; mirror that accounting.
+        failed += 1
+        if executed == 0:
+            executed = payload["test_count"]
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        os.chdir(root)
+        sys.modules.clear()
+        sys.modules.update(saved_modules)
+        sys.path[:] = saved_path
+        os.environ.clear()
+        os.environ.update(saved_environ)
+    passed = failed == 0
+    protocol.write(json.dumps({"passed": passed,
+                               "executed": executed}) + "\\n")
+    protocol.flush()
+    if passed:
+        break
+protocol.close()
+"""
+
+
+def _run_oracle_batch(
+    instance: SkillInstance, sources: Sequence[str], timeout_seconds: int,
+    *, fail_fast: bool = False,
+) -> tuple[list[tuple[bool, int]], int]:
+    """Verify candidates in one subprocess; (results, launches).
+
+    ``results`` is the prefix up to and including the first passing
+    candidate, or every candidate if none passes -- exactly what
+    sequential verification would have tried. Any suffix the batch
+    subprocess fails to report validly (timeout, crash, malformed
+    protocol) is re-verified individually, so verdicts never depend
+    on the batch surviving a hostile/broken candidate.
+    """
+    test_count = _test_count(instance.test_source)
+    results: list[tuple[bool, int]] = []
+    launches = 0
+    if sources:
+        launches += 1
+        try:
+            with tempfile.TemporaryDirectory(prefix="aurix-slotfill-") as tmp:
+                protocol_path = Path(tmp) / "protocol.jsonl"
+                protocol_path.touch()
+                payload = json.dumps({
+                    "module_name": instance.module_name,
+                    "test_source": instance.test_source,
+                    "test_count": test_count,
+                    "fail_fast": fail_fast,
+                    "timeout_seconds": timeout_seconds,
+                    "protocol_path": str(protocol_path),
+                    "candidates": list(sources),
+                })
+                process = subprocess.Popen(
+                    [sys.executable, "-c", _BATCH_RUNNER], cwd=tmp,
+                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, text=True,
+                    start_new_session=True)
+                try:
+                    process.communicate(
+                        input=payload,
+                        timeout=timeout_seconds * len(sources) + 2)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError):
+                        process.kill()
+                    process.communicate()
+                lines = protocol_path.read_text(
+                    encoding="utf-8", errors="replace").splitlines()
+            for line in lines[:len(sources)]:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    break
+                passed, executed = row.get("passed"), row.get("executed")
+                if (not isinstance(passed, bool)
+                        or isinstance(executed, bool)
+                        or not isinstance(executed, int)
+                        or not 0 <= executed <= test_count
+                        or (passed and executed != test_count)
+                        or (not passed and not fail_fast
+                            and executed != test_count)):
+                    break  # invalid protocol: fallback from here
+                results.append((passed, executed))
+                if passed:
+                    break
+        except OSError:
+            results = []
+    if results and results[-1][0]:
+        return results, launches
+    for source in sources[len(results):]:
+        launches += 1
+        passed, executed = _run_oracle_counted(
+            instance, source, timeout_seconds, fail_fast=fail_fast)
+        results.append((passed, executed))
+        if passed:
+            break
+    return results, launches
+
 
 # Spectrum runner: run each test_* once on the baseline, tracing only the
 # target module's lines. Modules are re-imported fresh per test so a test
@@ -3895,6 +4077,8 @@ def propose_slotfill_repair(
     experimental_undefined_name_filter: bool = False,
     experimental_oracle_fail_fast: bool = False,
     experimental_arity_filter: bool = False,
+    experimental_oracle_batch: bool = False,
+    oracle_batch_size: int = 10,
 ) -> dict[str, Any]:
     """Search mold/slot single-line candidates; only a verified one is proposed.
 
@@ -3963,6 +4147,15 @@ def propose_slotfill_repair(
     ``_run_oracle_detailed``); baseline and spectrum runs are
     unchanged, candidate verdicts are equivalent, and
     ``oracle_test_executions`` counts executed tests either way.
+    ``experimental_oracle_batch`` (opt-in, default off) verifies up to
+    ``oracle_batch_size`` candidates per subprocess (see
+    ``_run_oracle_batch``): same order, same stop-at-first-pass, same
+    verdicts, fewer interpreter startups; ``oracle_subprocess_launches``
+    counts candidate-oracle subprocesses either way (baseline/spectrum
+    excluded). Candidates are generated a batch ahead, so skipped
+    invalid/equivalent counters may include entries past a passing
+    candidate. Default stream only: combining with a re-rank or
+    late-slot component raises ValueError instead of silently ignoring.
     ``experimental_arity_filter`` (opt-in, default off) is static
     elimination like the undefined-name filter, with the known-arity
     rule (see ``_arity_candidate``): impossible-arity calls to local
@@ -3994,6 +4187,26 @@ def propose_slotfill_repair(
         or rerank_depth_cap < 0
     ):
         raise ValueError("rerank_depth_cap must be a non-negative integer")
+    if (
+        isinstance(oracle_batch_size, bool)
+        or not isinstance(oracle_batch_size, int)
+        or not 1 <= oracle_batch_size <= 50
+    ):
+        raise ValueError("oracle_batch_size must be an integer between 1 and 50")
+    if experimental_oracle_batch and (
+        experimental_score_band_rerank or experimental_kind_round_robin
+        or experimental_min_edit_rerank or experimental_line_round_robin
+        or experimental_kind_rr_head10 or experimental_diversity_rerank
+        or experimental_off_by_one_late_slot
+        or experimental_not_toggle_late_slot
+        or experimental_antonym_late_slot
+        or experimental_sign_toggle_late_slot
+        or experimental_index_toggle_late_slot
+        or experimental_sorted_toggle_late_slot
+    ):
+        raise ValueError(
+            "experimental_oracle_batch applies to the default stream only; "
+            "it cannot combine with re-rank or late-slot components")
     if (
         isinstance(rerank_head_cap, bool)
         or not isinstance(rerank_head_cap, int)
@@ -4065,6 +4278,9 @@ def propose_slotfill_repair(
         "oracle_test_executions": 0,
         "experimental_arity_filter": bool(experimental_arity_filter),
         "arity_skipped": 0,
+        "experimental_oracle_batch": bool(experimental_oracle_batch),
+        "oracle_batch_size": oracle_batch_size,
+        "oracle_subprocess_launches": 0,
         "experimental_score_band_rerank": bool(experimental_score_band_rerank),
         "rerank_pool_generated": 0,
         "rerank_depth_cap": rerank_depth_cap,
@@ -4587,7 +4803,8 @@ def propose_slotfill_repair(
     for stream_id in range(len(streams)):
         push(stream_id)
 
-    def verify_candidate(entry: dict[str, Any]) -> bool:
+    def record_candidate(
+            entry: dict[str, Any], correct: bool, executed: int) -> bool:
         result["candidates_tried"] += 1
         if entry["implausible"]:
             result["type_implausible_candidates_tried"] += 1
@@ -4623,9 +4840,6 @@ def propose_slotfill_repair(
             result["index_toggle_candidates_tried"] += 1
         if entry["kind"] == "sorted_toggle_edit":
             result["sorted_toggle_candidates_tried"] += 1
-        correct, executed = _run_oracle_counted(
-            instance, entry["candidate"], timeout_seconds,
-            fail_fast=experimental_oracle_fail_fast)
         result["oracle_test_executions"] += executed
         # score = generator ordering score (higher tried earlier; heap
         # key scalarised, implausible tier dominates), NOT a verifier
@@ -4649,6 +4863,13 @@ def propose_slotfill_repair(
             result["status"] = "verified_proposal"
             return True
         return False
+
+    def verify_candidate(entry: dict[str, Any]) -> bool:
+        result["oracle_subprocess_launches"] += 1
+        correct, executed = _run_oracle_counted(
+            instance, entry["candidate"], timeout_seconds,
+            fail_fast=experimental_oracle_fail_fast)
+        return record_candidate(entry, correct, executed)
 
     filter_context = (
         _static_filter_context(instance.source, instance.test_source)
@@ -4833,12 +5054,33 @@ def propose_slotfill_repair(
         if result["candidates_tried"] >= max_candidates:
             result["status"] = "budget_exhausted"
         return result
-    for entry in entries:
-        if result["candidates_tried"] >= max_candidates:
-            result["status"] = "budget_exhausted"
-            return result
-        if verify_candidate(entry):
-            return result
+    if not experimental_oracle_batch:
+        for entry in entries:
+            if result["candidates_tried"] >= max_candidates:
+                result["status"] = "budget_exhausted"
+                return result
+            if verify_candidate(entry):
+                return result
+        return result
+    while result["candidates_tried"] < max_candidates:
+        batch: list[dict[str, Any]] = []
+        while (len(batch) < oracle_batch_size
+               and result["candidates_tried"] + len(batch) < max_candidates):
+            entry = next(entries, None)
+            if entry is None:
+                break
+            batch.append(entry)
+        if not batch:
+            break
+        outcomes, launches = _run_oracle_batch(
+            instance, [entry["candidate"] for entry in batch],
+            timeout_seconds, fail_fast=experimental_oracle_fail_fast)
+        result["oracle_subprocess_launches"] += launches
+        for entry, (correct, executed) in zip(batch, outcomes):
+            if record_candidate(entry, correct, executed):
+                return result
+    if result["candidates_tried"] >= max_candidates:
+        result["status"] = "budget_exhausted"
     return result
 
 def candidate_rerank_record(result: dict[str, Any], pool: str) -> dict[str, Any]:

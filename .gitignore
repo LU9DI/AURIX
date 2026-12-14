@@ -13,3 +13,6 @@ build/
 
 # ai-memory: hooks de projeto do Claude Code (machine-specific)
 **/.claude/settings.local.json
+
+# checkpoints locais de pesquisa (resume, nao evidencia)
+research/slotfill/.*-checkpoint.jsonl
