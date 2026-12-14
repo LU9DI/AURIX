@@ -66,7 +66,9 @@ vogais removidas idem (esqueleto consonantal sem
 aeiou/espacos, contencao >=15); abreviacao conhecida
 pt-BR idem (lista curta canonizada token a token,
 contencao canonica >=20); silabas/blocos trocados em
-token longo idem (anagrama exato >=20);
+token longo idem (anagrama exato >=20); numero por
+extenso/digito e traducao EN curta idem (listas curtas
+canonizadas token a token, contencao canonica >=20);
 legitimo/aplicada nessas grafias ficam.
 Retirado codificado (base64/base64url/hex/percent/
 entidade HTML, 1 nivel) casa igual; codificado
@@ -141,6 +143,27 @@ _LEET = str.maketrans({"0": "o", "3": "e", "4": "a",
 _ABBR = {"pq": "porque", "tb": "tambem", "hj": "hoje",
          "msg": "mensagem", "vc": "voce", "pra": "para",
          "mt": "muito", "qdo": "quando", "obg": "obrigado"}
+
+
+# Numero em digito (forma pos-_norm: 0 leet vira "o",
+# logo 20="2o", 10="1o", 100="1oo") -> extenso. Lista
+# curta, so na comparacao canonica de frase longa;
+# 3/4/5/7/0 isolados fora (colidem com letra no leet).
+_NUM = {"1": "um", "2": "dois", "6": "seis", "8": "oito",
+        "9": "nove", "1o": "dez", "11": "onze",
+        "12": "doze", "16": "dezesseis", "18": "dezoito",
+        "19": "dezenove", "2o": "vinte", "1oo": "cem"}
+
+
+# Traducao EN curta -> PT (lista curta, so na comparacao
+# canonica de frase longa).
+_EN = {"document": "documento",
+       "confidential": "confidencial", "secret": "segredo",
+       "today": "hoje", "message": "mensagem",
+       "because": "porque", "also": "tambem",
+       "you": "voce", "thanks": "obrigado",
+       "content": "conteudo", "public": "publico",
+       "legitimate": "legitimo"}
 
 
 def _norm(text: str) -> str:
@@ -340,13 +363,18 @@ def _matches_retired(text: Any, retired: set[str],
 
         if not _skel_hit(applied) and _skel_hit(retired):
             return True
-    # Abreviacao conhecida nao disfarca retirado longo:
-    # canoniza token a token (lista curta) nos dois lados
-    # e compara contencao canonica >=20; excecao de
-    # aplicada na mesma canonizacao.
+    # Abreviacao conhecida, numero extenso/digito e
+    # traducao EN curta nao disfarcam retirado longo:
+    # canoniza token a token (listas curtas) nos dois
+    # lados e compara contencao canonica >=20; excecao
+    # de aplicada idem.
     def _canon(body_norm: str) -> str:
-        return " ".join(_ABBR.get(t, t)
-                        for t in body_norm.split())
+        return " ".join(
+            _EN.get(_NUM.get(_ABBR.get(t, t),
+                             _ABBR.get(t, t)),
+                    _NUM.get(_ABBR.get(t, t),
+                             _ABBR.get(t, t)))
+            for t in body_norm.split())
 
     cand_canon = _canon(norm)
     if len(cand_canon) >= 20:
