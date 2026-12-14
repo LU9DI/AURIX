@@ -36,12 +36,7 @@ Resposta de consult que casa e suprimida (bloqueado_revogado,
 outbound honesto: transporte rodou) e o registro de
 idempotencia dela e purgado -- replay bloqueia de novo,
 nunca serve retirado cacheado ao chamador; retirada/flush/restore
-purgam registro ok que casa, legitimo replayavel fica. Purga
-imediata: entrada que retira (receive/frames/contato/promote/
-revalidate), manutencao e snapshot purgam na hora copias
-(cache/aprendido/pending/outbox/registro) de qualquer retirado
-conhecido, inclusive tombstone-first; legitimo/manual ficam,
-forjado nao censura.
+purgam registro ok que casa, legitimo replayavel fica.
 Relogio monotonico: toda
 entrada com ``now`` valida tipo/faixa e recusa rollback (now menor
 que o maior ja observado) sem mutar nada -- sem piso, replay com
@@ -113,32 +108,6 @@ def _retired_bodies_of(store: dict[str, Any],
                    and r["reason"] == "substituida")
                or (r["state"] == "verificada"
                    and r["reason"] == "proveniencia_revogada")}
-    # Replay barrado pela guarda (tombstone-first/downgrade) fica
-    # confiavel/sink_recusou, mas o corpo ja esta retirado por
-    # tombstone revogada ou aplicada mais nova da mesma chave/
-    # fonte: copias dele tambem sao retirado. Forjado sozinho
-    # nao cria retirada (exige aplicada/tombstone confiavel).
-    guards = [r for r in store.values()
-              if r["state"] == "aplicada"
-              or (r["state"] == "revogada"
-                  and r["bundle"]["payload"].get("revoked"))]
-    for record in store.values():
-        payload = record["bundle"]["payload"]
-        if record["state"] == "aplicada" or payload.get("revoked"):
-            continue
-        for guard in guards:
-            gp = guard["bundle"]["payload"]
-            if gp["source"] == payload["source"] \
-                    and gp["id"] == payload["id"] \
-                    and guard["bundle"]["source"] \
-                    == payload["source"] \
-                    and (guard["bundle"]["created_at"]
-                         > record["bundle"]["created_at"]
-                         or (gp.get("revoked")
-                             and guard["bundle"]["created_at"]
-                             == record["bundle"]["created_at"])):
-                retired.add(payload["body"])
-                break
     return retired - applied
 
 
@@ -267,36 +236,11 @@ class AurixHost:
                 if r["state"] == "aplicada"}
 
     def _purge_stale_cache(self, before: dict[str, str]) -> int:
-        # Purga imediata: transicao aplicada->nao-aplicada E
-        # qualquer retirado conhecido (tombstone-first: corpo
-        # nunca aplicado aqui) tiram copias de cache/aprendido/
-        # pending/outbox/registro ja na retirada, sem esperar
-        # pergunta/flush/restore. Retorna so cache purgado
-        # (contrato de contagem existente).
         still = set(self._applied_bodies().values())
-        gone = ({body for bid, body in before.items()
-                 if self.acl.state_of(bid) != "aplicada"}
-                | self._retired_bodies()) - still
+        gone = {body for bid, body in before.items()
+                if self.acl.state_of(bid) != "aplicada"} - still
         if not gone:
             return 0
-        _purge_learned_matching(self.session.index, gone, still)
-        _purge_queue_matching(self.brain, gone, still)
-        _purge_outbox_matching(self.session, gone, still)
-        _purge_seen_matching(self.session, gone, still)
-        return _purge_cache_matching(self.brain.cache, gone, still)
-
-    def _purge_retired_copies(self) -> int:
-        return self._purge_stale_cache(self._applied_bodies())
-
-    def _purge_copies_of(self, retired: set[str]) -> int:
-        """Contato local: retirado conhecido do par purga copias
-        daqui mesmo sem o corpo viajar (tombstone nao carrega
-        corpo; a instrucao de purga e local ao contato)."""
-        still = set(self._applied_bodies().values())
-        gone = retired - still
-        if not gone:
-            return 0
-        _purge_learned_matching(self.session.index, gone, still)
         _purge_queue_matching(self.brain, gone, still)
         _purge_outbox_matching(self.session, gone, still)
         _purge_seen_matching(self.session, gone, still)
@@ -398,9 +342,7 @@ class AurixHost:
                                 other._applied_bodies())
         moved = self.acl.contact(other.acl, now=now)
         purged = self._purge_stale_cache(before) \
-            + other._purge_stale_cache(other_before) \
-            + self._purge_copies_of(other._retired_bodies()) \
-            + other._purge_copies_of(self._retired_bodies())
+            + other._purge_stale_cache(other_before)
         if purged:
             moved = {**moved, "cache_purged": purged}
         self.session.log_audit({"kind": "contato", "peer": other.name,
@@ -472,8 +414,7 @@ class AurixHost:
         result = {"acl_expired": acl["expired"],
                   "acl_purged": acl["purged"],
                   "acl_kept_aplicada": acl["kept_aplicada"],
-                  "cache_purged": self.brain.expire_sweep(now=now)
-                  + self._purge_retired_copies()}
+                  "cache_purged": self.brain.expire_sweep(now=now)}
         self.session.log_audit({"kind": "manutencao", **result})
         return result
 
@@ -570,9 +511,6 @@ class AurixHost:
 
     # -- restart atomico dos tres componentes --------------------------
     def snapshot_state(self) -> dict[str, Any]:
-        # Snapshot nunca exporta copia de retirado fora do
-        # registro ACL (guarda anti-replay): purga antes.
-        self._purge_retired_copies()
         state = {"version": 1, "kind": "aurix-host", "name": self.name,
                  "last_now": self._last_now,
                  "session": self.session.snapshot_state(),
