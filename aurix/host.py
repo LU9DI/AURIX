@@ -113,9 +113,11 @@ class AurixHost:
                        via: str = "contato") -> dict[str, Any]:
         self._advance_now(now)
         result = self.acl.receive(bundle, now=now, via=via)
-        self.session.log_audit({"kind": "acl", "bundle_id":
-                           result["bundle_id"],
-                           "state": result["state"]})
+        entry = {"kind": "acl", "bundle_id": result["bundle_id"],
+                 "state": result["state"]}
+        if result.get("evicted"):
+            entry["evicted"] = result["evicted"]
+        self.session.log_audit(entry)
         return result
 
     def receive_frames(self, frames: list[str], *,
@@ -182,6 +184,14 @@ class AurixHost:
         promoted = self.acl.promote_pending(now=now)
         self.session.log_audit({"kind": "promocao", "promoted": promoted})
         return promoted
+
+    def revalidate_trust(self, *, now: int) -> dict[str, int]:
+        """Pin removido/rotacao: rebaixa despinado e tira do indice
+        do cerebro; auditoria so contagens."""
+        self._advance_now(now)
+        result = self.acl.revalidate_trust(now=now)
+        self.session.log_audit({"kind": "revalidacao", **result})
+        return result
 
     def maintenance(self, *, now: int) -> dict[str, int]:
         """Expiracao/poda explicita ACL+cache, sem enviar nada.

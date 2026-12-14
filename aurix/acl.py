@@ -36,6 +36,17 @@ Estados de um bundle, sem atalho:
   entrada manual nao revogam; intermediario so custodia. Aplicar
   conteudo tambem exige bundle source == payload source (outra
   fonte so custodia). Sink customizado nao revoga (fica confiavel).
+  Pressao de capacidade: confiavel despeja somente a 'verificada'
+  mais antiga (contado em evicted_total/result['evicted']); sem
+  verificada, tombstone/supersessao que substitui aplicada da
+  propria chave purga o registro antigo dessa chave. Forjado,
+  downgrade e custodia cheia nunca despejam; teto nunca excede.
+  Despinagem: revalidate_trust() explicito reavalia proveniencia
+  (no created_at) de confiavel/aplicada/revogada; quem nao confere
+  mais rebaixa p/ verificada e aplicada sai do indice se a entrada
+  confere com o payload (manual intacto). Re-pin + promote_pending
+  reaplica. Sink customizado: estado rebaixa, conteudo do sink nao
+  e removido (sem API de remocao).
 
 DTN store-carry-forward: cada no guarda bundles, carrega offline e
 entrega oportunisticamente em contatos intermitentes explicitos
@@ -294,8 +305,49 @@ class DTNNode:
         self.capacity = capacity
         self._sink = sink
         self._store: dict[str, dict[str, Any]] = {}
+        # Despejos sob pressao (verificada/registro da propria
+        # chave substituida); contador local, nao persiste.
+        self.evicted_total = 0
 
     # -- recepcao / estados -------------------------------------------
+    def _replaceable_olds(self, bundle: dict[str, Any]) -> list[str]:
+        """Ids de aplicada da propria chave que este bundle de fato
+        substitui/revoga (espelha _apply sem mutar); [] se nao."""
+        payload = bundle["payload"]
+        if self._sink is not None or self.index is None or \
+                bundle["source"] != payload["source"] or \
+                bundle["destination"] not in ("*", self.name):
+            return []
+        olds = self._key_records(payload, ("aplicada",))
+        if not olds or any(r["bundle"]["source"] != bundle["source"]
+                           for r in olds):
+            return []
+        entry = self.index.get(payload["source"], payload["id"])
+        tombs = [r for r in self._key_records(payload, ("revogada",))
+                 if r["bundle"]["payload"].get("revoked")]
+        newest_old = max(r["bundle"]["created_at"] for r in olds)
+        if payload.get("revoked"):
+            if bundle["created_at"] <= newest_old or (
+                    tombs and bundle["created_at"] < max(
+                        r["bundle"]["created_at"] for r in tombs)):
+                return []
+            if entry is not None and not any(
+                    entry["title"] == r["bundle"]["payload"]["title"]
+                    and entry["body"] == r["bundle"]["payload"]["body"]
+                    and entry["links"]
+                    == r["bundle"]["payload"]["links"] for r in olds):
+                return []  # manual/divergente protegido
+        else:
+            if entry is None or (tombs and bundle["created_at"] <= max(
+                    r["bundle"]["created_at"] for r in tombs)):
+                return []
+            identical = entry["title"] == payload["title"] and \
+                entry["body"] == payload["body"] and \
+                entry["links"] == payload["links"]
+            if not identical and bundle["created_at"] <= newest_old:
+                return []
+        return [r["bundle"]["bundle_id"] for r in olds]
+
     def receive(self, bundle: Any, *, now: int,
                 via: str = "contato") -> dict[str, Any]:
         record = {"state": "recebida", "via": via, "custody": [self.name],
@@ -335,13 +387,26 @@ class DTNNode:
                         "reason": old["reason"], "duplicate": False}
             return {"bundle_id": bid, "state": old["state"],
                     "reason": "duplicado", "duplicate": True}
+        evicted = 0
+        pending_purge: list[str] = []
         if state not in ("rejeitada", "expirada") and \
                 len(self._store) >= self.capacity:
-            # Teto vivo = teto de restore; recusa explicita, sem
-            # eviccao silenciosa de aplicado/custodia. Duplicado
-            # acima continua respondendo do registro existente.
-            return {"bundle_id": bid, "state": "rejeitada",
-                    "reason": "capacidade", "duplicate": False}
+            # Teto vivo = teto de restore. Sob pressao, confiavel
+            # despeja so a verificada mais antiga; sem verificada,
+            # substituto da propria chave purga o antigo dela apos
+            # aplicar. Forjado/downgrade/custodia: recusa explicita.
+            # Duplicado acima responde do registro existente.
+            if state == "confiavel":
+                victim = next((k for k, r in self._store.items()
+                               if r["state"] == "verificada"), None)
+                if victim is not None:
+                    del self._store[victim]
+                    evicted = 1
+                else:
+                    pending_purge = self._replaceable_olds(bundle)
+            if not evicted and not pending_purge:
+                return {"bundle_id": bid, "state": "rejeitada",
+                        "reason": "capacidade", "duplicate": False}
         if state == "confiavel" and bundle["destination"] in (
                 "*", self.name):
             record["state"] = _applied_state(bundle) \
@@ -353,8 +418,23 @@ class DTNNode:
         if isinstance(bid, str) and state not in (
                 "rejeitada", "expirada"):
             self._store[bid] = record
-        return {"bundle_id": bid, "state": record["state"],
-                "reason": record["reason"], "duplicate": False}
+        if pending_purge:
+            if record["state"] in ("aplicada", "revogada"):
+                # Antigo substituido/revogado sai; guarda tombstone
+                # ou nova aplicada barra replay do purgado.
+                for old_id in pending_purge:
+                    self._store.pop(old_id, None)
+                evicted = len(pending_purge)
+            else:  # aplicar falhou: teto manda, nada fica
+                self._store.pop(bid, None)
+                return {"bundle_id": bid, "state": "rejeitada",
+                        "reason": "capacidade", "duplicate": False}
+        self.evicted_total += evicted
+        result = {"bundle_id": bid, "state": record["state"],
+                  "reason": record["reason"], "duplicate": False}
+        if evicted:
+            result["evicted"] = evicted
+        return result
 
     def _key_records(self, payload: dict[str, Any],
                      states: tuple[str, ...]) -> list[dict[str, Any]]:
@@ -467,6 +547,47 @@ class DTNNode:
             elif state in ("rejeitada", "expirada"):
                 record["state"] = state
         return promoted
+
+    def revalidate_trust(self, *, now: int) -> dict[str, int]:
+        """Despinagem/rotacao: reavalia confiavel/aplicada/revogada
+        contra a fronteira atual. Proveniencia no created_at, como
+        restore: aplicada expirada mas confiavel fica. Despinado
+        rebaixa p/ verificada (contato volta a ser decisao do par)
+        e aplicada sai do indice se entrada == payload."""
+        if type(now) is not int or not 0 <= now <= 2**40:
+            raise ValueError("now must be an int in 0..2**40")
+        demoted = removed = kept = 0
+        for record in self._store.values():
+            if record["state"] not in ("confiavel", "aplicada",
+                                       "revogada"):
+                continue
+            bundle = record["bundle"]
+            state, _ = self.boundary.evaluate(
+                bundle, now=bundle["created_at"])
+            if state == "confiavel":
+                kept += 1
+                continue
+            if record["state"] == "aplicada" and \
+                    self._sink is None and self.index is not None and \
+                    bundle["source"] == bundle["payload"]["source"]:
+                payload = bundle["payload"]
+                entry = self.index.get(payload["source"],
+                                       payload["id"])
+                if entry is not None and \
+                        entry["title"] == payload["title"] and \
+                        entry["body"] == payload["body"] and \
+                        entry["links"] == payload["links"]:
+                    try:
+                        self.index.remove(payload["source"],
+                                          payload["id"])
+                        removed += 1
+                    except (ValueError, AttributeError):
+                        pass
+            record["state"] = "verificada"
+            record["reason"] = "proveniencia_revogada"
+            demoted += 1
+        return {"demoted": demoted, "removed_from_index": removed,
+                "kept": kept}
 
     def expire_sweep(self, *, now: int) -> dict[str, int]:
         """Manutencao explicita: vencido sai, aplicada fica.
