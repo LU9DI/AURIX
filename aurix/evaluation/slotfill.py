@@ -4154,8 +4154,16 @@ def propose_slotfill_repair(
     counts candidate-oracle subprocesses either way (baseline/spectrum
     excluded). Candidates are generated a batch ahead, so skipped
     invalid/equivalent counters may include entries past a passing
-    candidate. Default stream only: combining with a re-rank or
-    late-slot component raises ValueError instead of silently ignoring.
+    candidate. Combines with ``experimental_score_band_rerank`` (same
+    re-ranked order, batched verification, continuation included);
+    combining with any other re-rank or late-slot component raises
+    ValueError instead of silently ignoring (fail-closed).
+    ``oracle_batch_size`` larger than the default 10 cuts launches and
+    micro wall further (25/50 measured, research/slotfill/
+    oracle_batch_size_e2e.py) but widens the crash blast radius: a
+    hard crash falls back to individual runs for the whole batch
+    (launches 1+size; hangs are per-candidate SIGALRM, no fallback),
+    so 10 stays the opt-in default and larger is explicit.
     ``experimental_arity_filter`` (opt-in, default off) is static
     elimination like the undefined-name filter, with the known-arity
     rule (see ``_arity_candidate``): impossible-arity calls to local
@@ -4194,7 +4202,7 @@ def propose_slotfill_repair(
     ):
         raise ValueError("oracle_batch_size must be an integer between 1 and 50")
     if experimental_oracle_batch and (
-        experimental_score_band_rerank or experimental_kind_round_robin
+        experimental_kind_round_robin
         or experimental_min_edit_rerank or experimental_line_round_robin
         or experimental_kind_rr_head10 or experimental_diversity_rerank
         or experimental_off_by_one_late_slot
@@ -4205,8 +4213,9 @@ def propose_slotfill_repair(
         or experimental_sorted_toggle_late_slot
     ):
         raise ValueError(
-            "experimental_oracle_batch applies to the default stream only; "
-            "it cannot combine with re-rank or late-slot components")
+            "experimental_oracle_batch combines only with "
+            "experimental_score_band_rerank; it cannot combine with "
+            "other re-rank or late-slot components")
     if (
         isinstance(rerank_head_cap, bool)
         or not isinstance(rerank_head_cap, int)
@@ -4871,6 +4880,56 @@ def propose_slotfill_repair(
             fail_fast=experimental_oracle_fail_fast)
         return record_candidate(entry, correct, executed)
 
+    def verify_entries(entries_iter, on_record=None) -> str:
+        """Verify entries in order until pass/budget/stream end.
+
+        Returns "verified", "budget" or "exhausted". With
+        experimental_oracle_batch, entries are pulled a batch ahead
+        and verified in one subprocess per batch (same order, same
+        stop-at-first-pass, same records); otherwise one subprocess
+        per candidate, exactly as before. ``on_record`` fires per
+        recorded candidate (not per generated-ahead entry).
+        """
+        it = iter(entries_iter)
+        if not experimental_oracle_batch:
+            # Pull-then-budget-check, exactly the pre-helper loops:
+            # one entry past the budget is generated (skipped-counter
+            # side effects included) and a stream ending exactly at
+            # the budget is "exhausted", not "budget".
+            while True:
+                entry = next(it, None)
+                if entry is None:
+                    return "exhausted"
+                if result["candidates_tried"] >= max_candidates:
+                    return "budget"
+                verified = verify_candidate(entry)
+                if on_record is not None:
+                    on_record()
+                if verified:
+                    return "verified"
+        while result["candidates_tried"] < max_candidates:
+            batch: list[dict[str, Any]] = []
+            while (len(batch) < oracle_batch_size
+                   and result["candidates_tried"] + len(batch)
+                   < max_candidates):
+                entry = next(it, None)
+                if entry is None:
+                    break
+                batch.append(entry)
+            if not batch:
+                return "exhausted"
+            outcomes, launches = _run_oracle_batch(
+                instance, [e["candidate"] for e in batch],
+                timeout_seconds, fail_fast=experimental_oracle_fail_fast)
+            result["oracle_subprocess_launches"] += launches
+            for entry, (correct, executed) in zip(batch, outcomes):
+                verified = record_candidate(entry, correct, executed)
+                if on_record is not None:
+                    on_record()
+                if verified:
+                    return "verified"
+        return "budget"
+
     filter_context = (
         _static_filter_context(instance.source, instance.test_source)
         if experimental_undefined_name_filter else None)
@@ -4974,25 +5033,23 @@ def propose_slotfill_repair(
             if len(rerank_pool) >= rerank_pool_size:
                 break
         result["rerank_pool_generated"] = len(rerank_pool)
-        for entry in score_band_rerank(rerank_pool, lambda e: e["score"],
-                                       depth_cap=rerank_depth_cap,
-                                       head_cap=rerank_head_cap):
-            if result["candidates_tried"] >= max_candidates:
+        outcome = verify_entries(score_band_rerank(
+            rerank_pool, lambda e: e["score"],
+            depth_cap=rerank_depth_cap, head_cap=rerank_head_cap))
+        if outcome != "exhausted":
+            if outcome == "budget":
                 result["status"] = "budget_exhausted"
-                return result
-            if verify_candidate(entry):
-                return result
+            return result
         # Continuation: pool exhausted without a verified candidate and
         # budget remains -- resume generating/verifying in default order
         # instead of truncating the search at the pool (the pre-continuation
         # component lost every candidate beyond rerank_pool_size).
-        for entry in entries:
-            if result["candidates_tried"] >= max_candidates:
-                result["status"] = "budget_exhausted"
-                return result
+        def _count_continuation() -> None:
             result["rerank_continuation_tried"] += 1
-            if verify_candidate(entry):
-                return result
+
+        outcome = verify_entries(entries, on_record=_count_continuation)
+        if outcome == "budget":
+            result["status"] = "budget_exhausted"
         return result
     if (experimental_off_by_one_late_slot or experimental_not_toggle_late_slot
             or experimental_antonym_late_slot
@@ -5054,32 +5111,8 @@ def propose_slotfill_repair(
         if result["candidates_tried"] >= max_candidates:
             result["status"] = "budget_exhausted"
         return result
-    if not experimental_oracle_batch:
-        for entry in entries:
-            if result["candidates_tried"] >= max_candidates:
-                result["status"] = "budget_exhausted"
-                return result
-            if verify_candidate(entry):
-                return result
-        return result
-    while result["candidates_tried"] < max_candidates:
-        batch: list[dict[str, Any]] = []
-        while (len(batch) < oracle_batch_size
-               and result["candidates_tried"] + len(batch) < max_candidates):
-            entry = next(entries, None)
-            if entry is None:
-                break
-            batch.append(entry)
-        if not batch:
-            break
-        outcomes, launches = _run_oracle_batch(
-            instance, [entry["candidate"] for entry in batch],
-            timeout_seconds, fail_fast=experimental_oracle_fail_fast)
-        result["oracle_subprocess_launches"] += launches
-        for entry, (correct, executed) in zip(batch, outcomes):
-            if record_candidate(entry, correct, executed):
-                return result
-    if result["candidates_tried"] >= max_candidates:
+    outcome = verify_entries(entries)
+    if outcome == "budget":
         result["status"] = "budget_exhausted"
     return result
 
