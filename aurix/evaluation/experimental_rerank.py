@@ -23,6 +23,14 @@ verified@25 at 2 vs 0 but dropping verified@50 to 2 vs 3; pool 300
 is much worse (mean 83.25, verified@25 0). Hence the default pool is
 100 and the only honest use case is a tight budget around 25 where
 finding any verified candidate early matters more than mean position.
+Held-out depth check (research/slotfill/rerank_depth_heldout.py, gate
+committed before running, history defects n=24, pool 100 + continuation
+past the pool in default order, budget 300): depth_cap=2 FALHOU --
+capped-mean position 161.33 vs default 160.08, verified@25 4 vs 5,
+@50 6 vs 7, @100 11 = 11, @300 16 = 16 (continuation preserves
+coverage; no depth 1/2/3/uncapped beat default capped-mean). So the
+cross-repo OOS gain did not replicate on this pool: maturity stays
+Research Preview, opt-in only, default untouched.
 """
 from __future__ import annotations
 
@@ -53,6 +61,14 @@ EVIDENCE = {
         "mean_position": 39.25, "verified_at_25": 2,
         "verified_at_50": 3, "verified_at_100": 4,
         "gate_verdict": "PASSOU"},
+    # History held-out depths (gate pre-registered, n=24): FALHOU.
+    "heldout_history_depth_2": {
+        "n": 24, "capped_mean_position": 161.33,
+        "default_capped_mean_position": 160.08,
+        "verified_at_25": 4, "default_verified_at_25": 5,
+        "verified_at_100": 11, "default_verified_at_100": 11,
+        "verified_at_300": 16, "default_verified_at_300": 16,
+        "gate_verdict": "FALHOU"},
 }
 
 

@@ -1,0 +1,371 @@
+{
+  "experiment": "rerank-depth-heldout-history",
+  "generated_at": "2026-12-13T23:51:37.679293+00:00",
+  "protocol": "run_history n=24, corpus50, real spectrum, pool100, budget300, continuation after pool, exact pool labels",
+  "thresholds": {
+    "primary_depth_cap": 2,
+    "pool_size": 100,
+    "budget": 300,
+    "censored_position": 301,
+    "gate": "depth2 capped-mean < default AND verified@25 >= default AND verified@100 >= default",
+    "fixed_before_running": "2026-12-13"
+  },
+  "rows": [
+    {
+      "instance_id": "audit-lock-fsync-39c5ef6",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 96,
+      "positions": {
+        "default": 96,
+        "depth_2": 96,
+        "depth_1": 96,
+        "depth_3": 96,
+        "depth_0": 71
+      }
+    },
+    {
+      "instance_id": "brace-slot-ce6a781",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": null,
+      "positions": {
+        "default": 301,
+        "depth_2": 301,
+        "depth_1": 301,
+        "depth_3": 301,
+        "depth_0": 301
+      }
+    },
+    {
+      "instance_id": "candidate-cap-98d882f",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 49,
+      "positions": {
+        "default": 49,
+        "depth_2": 55,
+        "depth_1": 52,
+        "depth_3": 58,
+        "depth_0": 78
+      }
+    },
+    {
+      "instance_id": "command-allowlist-114c105",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 188,
+      "default_position": 188,
+      "positions": {
+        "default": 188,
+        "depth_2": 188,
+        "depth_1": 188,
+        "depth_3": 188,
+        "depth_0": 188
+      }
+    },
+    {
+      "instance_id": "deleted-path-3cf2d07",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": null,
+      "positions": {
+        "default": 301,
+        "depth_2": 301,
+        "depth_1": 301,
+        "depth_3": 301,
+        "depth_0": 301
+      }
+    },
+    {
+      "instance_id": "exact-applied-state-9bb2be4",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": null,
+      "positions": {
+        "default": 301,
+        "depth_2": 301,
+        "depth_1": 301,
+        "depth_3": 301,
+        "depth_0": 301
+      }
+    },
+    {
+      "instance_id": "extension-case-5b1e9e4",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 20,
+      "positions": {
+        "default": 20,
+        "depth_2": 14,
+        "depth_1": 24,
+        "depth_3": 14,
+        "depth_0": 14
+      }
+    },
+    {
+      "instance_id": "guard-waits-502ba2f",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": null,
+      "positions": {
+        "default": 301,
+        "depth_2": 301,
+        "depth_1": 301,
+        "depth_3": 301,
+        "depth_0": 301
+      }
+    },
+    {
+      "instance_id": "hunks-check-d1a4ddb",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 132,
+      "default_position": 132,
+      "positions": {
+        "default": 132,
+        "depth_2": 132,
+        "depth_1": 132,
+        "depth_3": 132,
+        "depth_0": 132
+      }
+    },
+    {
+      "instance_id": "hunks-patch-4759e9f",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 110,
+      "default_position": 110,
+      "positions": {
+        "default": 110,
+        "depth_2": 110,
+        "depth_1": 110,
+        "depth_3": 110,
+        "depth_0": 110
+      }
+    },
+    {
+      "instance_id": "ignored-case-da4714e",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 12,
+      "positions": {
+        "default": 12,
+        "depth_2": 17,
+        "depth_1": 20,
+        "depth_3": 17,
+        "depth_0": 17
+      }
+    },
+    {
+      "instance_id": "jsonl-newline-6f769b7",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 13,
+      "positions": {
+        "default": 13,
+        "depth_2": 14,
+        "depth_1": 19,
+        "depth_3": 14,
+        "depth_0": 14
+      }
+    },
+    {
+      "instance_id": "knowledge-sensitive-ac7da5f",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 287,
+      "default_position": 287,
+      "positions": {
+        "default": 287,
+        "depth_2": 287,
+        "depth_1": 287,
+        "depth_3": 287,
+        "depth_0": 287
+      }
+    },
+    {
+      "instance_id": "ollama-url-12958b3",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 7,
+      "positions": {
+        "default": 7,
+        "depth_2": 31,
+        "depth_1": 19,
+        "depth_3": 42,
+        "depth_0": 42
+      }
+    },
+    {
+      "instance_id": "origin-credentials-41742f6",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 21,
+      "positions": {
+        "default": 21,
+        "depth_2": 5,
+        "depth_1": 5,
+        "depth_3": 5,
+        "depth_0": 5
+      }
+    },
+    {
+      "instance_id": "origin-query-7c95611",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": null,
+      "positions": {
+        "default": 301,
+        "depth_2": 301,
+        "depth_1": 301,
+        "depth_3": 301,
+        "depth_0": 301
+      }
+    },
+    {
+      "instance_id": "rea-descendant-fa7bb5f",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 73,
+      "positions": {
+        "default": 73,
+        "depth_2": 75,
+        "depth_1": 74,
+        "depth_3": 76,
+        "depth_0": 67
+      }
+    },
+    {
+      "instance_id": "rea-query-e4eb0fb",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 124,
+      "default_position": 55,
+      "positions": {
+        "default": 55,
+        "depth_2": 57,
+        "depth_1": 56,
+        "depth_3": 58,
+        "depth_0": 48
+      }
+    },
+    {
+      "instance_id": "recheck-journal-e4744d6",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": null,
+      "positions": {
+        "default": 301,
+        "depth_2": 301,
+        "depth_1": 301,
+        "depth_3": 301,
+        "depth_0": 301
+      }
+    },
+    {
+      "instance_id": "retain-deleted-hunks-ff1f2c0",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": null,
+      "positions": {
+        "default": 301,
+        "depth_2": 301,
+        "depth_1": 301,
+        "depth_3": 301,
+        "depth_0": 301
+      }
+    },
+    {
+      "instance_id": "revalidate-journal-e7d16e4",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": null,
+      "positions": {
+        "default": 301,
+        "depth_2": 301,
+        "depth_1": 301,
+        "depth_3": 301,
+        "depth_0": 301
+      }
+    },
+    {
+      "instance_id": "sensitive-patch-c76b64c",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 34,
+      "positions": {
+        "default": 34,
+        "depth_2": 42,
+        "depth_1": 38,
+        "depth_3": 46,
+        "depth_0": 61
+      }
+    },
+    {
+      "instance_id": "snapshot-name-a9c96a9",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 284,
+      "default_position": 284,
+      "positions": {
+        "default": 284,
+        "depth_2": 284,
+        "depth_1": 284,
+        "depth_3": 284,
+        "depth_0": 284
+      }
+    },
+    {
+      "instance_id": "ssrf-port-c1132dc",
+      "pool_labeled": 100,
+      "candidates_tried_default_pass": 300,
+      "default_position": 53,
+      "positions": {
+        "default": 53,
+        "depth_2": 57,
+        "depth_1": 55,
+        "depth_3": 59,
+        "depth_0": 34
+      }
+    }
+  ],
+  "summaries": {
+    "default": {
+      "n": 24,
+      "capped_mean_position": 160.08333333333334,
+      "verified_at_25": 5,
+      "verified_at_50": 7,
+      "verified_at_100": 11,
+      "verified_at_300": 16
+    },
+    "depth_2": {
+      "n": 24,
+      "capped_mean_position": 161.33333333333334,
+      "verified_at_25": 4,
+      "verified_at_50": 6,
+      "verified_at_100": 11,
+      "verified_at_300": 16
+    },
+    "depth_1": {
+      "n": 24,
+      "capped_mean_position": 161.125,
+      "verified_at_25": 5,
+      "verified_at_50": 6,
+      "verified_at_100": 11,
+      "verified_at_300": 16
+    },
+    "depth_3": {
+      "n": 24,
+      "capped_mean_position": 162.25,
+      "verified_at_25": 4,
+      "verified_at_50": 6,
+      "verified_at_100": 11,
+      "verified_at_300": 16
+    },
+    "depth_0": {
+      "n": 24,
+      "capped_mean_position": 160.83333333333334,
+      "verified_at_25": 4,
+      "verified_at_50": 7,
+      "verified_at_100": 11,
+      "verified_at_300": 16
+    }
+  },
+  "verdict_primary_depth_2": "FALHOU",
+  "limit": "held-out w.r.t. re-rank/depth only; generator was calibrated on parts of this pool (run_history); depths 1/3/0 exploratory, no selection from this pool"
+}

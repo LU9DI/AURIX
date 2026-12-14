@@ -99,3 +99,18 @@ def test_depth_cap_integration_opt_in():
         propose_slotfill_repair(
             CLAMP, CORPUS, confirm=True,
             experimental_score_band_rerank=True, rerank_depth_cap=-1)
+
+
+def test_continuation_past_pool_recovers_default_coverage():
+    # Pool of 1 cannot contain the correct candidate (default position
+    # 38 on this fixture): pre-continuation the opt-in search truncated
+    # at the pool and found nothing. Now it resumes in default order.
+    reranked = propose_slotfill_repair(
+        CLAMP, CORPUS, confirm=True, max_candidates=100,
+        experimental_score_band_rerank=True, rerank_pool_size=1,
+        rerank_depth_cap=2)
+    assert reranked["status"] == "verified_proposal"
+    assert reranked["proposal_line"] == "return high"
+    assert reranked["rerank_pool_generated"] == 1
+    assert reranked["rerank_continuation_tried"] == 37
+    assert reranked["candidates_tried"] == 38

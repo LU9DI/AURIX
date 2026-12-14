@@ -2925,8 +2925,11 @@ def propose_slotfill_repair(
     showed pool 300 destroys the tight-budget gain (see
     experimental_rerank). ``rerank_depth_cap`` > 0 caps how many
     candidates per score band join the round-robin head (rest keep
-    default order); 0 = uncapped PR #122 rule. Default ordering is
-    untouched when the component is off.
+    default order); 0 = uncapped PR #122 rule. If the re-ranked pool
+    verifies nothing and budget remains, search continues past the pool
+    in default order (``rerank_continuation_tried`` counts those oracle
+    executions), so opting in never truncates coverage vs default.
+    Default ordering is untouched when the component is off.
     """
     if not confirm:
         raise PermissionError(
@@ -2987,6 +2990,7 @@ def propose_slotfill_repair(
         "experimental_score_band_rerank": bool(experimental_score_band_rerank),
         "rerank_pool_generated": 0,
         "rerank_depth_cap": rerank_depth_cap,
+        "rerank_continuation_tried": 0,
         "proposal": None,
         "proposal_kind": None,
         "proposal_line": None,
@@ -3434,8 +3438,6 @@ def propose_slotfill_repair(
     for stream_id in range(len(streams)):
         push(stream_id)
 
-    rerank_pool: list[dict[str, Any]] = []
-
     def verify_candidate(entry: dict[str, Any]) -> bool:
         result["candidates_tried"] += 1
         if entry["implausible"]:
@@ -3478,59 +3480,59 @@ def propose_slotfill_repair(
             return True
         return False
 
-    while heap:
-        implausible, rank_sum, _, _, _, stream_id = heapq.heappop(heap)
-        stream = streams[stream_id]
-        combo = stream["next_combo"]
-        stream["next_combo"] += 1
-        push(stream_id)
-        rendered = stream["rendered"][combo]
-        candidate_line = stream["indent"] + rendered + "\n"
-        if candidate_line == stream["line"]:
-            continue
-        line_index = stream["line_index"]
-        candidate = "".join(
-            lines[:line_index] + [candidate_line] + lines[line_index + 1 :]
-        )
-        if candidate in tried_sources:
-            continue
-        tried_sources.add(candidate)
-        try:
-            ast.parse(candidate)
-        except SyntaxError:
-            # Line fragments from a real corpus instantiate to invalid
-            # syntax; they are not oracle executions and must not consume
-            # the candidate budget.
-            result["candidates_skipped_invalid"] += 1
-            continue
-        equivalent_key = (line_index, _canonical_line_key(rendered))
-        if equivalent_key in tried_equivalent:
-            # Same repair already reached through another mold/fragment
-            # (or the original line itself): not an oracle execution and
-            # must not consume the candidate budget.
-            result["candidates_skipped_equivalent"] += 1
-            continue
-        tried_equivalent.add(equivalent_key)
-        entry = {
-            "implausible": implausible,
-            "kind": stream["kind"],
-            "line_index": line_index,
-            "rendered": rendered,
-            "candidate": candidate,
-            "score": float(-(implausible * 1_000_000 + rank_sum)),
-        }
-        if experimental_score_band_rerank:
-            # Generation only: no oracle budget consumed while pooling.
+    def generate_entries():
+        """Yield candidates in exact default order (generation only)."""
+        while heap:
+            implausible, rank_sum, _, _, _, stream_id = heapq.heappop(heap)
+            stream = streams[stream_id]
+            combo = stream["next_combo"]
+            stream["next_combo"] += 1
+            push(stream_id)
+            rendered = stream["rendered"][combo]
+            candidate_line = stream["indent"] + rendered + "\n"
+            if candidate_line == stream["line"]:
+                continue
+            line_index = stream["line_index"]
+            candidate = "".join(
+                lines[:line_index] + [candidate_line] + lines[line_index + 1 :]
+            )
+            if candidate in tried_sources:
+                continue
+            tried_sources.add(candidate)
+            try:
+                ast.parse(candidate)
+            except SyntaxError:
+                # Line fragments from a real corpus instantiate to invalid
+                # syntax; they are not oracle executions and must not consume
+                # the candidate budget.
+                result["candidates_skipped_invalid"] += 1
+                continue
+            equivalent_key = (line_index, _canonical_line_key(rendered))
+            if equivalent_key in tried_equivalent:
+                # Same repair already reached through another mold/fragment
+                # (or the original line itself): not an oracle execution and
+                # must not consume the candidate budget.
+                result["candidates_skipped_equivalent"] += 1
+                continue
+            tried_equivalent.add(equivalent_key)
+            entry = {
+                "implausible": implausible,
+                "kind": stream["kind"],
+                "line_index": line_index,
+                "rendered": rendered,
+                "candidate": candidate,
+                "score": float(-(implausible * 1_000_000 + rank_sum)),
+            }
+            yield entry
+
+    entries = generate_entries()
+    if experimental_score_band_rerank:
+        # Generation only: no oracle budget consumed while pooling.
+        rerank_pool = []
+        for entry in entries:
             rerank_pool.append(entry)
             if len(rerank_pool) >= rerank_pool_size:
                 break
-            continue
-        if result["candidates_tried"] >= max_candidates:
-            result["status"] = "budget_exhausted"
-            return result
-        if verify_candidate(entry):
-            return result
-    if experimental_score_band_rerank:
         result["rerank_pool_generated"] = len(rerank_pool)
         for entry in score_band_rerank(rerank_pool, lambda e: e["score"],
                                        depth_cap=rerank_depth_cap):
@@ -3539,6 +3541,24 @@ def propose_slotfill_repair(
                 return result
             if verify_candidate(entry):
                 return result
+        # Continuation: pool exhausted without a verified candidate and
+        # budget remains -- resume generating/verifying in default order
+        # instead of truncating the search at the pool (the pre-continuation
+        # component lost every candidate beyond rerank_pool_size).
+        for entry in entries:
+            if result["candidates_tried"] >= max_candidates:
+                result["status"] = "budget_exhausted"
+                return result
+            result["rerank_continuation_tried"] += 1
+            if verify_candidate(entry):
+                return result
+        return result
+    for entry in entries:
+        if result["candidates_tried"] >= max_candidates:
+            result["status"] = "budget_exhausted"
+            return result
+        if verify_candidate(entry):
+            return result
     return result
 
 def candidate_rerank_record(result: dict[str, Any], pool: str) -> dict[str, Any]:
