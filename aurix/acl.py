@@ -278,9 +278,33 @@ class DTNNode:
         record["state"], record["reason"] = state, reason
         if isinstance(bid, str) and bid in self._store:
             old = self._store[bid]
+            # Integridade/validade ANTES de deduplicar (desenho
+            # BPv7/BPSec): copia adulterada/expirada com id ja
+            # conhecido e rejeitada/expirada, nunca "duplicada";
+            # o registro original nunca e sobrescrito.
+            if state in ("rejeitada", "expirada"):
+                return {"bundle_id": bid, "state": state,
+                        "reason": reason, "duplicate": False}
             if old["bundle"]["digest"] != bundle.get("digest"):
                 return {"bundle_id": bid, "state": "rejeitada",
                         "reason": "conflito_id_digest", "duplicate": False}
+            if state != "confiavel" and old["state"] in (
+                    "confiavel", "aplicada"):
+                # Mesmo id/digest mas proveniencia nao confere:
+                # copia adulterada, nao duplicado legitimo.
+                return {"bundle_id": bid, "state": "rejeitada",
+                        "reason": "proveniencia_adulterada",
+                        "duplicate": False}
+            if state == "confiavel" and old["state"] == "verificada":
+                # Copia atestada promove o registro guardado sem
+                # atestacao (mesmo id/digest): aplica uma unica vez.
+                old["bundle"] = copy.deepcopy(bundle)
+                old["state"] = "aplicada" if bundle["destination"] \
+                    in ("*", self.name) and self._apply(bundle) \
+                    else "confiavel"
+                old["reason"] = "promocao_copia_atestada"
+                return {"bundle_id": bid, "state": old["state"],
+                        "reason": old["reason"], "duplicate": False}
             return {"bundle_id": bid, "state": old["state"],
                     "reason": "duplicado", "duplicate": True}
         if state == "confiavel" and bundle["destination"] in (
@@ -340,8 +364,13 @@ class DTNNode:
                               (other, self, "received")):
             for bid, record in list(src._store.items()):
                 bundle = record["bundle"]
+                # Ja tem: so entrega de novo se for copia atestada
+                # capaz de promover registro ainda verificada.
+                promotable = bid in dst._store and \
+                    dst._store[bid]["state"] == "verificada" and \
+                    record["state"] in ("confiavel", "aplicada")
                 if record["state"] in ("rejeitada", "expirada") or \
-                        bid in dst._store or \
+                        (bid in dst._store and not promotable) or \
                         bundle["hop_count"] >= bundle["max_hops"] or \
                         now > bundle["created_at"] + bundle["ttl_seconds"]:
                     continue

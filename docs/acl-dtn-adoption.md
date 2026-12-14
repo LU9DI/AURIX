@@ -21,8 +21,19 @@ aplicação acima de um BPA (Bundle Protocol Agent) externo em
 processo isolado, não o protocolo de fio.
 
 E1/E3/E4/E5 passaram nos limiares pré-fixados; **E2 reprovou em
-um ponto** (ver abaixo). Isso não bloqueia a adoção do padrão;
-bloqueia declarar o ACL atual pronto para fio hostil sem correção.
+um ponto** na rodada original (ver abaixo) e foi **corrigido e
+revalidado** em ciclo próprio pré-registrado
+(`research/acl_tampered_id_cycle.py`,
+`results-acl-tampered-id-2026-12-14.json`): integridade/
+proveniência antes de deduplicar — adulterado com id já aplicado
+10/10 rejeitado (0 duplicada, 0 aplicado), 8 variantes ×10
+rejeitadas com original/cérebro preservados, cópia exata segue
+duplicada, replay expirado classifica expirada, veneno em id novo
+não bloqueia legítimo posterior, cópia atestada promove registro
+verificada 10/10 e restart do host preserva 48/48 rejeitando
+adulterado pós-restart. O JSON original do E2 fica como evidência
+histórica da reprovação. Isso não bloqueia a adoção do padrão;
+limites vivos de armazenamento seguem pendentes.
 
 ## Anterioridade (prior art)
 
@@ -143,8 +154,8 @@ sincronização é controlada e posterior, nunca pré-requisito.
   um transmite; sem quota por fonte e custo de admissão, o nó
   enche. BPSec não resolve admissão.
 - **Replay**: bundle válido repetido não pode reaplicar (E5 ok);
-  replay adulterado com mesmo id precisa ser rejeitado, não só
-  suprimido como duplicado (E2 reprovou a classificação).
+  replay adulterado com mesmo id é rejeitado, não só suprimido
+  como duplicado (E2 reprovou, ciclo de correção revalidou).
 - **Forjado/confusão de fonte**: sem pin, nada vira confiável
   (E5 ok); chave comprometida exige revogação com atraso aceito.
 - **Custódia mentirosa/eclipse**: intermediário pode descartar,
@@ -216,8 +227,10 @@ Core/gates intocados, externas 0.
   suprimidas, retorno 0; mas 10 quadros adulterados com id já
   aplicado foram classificados como duplicada (0/10 rejeitados,
   0 aplicados — seguro no efeito, errado na classificação/
-  auditoria). Correção futura fora deste escopo: validar
-  estrutura/digest antes do atalho de duplicado.
+  auditoria). **Corrigido depois** (ciclo pré-registrado acima):
+  validar estrutura/digest/proveniência antes do atalho de
+  duplicado; E2 refeito 48 aplicadas, 78 duplicadas, 10/10
+  adulterados rejeitados.
 - **E3 gateway/Core offline — PASSOU**: gateway guardou 30 sem
   aplicar; janela 1 só alta (10) e cérebro Core respondeu 10/10
   offline, baixa ausente 20/20; janela 2 completou 30/30,
@@ -236,8 +249,8 @@ broadcast real nem aparelho. Nenhum BPA real foi executado.
 
 ## Próximos passos (ordem)
 
-1. Corrigir classificação de duplicado adulterado (E2) + limites
-   vivos de armazenamento, com gate próprio.
+1. ~~Corrigir classificação de duplicado adulterado (E2)~~ feito;
+   restam limites vivos de armazenamento, com gate próprio.
 2. Spike sidecar: 2 candidatos (ex.: Hardy e ION pinado) sob a
    regra de vulnerabilidade acima; interop BPv7+BPSec entre eles
    e com o adaptador Aurix; medir overhead CBOR vs JSON atual.
