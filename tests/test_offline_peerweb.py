@@ -8,7 +8,8 @@ import json
 import pytest
 
 from aurix.offline import assert_network_allowed, offline_enabled
-from aurix.peerweb import LocalPeerNode, NavigationSession, PeerEnvelope
+from aurix.peerweb import (EmbeddedSurface, LocalPeerNode,
+                           NavigationSession, PeerEnvelope)
 from aurix.providers.structured import StructuredProvider
 
 
@@ -86,18 +87,26 @@ def test_navigation_requires_grant_and_respects_blocks(monkeypatch):
         nav.open_tab("https://docs.example.org/a")
 
 
-def test_navigation_tab_flow(monkeypatch):
+def test_navigation_single_surface_tab_optional(monkeypatch):
     monkeypatch.delenv("AURIX_OFFLINE", raising=False)
     nav = NavigationSession(
         allowed_domains=["docs.example.org", "spec.example.net"],
         user_granted=True, fetch=_fixture_fetch)
-    nav.open_tab("https://docs.example.org/a")
-    nav.follow_link(0)
-    assert len(nav.tabs) == 2 and nav.active.url.endswith("/b")
+    nav.navigate("https://docs.example.org/a")
+    nav.follow_link(0)  # default: same surface, no tab created
+    assert len(nav.spaces) == 2 and nav.tabs == []
+    assert nav.current.url.endswith("/b") and nav.active is nav.current
+    nav.switch_space(0)
+    nav.follow_link(0, as_tab=True)  # tab only if the user wants one
+    assert len(nav.spaces) == 3 and len(nav.tabs) == 1
+    nav.switch_space(0)
+    assert nav.current.url.endswith("/a")
     nav.switch_tab(0)
-    assert nav.active.url.endswith("/a")
-    nav.close_tab(1)
-    assert len(nav.tabs) == 1
+    assert nav.current.url.endswith("/b")
+    nav.close_tab(0)  # unpins the view, keeps the space
+    assert nav.tabs == [] and len(nav.spaces) == 3
+    with pytest.raises(ValueError):
+        nav.navigate("https://docs.example.org/a", as_tab=1)
 
 
 def test_envelope_type_strict_and_reply_bounded():
@@ -157,3 +166,22 @@ def test_offline_parser_divergence_refused(monkeypatch):
                 "http://localhost\\@evil.com/"):
         with pytest.raises(PermissionError):
             assert_network_allowed(url)
+
+
+def test_embedded_surface_offline_local_content(monkeypatch):
+    monkeypatch.setenv("AURIX_OFFLINE", "1")
+    surface = EmbeddedSurface(content={
+        "inicio": {"title": "Inicio", "body": "oi", "links": ["docs"]},
+        "docs": {"title": "Docs", "body": "doc", "links": []}})
+    assert surface.describe()["component"] == "aurix-surface"
+    surface.open("inicio")
+    surface.follow_link(0)
+    state = surface.state()
+    assert [s["id"] for s in state["spaces"]] == ["inicio", "docs"]
+    assert state["tabs"] == [] and state["current"] == "docs"
+    surface.pin_tab("inicio")
+    assert surface.state()["tabs"] == ["inicio"]
+    for bad in ("https://example.com/x", "nao-existe"):
+        with pytest.raises((PermissionError, ValueError)):
+            surface.open(bad)
+    assert len(surface.state()["spaces"]) == 2

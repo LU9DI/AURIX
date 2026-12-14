@@ -1,0 +1,20 @@
+{
+  "name": "embedded-surface",
+  "thresholds": {
+    "external_attempts_max": 0,
+    "refusals": 3,
+    "default_tabs": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "checks": {
+    "interface": true,
+    "content_inside_no_tab": true,
+    "tab_optional_pin": true,
+    "fail_closed": true,
+    "zero_external_attempts": true
+  },
+  "external_attempts": 0,
+  "passed": true,
+  "ran_at": "2026-12-14T18:57:34.373158+00:00",
+  "limits": "fixtures locais offline; visao de conteudo total nao e claim; integracao AEGIS so por interface, sem compartilhar codigo"
+}

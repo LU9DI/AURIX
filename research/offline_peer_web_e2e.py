@@ -205,15 +205,22 @@ def main():
 
     nav2 = NavigationSession(allowed_domains=allowed, user_granted=True,
                              fetch=fixture_fetch)
-    nav2.open_tab("https://docs.example.org/a")
+    # Single surface (2026-12-14): default navigation creates no
+    # tab; a tab exists only by explicit user choice. Detailed
+    # gate: research/single_surface_navigation_e2e.py.
+    nav2.navigate("https://docs.example.org/a")
     nav2.follow_link(0)
-    flow = (len(nav2.tabs) == 2 and nav2.active.url.endswith("/b"))
-    nav2.switch_tab(0)
+    flow = (len(nav2.spaces) == 2 and nav2.tabs == []
+            and nav2.active.url.endswith("/b"))
+    nav2.open_tab("https://docs.example.org/a")
+    flow = flow and len(nav2.tabs) == 1
+    nav2.switch_space(0)
     flow = flow and nav2.active.url.endswith("/a")
-    nav2.close_tab(1)
-    checks["navigation_flow"] = flow and len(nav2.tabs) == 1
+    nav2.close_tab(0)
+    checks["navigation_flow"] = flow and nav2.tabs == [] \
+        and len(nav2.spaces) == 3
     expect_block(lambda: nav2.follow_link(1))  # evil, fora da allowlist
-    checks["follow_outside_blocked"] = len(nav2.tabs) == 1
+    checks["follow_outside_blocked"] = len(nav2.spaces) == 3
 
     checks["zero_external_attempts"] = \
         attempts["n"] <= THRESHOLDS["external_attempts_max"]

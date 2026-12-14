@@ -1,4 +1,4 @@
-"""Peer layer without a central API + opt-in tab navigation.
+"""Peer layer without a central API + single-surface navigation.
 
 Peer protocol: a strict, bounded envelope exchanged directly
 between explicitly configured peers (see collaboration.py for the
@@ -8,10 +8,17 @@ Provider, so peer exchange works fully offline in-process or
 over loopback. Envelopes carry no credential fields by
 construction: unknown/credential-shaped keys are rejected.
 
-Navigation: ``NavigationSession`` is a separate opt-in from
-offline mode. It requires an explicit user grant plus a domain
-allowlist, refuses operator-blocked domains (sites that prohibit
-agents) and credential-bearing URLs before any fetch, and
+Navigation: one continuous surface, not forced tabs (vision,
+2026-12-14: a single, easy, versatile internet; a tab only if
+the user wants one). Sites are integrated ``Space``s on that
+surface; ``navigate``/``follow_link`` move within it and create
+no tab. A tab is an optional pinned view, created only by an
+explicit ``open_tab``/``as_tab=True``; closing it unpins the
+view and keeps the space. ``NavigationSession`` is a separate
+opt-in from offline mode. It requires an explicit user grant
+plus a domain allowlist, refuses operator-blocked domains
+(sites that prohibit agents) and credential-bearing URLs
+before any fetch, and
 delegates robots.txt to the existing fail-closed
 ``fetch_authorized_public_url``. Offline mode blocks navigation
 entirely. Page content is untrusted data, never instructions;
@@ -19,7 +26,8 @@ no login, form submission, or credential extraction exists here.
 Terms-of-service compliance beyond robots.txt + allowlist +
 blocked_domains is the operator's call, not claimed here.
 
-Gate: research/offline_peer_web_e2e.py (local fixtures first).
+Gates: research/offline_peer_web_e2e.py and
+research/single_surface_navigation_e2e.py (local fixtures).
 """
 
 from __future__ import annotations
@@ -130,14 +138,28 @@ class LocalPeerNode:
 
 
 @dataclass
-class Tab:
+class Space:
+    """One site integrated into the single navigation surface."""
+
     url: str
     content: str
     links: list[str] = field(default_factory=list)
+    tab: bool = False  # optional pinned view, only if user asked
+
+
+Tab = Space  # compatibility alias; a tab is a pinned space
 
 
 class NavigationSession:
-    """Tabs over explicitly permitted sites; opt-in, fail-closed."""
+    """Single continuous surface of spaces; tabs optional, opt-in.
+
+    Default navigation creates no tab. Every guard of the former
+    tab model is kept: explicit user grant, domain allowlist,
+    operator-blocked domains, credential-bearing URLs refused
+    before fetch, robots.txt via the fail-closed fetch, and
+    offline mode blocks navigation entirely. A refused page
+    leaves spaces, tabs, and the current space unchanged.
+    """
 
     def __init__(
         self,
@@ -147,20 +169,40 @@ class NavigationSession:
         user_granted: bool = False,
         fetch: Callable[..., dict[str, Any]] | None = None,
         max_tabs: int = 20,
+        max_spaces: int = 100,
     ) -> None:
-        if type(max_tabs) is not int or max_tabs < 1:
-            raise ValueError("max_tabs must be a positive int")
+        for name, cap in (("max_tabs", max_tabs),
+                          ("max_spaces", max_spaces)):
+            if type(cap) is not int or cap < 1:
+                raise ValueError(f"{name} must be a positive int")
         self.max_tabs = max_tabs
+        self.max_spaces = max_spaces
         self.allowed_domains = list(allowed_domains)
         self.blocked_domains = list(blocked_domains or [])
         self.user_granted = bool(user_granted)
         self._fetch = fetch or fetch_authorized_public_url
-        self.tabs: list[Tab] = []
-        self._active = -1
+        self.spaces: list[Space] = []
+        self._current = -1
 
     @property
-    def active(self) -> Tab | None:
-        return self.tabs[self._active] if 0 <= self._active < len(self.tabs) else None
+    def tabs(self) -> list[Space]:
+        """Spaces the user explicitly pinned as tabs (optional)."""
+        return [space for space in self.spaces if space.tab]
+
+    @property
+    def surface(self) -> list[Space]:
+        """The single continuous surface, in visit order."""
+        return list(self.spaces)
+
+    @property
+    def current(self) -> Space | None:
+        if 0 <= self._current < len(self.spaces):
+            return self.spaces[self._current]
+        return None
+
+    @property
+    def active(self) -> Space | None:
+        return self.current
 
     def _check(self, url: str) -> None:
         if offline_enabled():
@@ -188,36 +230,164 @@ class NavigationSession:
         if not _domain_is_allowed(parsed.hostname, self.allowed_domains):
             raise PermissionError("domain is not in the navigation allowlist")
 
-    def open_tab(self, url: str) -> Tab:
-        if len(self.tabs) >= self.max_tabs:
+    def navigate(self, url: str, *, as_tab: bool = False) -> Space:
+        """Open ``url`` as a space on the surface (no tab by default)."""
+        if type(as_tab) is not bool:
+            raise ValueError("as_tab must be a bool")
+        if len(self.spaces) >= self.max_spaces:
+            raise ValueError("space limit reached; close a space first")
+        if as_tab and len(self.tabs) >= self.max_tabs:
             raise ValueError("tab limit reached; close a tab first")
         self._check(url)
-        # Fetch (robots fail-closed inside) before mutating state:
-        # a refused page leaves tabs and the active tab unchanged.
+        # Fetch (robots fail-closed inside) before mutating state.
         page = self._fetch(url, allowed_domains=self.allowed_domains)
-        tab = Tab(url=url,
-                  content=str(page.get("content", ""))[:200000],
-                  links=[str(link) for link in
-                         list(page.get("links", []))[:200]])
-        self.tabs.append(tab)
-        self._active = len(self.tabs) - 1
-        return tab
+        space = Space(url=url,
+                      content=str(page.get("content", ""))[:200000],
+                      links=[str(link) for link in
+                             list(page.get("links", []))[:200]],
+                      tab=as_tab)
+        self.spaces.append(space)
+        self._current = len(self.spaces) - 1
+        return space
 
-    def follow_link(self, index: int) -> Tab:
-        active = self.active
-        if type(index) is not int or active is None or \
-                not 0 <= index < len(active.links):
-            raise ValueError("no such link on the active tab")
-        return self.open_tab(active.links[index])
+    open_space = navigate
 
-    def switch_tab(self, index: int) -> Tab:
-        if type(index) is not int or not 0 <= index < len(self.tabs):
+    def open_tab(self, url: str) -> Space:
+        """Explicit user choice: open ``url`` pinned as a tab."""
+        return self.navigate(url, as_tab=True)
+
+    def follow_link(self, index: int, *, as_tab: bool = False) -> Space:
+        current = self.current
+        if type(index) is not int or current is None or \
+                not 0 <= index < len(current.links):
+            raise ValueError("no such link on the current space")
+        return self.navigate(current.links[index], as_tab=as_tab)
+
+    def switch_space(self, index: int) -> Space:
+        if type(index) is not int or not 0 <= index < len(self.spaces):
+            raise ValueError("no such space")
+        self._current = index
+        return self.spaces[index]
+
+    def close_space(self, index: int) -> None:
+        if type(index) is not int or not 0 <= index < len(self.spaces):
+            raise ValueError("no such space")
+        del self.spaces[index]
+        self._current = min(self._current, len(self.spaces) - 1)
+
+    def switch_tab(self, index: int) -> Space:
+        tabs = self.tabs
+        if type(index) is not int or not 0 <= index < len(tabs):
             raise ValueError("no such tab")
-        self._active = index
-        return self.tabs[index]
+        self._current = self.spaces.index(tabs[index])
+        return tabs[index]
 
     def close_tab(self, index: int) -> None:
-        if type(index) is not int or not 0 <= index < len(self.tabs):
+        """Unpin the tab view; the space stays on the surface."""
+        tabs = self.tabs
+        if type(index) is not int or not 0 <= index < len(tabs):
             raise ValueError("no such tab")
-        del self.tabs[index]
-        self._active = min(self._active, len(self.tabs) - 1)
+        tabs[index].tab = False
+
+
+class EmbeddedSurface:
+    """Embeddable Aurix component: content inside, host renders.
+
+    Vision (2026-12-14): Aurix is not just part of the internet,
+    it should be the internet itself, with content available
+    inside it, integrated into AEGIS. Integration is by this
+    public interface only: a host embeds the component and
+    renders ``state()``; no code is shared between projects
+    without a new decision by Lucas. This prototype serves only
+    locally registered content, fully offline (no fetch exists
+    here, so ``AURIX_OFFLINE`` needs no exception); external
+    URLs and unknown ids fail closed with state unchanged.
+    "All content" is the vision, not a claim of this prototype.
+    """
+
+    INTERFACE_VERSION = 1
+    _MAX_SPACES = 100
+    _MAX_BODY = 200000
+
+    def __init__(self, *, content: dict[str, dict[str, Any]]) -> None:
+        if not isinstance(content, dict) or not content:
+            raise ValueError("content must be a non-empty mapping")
+        self._content: dict[str, dict[str, Any]] = {}
+        for content_id, entry in content.items():
+            if not isinstance(content_id, str) or \
+                    not _ID_RE.fullmatch(content_id) or \
+                    not isinstance(entry, dict):
+                raise ValueError("invalid local content entry")
+            title, body = entry.get("title", ""), entry.get("body", "")
+            links = entry.get("links", [])
+            if not isinstance(title, str) or not isinstance(body, str) \
+                    or not isinstance(links, list) or \
+                    not all(isinstance(link, str) for link in links):
+                raise ValueError("invalid local content entry")
+            self._content[content_id] = {
+                "title": title[:500], "body": body[:self._MAX_BODY],
+                "links": links[:200]}
+        self.spaces: list[Space] = []
+        self._current = -1
+
+    def describe(self) -> dict[str, Any]:
+        """Stable host-facing interface description (JSON-safe)."""
+        return {"component": "aurix-surface",
+                "interface_version": self.INTERFACE_VERSION,
+                "capabilities": ["single-surface", "optional-tab",
+                                 "offline-local-content"]}
+
+    @property
+    def tabs(self) -> list[Space]:
+        return [space for space in self.spaces if space.tab]
+
+    @property
+    def current(self) -> Space | None:
+        if 0 <= self._current < len(self.spaces):
+            return self.spaces[self._current]
+        return None
+
+    def open(self, content_id: str, *, as_tab: bool = False) -> Space:
+        if type(as_tab) is not bool:
+            raise ValueError("as_tab must be a bool")
+        if isinstance(content_id, str) and "://" in content_id:
+            raise PermissionError(
+                "embedded surface serves local content only; "
+                "external URLs are never fetched")
+        if not isinstance(content_id, str) or \
+                content_id not in self._content:
+            raise ValueError("unknown local content id")
+        if len(self.spaces) >= self._MAX_SPACES:
+            raise ValueError("space limit reached")
+        entry = self._content[content_id]
+        space = Space(url=content_id, content=entry["body"],
+                      links=list(entry["links"]), tab=as_tab)
+        self.spaces.append(space)
+        self._current = len(self.spaces) - 1
+        return space
+
+    def follow_link(self, index: int, *, as_tab: bool = False) -> Space:
+        current = self.current
+        if type(index) is not int or current is None or \
+                not 0 <= index < len(current.links):
+            raise ValueError("no such link on the current space")
+        return self.open(current.links[index], as_tab=as_tab)
+
+    def pin_tab(self, content_id: str) -> Space:
+        """User's explicit choice: pin a space as an optional tab."""
+        for space in self.spaces:
+            if space.url == content_id:
+                space.tab = True
+                return space
+        return self.open(content_id, as_tab=True)
+
+    def state(self) -> dict[str, Any]:
+        """JSON-safe snapshot the host renders; no host code here."""
+        return {
+            "spaces": [{"id": s.url,
+                        "title": self._content[s.url]["title"],
+                        "body": s.content, "links": list(s.links),
+                        "tab": s.tab} for s in self.spaces],
+            "tabs": [s.url for s in self.tabs],
+            "current": self.current.url if self.current else None,
+        }
