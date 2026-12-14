@@ -1,0 +1,34 @@
+{
+  "experiment": "hybrid-signing-cli-integration",
+  "generated_at": "2026-12-14T15:21:46.271020+00:00",
+  "thresholds": {
+    "gate": "20/20 pinned valid AND 0/20 unpinned valid AND tamper rejected AND sha256 require_hybrid downgrade_rejected AND attach hybrid refused byte-identical AND default sha256 valid AND CLI gen0600/no-overwrite/verify0/unpinned1/downgrade1/misuse2",
+    "fixed_before_running": "2026-12-14"
+  },
+  "checks": {
+    "pinned_20_of_20": true,
+    "unpinned_0_valid": true,
+    "tamper_rejected": true,
+    "sha256_downgrade_rejected": true,
+    "attach_refused_identical": true,
+    "default_sha256_valid": true,
+    "cli_keygen_0600_no_overwrite": true,
+    "cli_verify_pinned_exit0": true,
+    "cli_verify_unpinned_exit1": true,
+    "cli_verify_downgrade_exit1": true,
+    "cli_misuse_exit2": true
+  },
+  "verdict": "PASSOU",
+  "numbers": {
+    "pinned_valid": "20/20",
+    "unpinned_valid": 0,
+    "key_file_mode": "0o600",
+    "cli_exits": [
+      0,
+      1,
+      1,
+      2
+    ]
+  },
+  "limit": "chave publica fixada fora de banda; custodia da chave privada e do operador; sem vetores oficiais"
+}

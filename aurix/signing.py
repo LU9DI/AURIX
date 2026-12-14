@@ -7,7 +7,7 @@ hybrid signature envelope over the exact same canonical payload
 (domain-separated): Ed25519 (classical) AND ML-DSA-65 (FIPS 204,
 post-quantum) must both verify. No home-grown algorithm; the
 ``cryptography`` library provides both primitives and is NOT a hard
-dependency -- every entry point feature-detects it and fails closed
+dependency (optional extra: ``aurix-agent[signing]``) -- every entry point feature-detects it and fails closed
 (raises) instead of silently downgrading to classical-only.
 
 Trust model, stated plainly: verification only proves provenance
@@ -42,8 +42,9 @@ def _primitives():
         mldsa.MLDSA65PrivateKey
     except (ImportError, AttributeError) as exc:
         raise RuntimeError(
-            "hybrid signing requires cryptography with ML-DSA support; "
-            "refusing to downgrade to classical-only") from exc
+            "hybrid signing requires cryptography with ML-DSA support "
+            "(install aurix-agent[signing]); refusing to downgrade "
+            "to classical-only") from exc
     return ed25519, mldsa
 
 
@@ -172,3 +173,100 @@ def verify_signed_report(
     except Exception:
         return reject("tampered")
     return {"status": "valid", "valid": True, "algorithm": ALGORITHM}
+
+
+def _b64_seed(value: Any, field: str) -> bytes:
+    if not isinstance(value, str):
+        raise ValueError(f"hybrid key file field {field} must be base64 text")
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except Exception as exc:
+        raise ValueError(
+            f"hybrid key file field {field} is not valid base64") from exc
+    if len(raw) != 32:
+        raise ValueError(f"hybrid key file field {field} must be 32 bytes")
+    return raw
+
+
+def _read_key_json(path: str | Any) -> dict[str, Any]:
+    from pathlib import Path
+
+    target = Path(path).expanduser()
+    if target.is_symlink() or not target.is_file():
+        raise ValueError("hybrid key file must be a regular file")
+    if target.stat().st_size > 16384:
+        raise ValueError("hybrid key file exceeds the 16 KB size limit")
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("hybrid key file is not valid UTF-8 JSON") from exc
+    if not isinstance(data, dict):
+        raise ValueError("hybrid key file must contain a JSON object")
+    return data
+
+
+def load_hybrid_keypair(path: str | Any) -> HybridKeyPair:
+    """Load caller-custodied raw seeds; errors never echo seed values."""
+    data = _read_key_json(path)
+    if set(data) != {"ed25519_seed_b64", "mldsa65_seed_b64"}:
+        raise ValueError(
+            "hybrid key file must contain exactly ed25519_seed_b64 "
+            "and mldsa65_seed_b64")
+    _primitives()  # fail closed before handing back an unusable keypair
+    return HybridKeyPair(
+        ed25519_seed=_b64_seed(data["ed25519_seed_b64"],
+                               "ed25519_seed_b64"),
+        mldsa65_seed=_b64_seed(data["mldsa65_seed_b64"],
+                               "mldsa65_seed_b64"))
+
+
+def load_trusted_public_keys(path: str | Any) -> dict[str, str]:
+    """Load pinned public keys, validating exact fields and lengths."""
+    data = _read_key_json(path)
+    if set(data) != {"ed25519", "mldsa65"}:
+        raise ValueError(
+            "trusted public keys must contain exactly ed25519 and mldsa65")
+    for field, size in (("ed25519", 32), ("mldsa65", 1952)):
+        value = data[field]
+        if not isinstance(value, str):
+            raise ValueError(f"trusted public key {field} must be base64")
+        try:
+            raw = base64.b64decode(value, validate=True)
+        except Exception as exc:
+            raise ValueError(
+                f"trusted public key {field} is not valid base64") from exc
+        if len(raw) != size:
+            raise ValueError(
+                f"trusted public key {field} must be {size} bytes")
+    return {"ed25519": data["ed25519"], "mldsa65": data["mldsa65"]}
+
+
+def write_new_hybrid_keypair(path: str | Any) -> dict[str, str]:
+    """Generate a keypair into a new 0600 file; never overwrite.
+
+    Returns only the public keys (safe to print/pin out of band); the
+    private seeds exist solely in the created file.
+    """
+    import os
+    from pathlib import Path
+
+    keypair = generate_hybrid_keypair()
+    target = Path(path).expanduser()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps({
+        "ed25519_seed_b64": base64.b64encode(
+            keypair.ed25519_seed).decode("ascii"),
+        "mldsa65_seed_b64": base64.b64encode(
+            keypair.mldsa65_seed).decode("ascii"),
+    }, indent=2) + "\n"
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(payload)
+    except BaseException:
+        try:
+            os.unlink(target)
+        except OSError:
+            pass
+        raise
+    return keypair.public_keys()
