@@ -270,11 +270,13 @@ module = importlib.import_module(sys.argv[1])
 fail_fast = len(sys.argv) > 2 and sys.argv[2] == "fail-fast"
 failed = 0
 executed = 0
+passed_names = []
 for name in sorted(dir(module)):
     if name.startswith("test_"):
         executed += 1
         try:
             getattr(module, name)()
+            passed_names.append(name)
         except (KeyboardInterrupt, SystemExit):
             raise
         except BaseException:
@@ -283,6 +285,7 @@ for name in sorted(dir(module)):
             if fail_fast:
                 break
 print("AURIX_ORACLE_EXECUTED:%d" % executed)
+print("AURIX_ORACLE_PASSED:%d:%s" % (len(passed_names), ",".join(passed_names)))
 sys.exit(1 if failed else 0)
 """
 
@@ -295,7 +298,7 @@ def _run_oracle_counted(
     instance: SkillInstance, source: str, timeout_seconds: int,
     *, fail_fast: bool = False,
 ) -> tuple[bool, int]:
-    passed, _stderr, executed = _run_oracle_detailed(
+    passed, _stderr, executed, _tp, _names = _run_oracle_detailed(
         instance, source, timeout_seconds, fail_fast=fail_fast)
     return passed, executed
 
@@ -313,8 +316,9 @@ def _test_count(test_source: str) -> int:
 def _run_oracle_detailed(
     instance: SkillInstance, source: str, timeout_seconds: int,
     *, fail_fast: bool = False,
-) -> tuple[bool, str, int]:
-    """(passed, stderr, tests executed). ``fail_fast`` stops candidate
+) -> tuple[bool, str, int, int, tuple[str, ...]]:
+    """(passed, stderr, tests executed, tests passed, passed names).
+    ``fail_fast`` stops candidate
     verification at the first failing test: the verdict is unchanged
     (pass iff every test passes), only executions after a known
     failure are saved. The executed count is the runner's last
@@ -336,15 +340,27 @@ def _run_oracle_detailed(
                 timeout=timeout_seconds, check=False,
             )
         except subprocess.TimeoutExpired:
-            return False, "", _test_count(instance.test_source)
+            return False, "", _test_count(instance.test_source), 0, ()
         executed = _test_count(instance.test_source)
+        tests_passed, passed_names = 0, ()
         for line in completed.stdout.splitlines():
             if line.startswith("AURIX_ORACLE_EXECUTED:"):
                 try:
                     executed = int(line.rsplit(":", 1)[1])
                 except ValueError:
                     pass
-        return completed.returncode == 0, completed.stderr, executed
+            elif line.startswith("AURIX_ORACLE_PASSED:"):
+                parts = line.split(":", 2)
+                try:
+                    tests_passed = int(parts[1])
+                    passed_names = tuple(
+                        n for n in parts[2].split(",") if n)
+                except (ValueError, IndexError):
+                    tests_passed, passed_names = 0, ()
+        if len(passed_names) != tests_passed:
+            tests_passed, passed_names = 0, ()
+        return (completed.returncode == 0, completed.stderr, executed,
+                tests_passed, passed_names)
 
 # Batch oracle runner (opt-in, experimental_oracle_batch): verify up to
 # oracle_batch_size candidates in ONE subprocess, amortising Python
@@ -387,6 +403,7 @@ for index, source in enumerate(payload["candidates"]):
     os.chdir(subdir)
     failed = 0
     executed = 0
+    passed_names = []
     # Per-candidate deadline inside the batch: a hanging candidate is
     # marked failed (full test count, like a default-runner timeout)
     # and the batch continues. A candidate that swallows the timeout
@@ -414,6 +431,7 @@ for index, source in enumerate(payload["candidates"]):
                 executed += 1
                 try:
                     getattr(module, name)()
+                    passed_names.append(name)
                 except _BatchTimeout:
                     raise
                 except BaseException:
@@ -439,7 +457,9 @@ for index, source in enumerate(payload["candidates"]):
         os.environ.update(saved_environ)
     passed = failed == 0
     protocol.write(json.dumps({"passed": passed,
-                               "executed": executed}) + "\\n")
+                               "executed": executed,
+                               "tests_passed": len(passed_names),
+                               "passed_names": passed_names}) + "\\n")
     protocol.flush()
     if passed:
         break
@@ -449,8 +469,8 @@ protocol.close()
 
 def _run_oracle_batch(
     instance: SkillInstance, sources: Sequence[str], timeout_seconds: int,
-    *, fail_fast: bool = False,
-) -> tuple[list[tuple[bool, int]], int]:
+    *, fail_fast: bool = False, detailed: bool = False,
+) -> tuple[list[tuple], int]:
     """Verify candidates in one subprocess; (results, launches).
 
     ``results`` is the prefix up to and including the first passing
@@ -461,7 +481,7 @@ def _run_oracle_batch(
     on the batch surviving a hostile/broken candidate.
     """
     test_count = _test_count(instance.test_source)
-    results: list[tuple[bool, int]] = []
+    results: list[tuple] = []
     launches = 0
     if sources:
         launches += 1
@@ -501,15 +521,28 @@ def _run_oracle_batch(
                 except ValueError:
                     break
                 passed, executed = row.get("passed"), row.get("executed")
+                tests_passed = row.get("tests_passed")
+                passed_names = row.get("passed_names")
                 if (not isinstance(passed, bool)
                         or isinstance(executed, bool)
                         or not isinstance(executed, int)
                         or not 0 <= executed <= test_count
                         or (passed and executed != test_count)
                         or (not passed and not fail_fast
-                            and executed != test_count)):
+                            and executed != test_count)
+                        or (detailed and (
+                            isinstance(tests_passed, bool)
+                            or not isinstance(tests_passed, int)
+                            or not 0 <= tests_passed <= executed
+                            or not isinstance(passed_names, list)
+                            or len(passed_names) != tests_passed
+                            or not all(isinstance(n, str)
+                                       for n in passed_names)
+                            or (passed and tests_passed != test_count)))):
                     break  # invalid protocol: fallback from here
-                results.append((passed, executed))
+                results.append((passed, executed, tests_passed,
+                                tuple(passed_names)) if detailed
+                               else (passed, executed))
                 if passed:
                     break
         except OSError:
@@ -518,9 +551,15 @@ def _run_oracle_batch(
         return results, launches
     for source in sources[len(results):]:
         launches += 1
-        passed, executed = _run_oracle_counted(
-            instance, source, timeout_seconds, fail_fast=fail_fast)
-        results.append((passed, executed))
+        if detailed:
+            passed, _err, executed, tests_passed, names = (
+                _run_oracle_detailed(instance, source, timeout_seconds,
+                                     fail_fast=fail_fast))
+            results.append((passed, executed, tests_passed, names))
+        else:
+            passed, executed = _run_oracle_counted(
+                instance, source, timeout_seconds, fail_fast=fail_fast)
+            results.append((passed, executed))
         if passed:
             break
     return results, launches
@@ -3825,6 +3864,41 @@ def _kind_cap_tail(tail: list[dict[str, Any]], cap: int = 8
     return capped, deferred
 
 
+def _feedback_similarity(entry: dict[str, Any],
+                         probe: dict[str, Any]) -> float:
+    """Token Jaccard to a probe entry + same-line/kind bonuses."""
+    a = {v for _, v in _typed_tokens(entry["rendered"])}
+    b = {v for _, v in _typed_tokens(probe["rendered"])}
+    sim = len(a & b) / max(1, len(a | b))
+    if entry["line_index"] == probe["line_index"]:
+        sim += 0.25
+    if entry["kind"] == probe["kind"]:
+        sim += 0.10
+    return sim
+
+
+def _feedback_rerank(remaining: list[dict[str, Any]],
+                     probe_results: list[tuple[dict[str, Any], int, tuple]]
+                     ) -> tuple[list[dict[str, Any]], int, int]:
+    """Reorder the untried pool by similarity to the best partial
+    probe candidate (most tests passed, earliest on ties). Returns
+    (reordered, best_tests_passed, positions_changed). Pure reorder
+    of ``remaining``; implausible tier stays last."""
+    if not probe_results or not remaining:
+        return list(remaining), 0, 0
+    best_entry, best_passed, _names = max(
+        probe_results, key=lambda r: r[1])
+    order = sorted(
+        enumerate(remaining),
+        key=lambda pair: (pair[1]["implausible"],
+                          -_feedback_similarity(pair[1], best_entry),
+                          pair[0]))
+    reordered = [entry for _i, entry in order]
+    changed = sum(1 for i, entry in enumerate(reordered)
+                  if entry is not remaining[i])
+    return reordered, best_passed, changed
+
+
 def _token_edit_distance(a: str, b: str) -> int:
     """Levenshtein distance over token values of two lines."""
     ta = [v for _, v in _typed_tokens(a)]
@@ -4214,6 +4288,7 @@ def propose_slotfill_repair(
     experimental_kind_rr_head10: bool = False,
     experimental_kind_line_rr_head10: bool = False,
     experimental_kind_cap_head10: bool = False,
+    experimental_oracle_feedback_rerank: bool = False,
     experimental_diversity_rerank: bool = False,
     experimental_undefined_name_filter: bool = False,
     experimental_oracle_fail_fast: bool = False,
@@ -4342,6 +4417,12 @@ def propose_slotfill_repair(
     batch or pool sizing, raises ValueError (fail-closed); the result
     records ``experimental_preset``. Gate: research/slotfill/
     preset_head10_batch25_e2e.py.
+    ``experimental_oracle_feedback_rerank`` (opt-in, default off)
+    verifies the first 15 preset-order pool entries as a probe,
+    reads how many oracle tests each passed, and reorders the
+    untried pool by similarity to the best partial candidate
+    (see ``_feedback_rerank``); probe candidates count against the
+    budget exactly as in preset order.
     ``experimental_arity_filter`` (opt-in, default off) is static
     elimination like the undefined-name filter, with the known-arity
     rule (see ``_arity_candidate``): impossible-arity calls to local
@@ -4369,6 +4450,7 @@ def propose_slotfill_repair(
                 experimental_kind_rr_head10,
                 experimental_kind_line_rr_head10,
                 experimental_kind_cap_head10,
+                experimental_oracle_feedback_rerank,
                 experimental_diversity_rerank,
                 experimental_undefined_name_filter,
                 experimental_oracle_fail_fast, experimental_arity_filter,
@@ -4419,6 +4501,7 @@ def propose_slotfill_repair(
             experimental_kind_rr_head10,
             experimental_kind_line_rr_head10,
             experimental_kind_cap_head10,
+            experimental_oracle_feedback_rerank,
             experimental_diversity_rerank)) > 1:
         # Previously the first matching branch silently won and the
         # other re-rank was ignored; fail closed instead.
@@ -4426,7 +4509,7 @@ def propose_slotfill_repair(
             "re-rank components are mutually exclusive; enable at "
             "most one of score_band/kind_round_robin/min_edit/"
             "line_round_robin/kind_rr_head10/kind_line_rr_head10/"
-            "kind_cap_head10/diversity")
+            "kind_cap_head10/feedback/diversity")
     if experimental_oracle_batch and (
         experimental_off_by_one_late_slot
         or experimental_not_toggle_late_slot
@@ -4448,7 +4531,7 @@ def propose_slotfill_repair(
     ):
         raise ValueError("rerank_head_cap must be a non-negative integer")
 
-    baseline_passed, baseline_stderr, _baseline_executed = (
+    baseline_passed, baseline_stderr, _baseline_executed, _bp, _bn = (
         _run_oracle_detailed(instance, instance.source, timeout_seconds))
     result: dict[str, Any] = {
         "instance_id": instance.instance_id,
@@ -4516,6 +4599,11 @@ def propose_slotfill_repair(
         "experimental_kind_cap_head10": bool(experimental_kind_cap_head10),
         "kind_cap_deferred": 0,
         "kind_cap_continuation_tried": 0,
+        "experimental_oracle_feedback_rerank": bool(
+            experimental_oracle_feedback_rerank),
+        "feedback_probe_tried": 0,
+        "feedback_best_passed": 0,
+        "feedback_reordered": 0,
         "experimental_diversity_rerank": bool(experimental_diversity_rerank),
         "experimental_undefined_name_filter": bool(
             experimental_undefined_name_filter),
@@ -5130,14 +5218,22 @@ def propose_slotfill_repair(
             return True
         return False
 
-    def verify_candidate(entry: dict[str, Any]) -> bool:
+    def verify_candidate(entry: dict[str, Any], feedback_sink=None) -> bool:
         result["oracle_subprocess_launches"] += 1
-        correct, executed = _run_oracle_counted(
-            instance, entry["candidate"], timeout_seconds,
-            fail_fast=experimental_oracle_fail_fast)
+        if feedback_sink is not None:
+            correct, _err, executed, tests_passed, names = (
+                _run_oracle_detailed(
+                    instance, entry["candidate"], timeout_seconds,
+                    fail_fast=experimental_oracle_fail_fast))
+            feedback_sink.append((entry, tests_passed, names))
+        else:
+            correct, executed = _run_oracle_counted(
+                instance, entry["candidate"], timeout_seconds,
+                fail_fast=experimental_oracle_fail_fast)
         return record_candidate(entry, correct, executed)
 
-    def verify_entries(entries_iter, on_record=None) -> str:
+    def verify_entries(entries_iter, on_record=None,
+                       feedback_sink=None) -> str:
         """Verify entries in order until pass/budget/stream end.
 
         Returns "verified", "budget" or "exhausted". With
@@ -5159,7 +5255,7 @@ def propose_slotfill_repair(
                     return "exhausted"
                 if result["candidates_tried"] >= max_candidates:
                     return "budget"
-                verified = verify_candidate(entry)
+                verified = verify_candidate(entry, feedback_sink)
                 if on_record is not None:
                     on_record()
                 if verified:
@@ -5177,9 +5273,13 @@ def propose_slotfill_repair(
                 return "exhausted"
             outcomes, launches = _run_oracle_batch(
                 instance, [e["candidate"] for e in batch],
-                timeout_seconds, fail_fast=experimental_oracle_fail_fast)
+                timeout_seconds, fail_fast=experimental_oracle_fail_fast,
+                detailed=feedback_sink is not None)
             result["oracle_subprocess_launches"] += launches
-            for entry, (correct, executed) in zip(batch, outcomes):
+            for entry, outcome in zip(batch, outcomes):
+                correct, executed = outcome[0], outcome[1]
+                if feedback_sink is not None:
+                    feedback_sink.append((entry, outcome[2], outcome[3]))
                 verified = record_candidate(entry, correct, executed)
                 if on_record is not None:
                     on_record()
@@ -5256,6 +5356,7 @@ def propose_slotfill_repair(
             or experimental_line_round_robin or experimental_kind_rr_head10
             or experimental_kind_line_rr_head10
             or experimental_kind_cap_head10
+            or experimental_oracle_feedback_rerank
             or experimental_diversity_rerank):
         pool = []
         for entry in entries:
@@ -5270,11 +5371,27 @@ def propose_slotfill_repair(
                          pool[10:], ("kind", "line_index"))
                      if experimental_kind_line_rr_head10
                      else pool[:10] + _kind_round_robin(pool[10:], "kind")
-                     if experimental_kind_rr_head10
+                     if (experimental_kind_rr_head10
+                         or experimental_oracle_feedback_rerank)
                      else _kind_round_robin(
                          pool, "line_index" if experimental_line_round_robin
                          else "kind"))
         result["rerank_pool_generated"] = len(pool)
+        if experimental_oracle_feedback_rerank:
+            probe, rest = reordered[:15], reordered[15:]
+            sink: list = []
+            outcome = verify_entries(probe, feedback_sink=sink)
+            result["feedback_probe_tried"] = len(sink)
+            if outcome == "exhausted":
+                rest, best, changed = _feedback_rerank(rest, sink)
+                result["feedback_best_passed"] = best
+                result["feedback_reordered"] = changed
+                outcome = verify_entries(rest)
+            if outcome == "exhausted":
+                outcome = verify_entries(entries)
+            if outcome == "budget":
+                result["status"] = "budget_exhausted"
+            return result
         if experimental_kind_cap_head10:
             capped, deferred = _kind_cap_tail(
                 _kind_round_robin(pool[10:], "kind"))
