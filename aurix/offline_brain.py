@@ -274,6 +274,12 @@ def _resanitize_fields(title: str, body: str, source: str,
             sum(len(g["flagged"]) for g in guarded))
 
 
+# Nome publico p/ outros caminhos de leitura do contrato de host
+# (search) reusarem EXATAMENTE a mesma re-sanitizacao do ask/
+# open_cache, sem duplicar regra nem importar privado.
+resanitize_fields = _resanitize_fields
+
+
 class SemanticCache:
     """Cache local de respostas/conteudo aprendido, com proveniencia
     e TTL. Similaridade lexical TF-IDF: parafrase com vocabulario

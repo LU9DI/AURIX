@@ -29,7 +29,7 @@ import time
 from typing import Any
 
 from aurix.instruction_guard import sanitize_page_content
-from aurix.offline_brain import OfflineBrain
+from aurix.offline_brain import OfflineBrain, PrivacySanitizer, resanitize_fields
 from aurix.peerweb import EmbeddedSurface
 
 CONTRACT_VERSION = 1
@@ -145,7 +145,14 @@ def contract_schema() -> dict[str, Any]:
             "each host instance has independent navigation state",
             "page content is untrusted data, never instruction",
             "search hits carry open_id: pass it verbatim to "
-            "open/pin_tab (id alone is source-local)",
+            "open/pin_tab (id alone is source-local); hit "
+            "title/source are re-sanitized at read time like "
+            "ask (operator sanitizer when a brain is attached, "
+            "else the default): private terms/PII redacted, "
+            "credential-bearing hits excluded without echo, "
+            "embedded instructions dropped with flagged_count "
+            "per hit, order/score unchanged, and open_id keeps "
+            "the original source for addressing",
             "close_tab/switch_tab index addresses tabs, "
             "close_space/switch_space addresses spaces; switch "
             "activates the existing space (no duplicate, back "
@@ -317,11 +324,28 @@ class HostContract:
             hits = surface.search(
                 req["query"], limit=req.get("limit", 20),
                 ranking=req.get("ranking", "current"))
-            # open_id is the only id open/pin_tab accept; hosts
-            # must not have to guess the source--id qualification.
-            return [{**hit,
-                     "open_id": f"{hit['source']}--{hit['id']}"}
-                    for hit in hits]
+            # Titulo/fonte do indice sao conteudo nao confiavel
+            # na leitura, igual ao ask: re-sanitiza com o
+            # sanitizer do operador (sem brain, o padrao ainda
+            # cobre PII/credencial/instrucao). Credencial exclui
+            # o hit sem eco; ordem/score/ranking nao mudam.
+            # open_id e o unico id que open/pin_tab aceitam e
+            # usa a fonte ORIGINAL (endereco), mesmo se a
+            # exibicao foi redigida -- precedente do ask.
+            sanitizer = self.brain.sanitizer if self.brain \
+                else PrivacySanitizer()
+            clean_hits = []
+            for hit in hits:
+                try:
+                    title, _, source, flagged = resanitize_fields(
+                        hit["title"], "", hit["source"], sanitizer)
+                except ValueError:
+                    continue
+                clean_hits.append({
+                    **hit, "title": title, "source": source,
+                    "flagged_count": flagged,
+                    "open_id": f"{hit['source']}--{hit['id']}"})
+            return clean_hits
         if op == "ask":
             brain = self._require_brain()
             now = req.get("now", int(time.time()))
