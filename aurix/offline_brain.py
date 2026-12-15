@@ -556,16 +556,50 @@ class SemanticCache:
     def __len__(self) -> int:
         return len(self._docs)
 
-    def export_state(self) -> dict[str, Any]:
+    def export_state(self, *,
+                     sanitizer: PrivacySanitizer | None = None
+                     ) -> dict[str, Any]:
+        """Exporta RE-sanitizado com o sanitizer atual.
+
+        Snapshot e' leitura que persiste fora do processo (host
+        guarda p/ restart): termo que virou privado depois do
+        learn, PII/instrucao plantada fora do learn e alias de
+        feedback com termo hoje privado nao podem sair crus.
+        Mesma regra do ask/open_cache: redige, instrucao sai e
+        doc com credencial e' EXCLUIDO sem eco. Id recalculado
+        sobre a forma exportada p/ o import_state conferir (e
+        docs que colidem apos redacao fundem alias/demoted no
+        maximo, learned_at no mais fresco). Nao muta o cache.
+        """
+        san = sanitizer or PrivacySanitizer()
+        docs: dict[str, dict[str, Any]] = {}
+        for d in sorted(self._docs.values(), key=lambda d: d["id"]):
+            try:
+                title, body, source, _ = _resanitize_fields(
+                    d["title"], d["body"], d["source"], san)
+            except ValueError:
+                continue
+            doc_id = hashlib.sha256(
+                f"{source}\x00{title}\x00{body}".encode()
+            ).hexdigest()[:16]
+            alias = {k: v for k, v in d["alias"].items()
+                     if san._clean(k) == (k, set(), False)}
+            old = docs.get(doc_id)
+            if old is not None:
+                alias = {k: max(v, old["alias"].get(k, 0))
+                         for k, v in {**old["alias"],
+                                      **alias}.items()}
+                d = {**d, "learned_at": max(d["learned_at"],
+                                            old["learned_at"]),
+                     "demoted": max(d["demoted"], old["demoted"])}
+            docs[doc_id] = {
+                "id": doc_id, "title": title, "body": body,
+                "source": source, "learned_at": d["learned_at"],
+                "alias": dict(sorted(alias.items())),
+                "demoted": d["demoted"]}
         return {"threshold": self.threshold, "ttl_seconds": self.ttl,
                 "capacity": self.capacity,
-                "docs": [{"id": d["id"], "title": d["title"],
-                          "body": d["body"], "source": d["source"],
-                          "learned_at": d["learned_at"],
-                          "alias": dict(sorted(d["alias"].items())),
-                          "demoted": d["demoted"]}
-                         for d in sorted(self._docs.values(),
-                                         key=lambda d: d["id"])]}
+                "docs": [docs[k] for k in sorted(docs)]}
 
     @classmethod
     def import_state(cls, raw: Any,
@@ -919,10 +953,26 @@ class OfflineBrain:
         comeca offline e o host decide religar os bracos. Checksum
         sem chave != autenticacao; restore revalida tudo (ids do
         cache, pending == forma sanitizada, sem credencial).
+        Exportacao re-sanitiza com o sanitizer ATUAL do operador
+        (cache via export_state; pending idem): termo que virou
+        privado depois nao persiste no snapshot, entrada pending
+        bloqueada (credencial/sem conteudo) e' descartada sem eco
+        e duplicata pos-redacao funde -- snapshot nunca e' o
+        caminho p/ guardar o que a leitura ja nao mostra.
         """
+        pending: list[str] = []
+        for query in self.pending:
+            try:
+                verdict = self.sanitizer.sanitize(query)
+            except (TypeError, ValueError):
+                continue
+            if verdict["allowed"] \
+                    and verdict["query"] not in pending:
+                pending.append(verdict["query"])
         state = {"version": 1, "kind": "aurix-offline-brain",
-                 "cache": self.cache.export_state(),
-                 "pending": list(self.pending),
+                 "cache": self.cache.export_state(
+                     sanitizer=self.sanitizer),
+                 "pending": pending,
                  "pending_capacity": self.pending_capacity,
                  "outbound_capacity": self.outbound_capacity,
                  "learned_seq": self._learned_seq}

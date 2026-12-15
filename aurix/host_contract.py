@@ -180,13 +180,25 @@ def contract_schema() -> dict[str, Any]:
             "flagged_count per source, and the local model "
             "prompt only ever sees the sanitized query",
             "invalidate_cache takes exactly one of doc_id/source",
-            "pending_queue lists only the pre-sanitized queued "
-            "queries; drop_pending cancels one by index and "
-            "expire_cache prunes TTL-expired cache docs; neither "
-            "triggers egress or arms (flush stays operator-side)",
-            "brain_snapshot exports learned cache + sanitized "
-            "pending only (no outbound history, online flag or "
-            "arms); brain_restore revalidates it fail-closed, "
+            "pending_queue lists the queued queries re-sanitized "
+            "at read time with the operator sanitizer (a term "
+            "that became private after queueing is redacted, "
+            "credential-bearing entries show as [redigido] "
+            "without echo, slots/indices preserved); "
+            "drop_pending cancels one by index with the same "
+            "re-sanitized echo and expire_cache prunes "
+            "TTL-expired cache docs; neither triggers egress "
+            "or arms (flush stays operator-side)",
+            "brain_snapshot exports learned cache + pending "
+            "only (no outbound history, online flag or arms), "
+            "re-sanitized at export time with the operator "
+            "sanitizer like ask/open_cache: newly-private "
+            "terms/PII/instructions redacted or dropped in "
+            "docs, aliases and pending, credential-bearing "
+            "docs/pending excluded without echo, exported doc "
+            "ids recomputed over the redacted form so restore "
+            "still verifies; brain_restore revalidates it "
+            "fail-closed, "
             "starts offline and keeps the operator-configured "
             "index/arms/sanitizer/model -- a snapshot can never "
             "enable network or swap arms",
@@ -306,6 +318,28 @@ class HostContract:
             spaces.append({**space, "title": title, "body": body,
                            "flagged_count": flagged})
         return {**state, "spaces": spaces}
+
+    @staticmethod
+    def _clean_pending(brain: OfflineBrain) -> list[str]:
+        """Exibicao da fila re-sanitizada na LEITURA.
+
+        Pending nasce sanitizado, mas termo que virou privado
+        depois (ou entrada plantada fora do ask) saia cru na
+        listagem/eco do drop. Redige com o sanitizer atual do
+        operador; bloqueado (credencial/sem conteudo publico)
+        vira [redigido] sem eco. Slot/indice ficam (cancelar
+        continua enderecavel) e a fila interna nao muda --
+        flush ja re-sanitiza antes de qualquer egress.
+        """
+        clean = []
+        for query in brain.pending:
+            try:
+                verdict = brain.sanitizer.sanitize(query)
+            except (TypeError, ValueError):
+                verdict = {"allowed": False, "query": None}
+            clean.append(verdict["query"] if verdict["allowed"]
+                         else "[redigido]")
+        return clean
 
     def _error(self, code: str, message: str) -> dict[str, Any]:
         return {"version": CONTRACT_VERSION, "ok": False,
@@ -446,7 +480,7 @@ class HostContract:
                     "cache": brain.cache.stats()}
         if op == "pending_queue":
             brain = self._require_brain()
-            return {"pending": list(brain.pending),
+            return {"pending": self._clean_pending(brain),
                     "capacity": brain.pending_capacity,
                     "online": brain.online}
         if op == "drop_pending":
@@ -455,7 +489,8 @@ class HostContract:
             if type(index) is not int \
                     or not 0 <= index < len(brain.pending):
                 raise ValueError("no such pending index")
-            dropped = brain.pending.pop(index)
+            dropped = self._clean_pending(brain)[index]
+            brain.pending.pop(index)
             return {"dropped": dropped,
                     "pending": len(brain.pending)}
         if op == "expire_cache":
