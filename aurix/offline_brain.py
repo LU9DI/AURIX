@@ -58,7 +58,20 @@ _PATTERNS: list[tuple[str, re.Pattern[str], bool]] = [
         r"authorization)\b\s*[:=]\s*\S+"), True),
     ("credencial", re.compile(
         r"\b(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|"
+        r"github_pat_[A-Za-z0-9_]{8,}|xox[baprs]-[A-Za-z0-9-]{8,}|"
+        r"AIza[A-Za-z0-9_-]{10,}|glpat-[A-Za-z0-9_-]{8,}|"
         r"AKIA[A-Z0-9]{12,})\b"), True),
+    ("credencial", re.compile(
+        r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"), True),
+    ("credencial", re.compile(
+        r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\."
+        r"[A-Za-z0-9_-]{8,}\b"), True),
+    ("credencial", re.compile(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), True),
+    # Antes do email: senao a senha da URL e redigida como parte
+    # local de email e o bloqueio nunca dispara (usuario vaza).
+    ("url_credencial", re.compile(r"https?://[^\s/@]+:[^\s/@]+@\S+"),
+     True),
     ("email", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), False),
     ("cpf", re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"), False),
     ("cnpj", re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b"),
@@ -66,8 +79,6 @@ _PATTERNS: list[tuple[str, re.Pattern[str], bool]] = [
     ("cartao", re.compile(r"\b(?:\d[ -]?){13,19}\b"), False),
     ("telefone", re.compile(
         r"(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}[- ]\d{4}\b"), False),
-    ("url_credencial", re.compile(r"https?://[^\s/@]+:[^\s/@]+@\S+"),
-     True),
 ]
 
 
@@ -174,6 +185,10 @@ class SemanticCache:
         self.threshold, self.ttl = threshold, ttl_seconds
         self.capacity = capacity
         self._docs: dict[str, dict[str, Any]] = {}
+        # Qualidade medida do reuso (contadores de processo; nao
+        # persistem no snapshot, resetam no import_state).
+        self._stats = {"queries": 0, "hits": 0, "misses": 0,
+                       "learned": 0, "invalidated": 0}
 
     def learn(self, *, title: str, body: str, source: str,
               now: int) -> str:
@@ -184,6 +199,8 @@ class SemanticCache:
         if doc_id not in self._docs \
                 and len(self._docs) >= self.capacity:
             raise CacheCapacityError("semantic cache capacity reached")
+        if doc_id not in self._docs:
+            self._stats["learned"] += 1
         self._docs[doc_id] = {"id": doc_id, "title": title,
                               "body": body, "source": source,
                               "learned_at": now,
@@ -191,11 +208,39 @@ class SemanticCache:
                                   title + " " + body))}
         return doc_id
 
+    def invalidate(self, doc_id: str) -> bool:
+        """Remove um doc aprendido (ex.: conteudo errado/revogado).
+
+        Explicito e contado; nao mexe em ordenacao dos restantes.
+        """
+        if self._docs.pop(doc_id, None) is None:
+            return False
+        self._stats["invalidated"] += 1
+        return True
+
+    def invalidate_source(self, source: str) -> int:
+        """Remove tudo aprendido de uma fonte; retorna quantos."""
+        stale = [doc_id for doc_id, d in self._docs.items()
+                 if d["source"] == source]
+        for doc_id in stale:
+            del self._docs[doc_id]
+        self._stats["invalidated"] += len(stale)
+        return len(stale)
+
+    def stats(self) -> dict[str, Any]:
+        """Reuso medido: consultas, acertos (>=1 doc), falhas."""
+        queries = self._stats["queries"]
+        return {**self._stats, "docs": len(self._docs),
+                "hit_rate": (round(self._stats["hits"] / queries, 4)
+                             if queries else None)}
+
     def search(self, query: str, *, now: int,
                limit: int = 5) -> list[dict[str, Any]]:
+        self._stats["queries"] += 1
         fresh = [d for d in self._docs.values()
                  if now - d["learned_at"] <= self.ttl]
         if not fresh:
+            self._stats["misses"] += 1
             return []
         df: Counter = Counter()
         for doc in fresh:
@@ -220,7 +265,9 @@ class SemanticCache:
                                "body": doc["body"],
                                "source": doc["source"],
                                "score": round(score, 4)})
-        return sorted(scored, key=lambda d: -d["score"])[:limit]
+        results = sorted(scored, key=lambda d: -d["score"])[:limit]
+        self._stats["hits" if results else "misses"] += 1
+        return results
 
     def purge_bodies(self, bodies: set[str]) -> int:
         """Remove docs com corpo EXATO em ``bodies`` (copia de
