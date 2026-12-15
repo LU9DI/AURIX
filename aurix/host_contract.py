@@ -22,6 +22,8 @@ nem obedece instrucao vinda de conteudo de pagina.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import time
 from typing import Any
@@ -68,6 +70,11 @@ _OPS: dict[str, set[str]] = {
     # -- snapshot nao liga rede nem troca braco.
     "brain_snapshot": set(),
     "brain_restore": {"snapshot"},
+    # Restart conjunto surface+brain: envelope unico com checksum
+    # ligando o par; restore valida os DOIS antes de aplicar
+    # qualquer um (tudo ou nada, fail-closed).
+    "restart_snapshot": set(),
+    "restart_restore": {"snapshot"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
@@ -76,7 +83,8 @@ _REQUIRED = {"search": {"query"}, "open": {"id"},
              "restore": {"snapshot"}, "ask": {"query"},
              "feedback": {"doc_id", "query", "useful"},
              "drop_pending": {"index"}, "expire_cache": {"now"},
-             "brain_restore": {"snapshot"}}
+             "brain_restore": {"snapshot"},
+             "restart_restore": {"snapshot"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -132,10 +140,23 @@ def contract_schema() -> dict[str, Any]:
             "starts offline and keeps the operator-configured "
             "index/arms/sanitizer/model -- a snapshot can never "
             "enable network or swap arms",
+            "restart_snapshot/restart_restore move surface+brain "
+            "as one checksummed envelope: both halves are fully "
+            "validated before either is applied, so a corrupt or "
+            "mismatched half changes nothing, never enables "
+            "network and never swaps arms; errors never echo "
+            "snapshot contents",
             "cache_stats reports outbound/outbound_dropped "
             "counts (egress audit) without the queries",
         ],
     }
+
+
+def _restart_checksum(envelope: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(
+        {k: v for k, v in envelope.items() if k != "checksum"},
+        sort_keys=True, ensure_ascii=False,
+        separators=(",", ":")).encode()).hexdigest()
 
 
 class _BrainUnavailable(ValueError):
@@ -317,6 +338,50 @@ class HostContract:
             return {"restored": True, "online": restored.online,
                     "pending": len(restored.pending),
                     "cache": restored.cache.stats()}
+        if op == "restart_snapshot":
+            brain = self._require_brain()
+            envelope = {"version": CONTRACT_VERSION,
+                        "kind": "aurix-host-restart",
+                        "surface": surface.snapshot(),
+                        "brain": brain.snapshot_state()}
+            envelope["checksum"] = _restart_checksum(envelope)
+            return {"snapshot": envelope}
+        if op == "restart_restore":
+            brain = self._require_brain()
+            snap = req["snapshot"]
+            # Envelope exato + checksum do par: metade trocada/
+            # corrompida ou campo extra (online/arms/segredo)
+            # reprova sem ecoar conteudo e sem tocar estado.
+            if not isinstance(snap, dict) or set(snap) != {
+                    "version", "kind", "surface", "brain",
+                    "checksum"} \
+                    or snap["version"] != CONTRACT_VERSION \
+                    or snap["kind"] != "aurix-host-restart" \
+                    or not isinstance(snap["surface"], dict) \
+                    or not isinstance(snap["brain"], dict) \
+                    or not isinstance(snap["checksum"], str) \
+                    or not hmac.compare_digest(
+                        snap["checksum"], _restart_checksum(snap)):
+                raise ValueError("invalid or tampered restart "
+                                 "snapshot")
+            # Valida/prepara os DOIS fora do estado vivo: brain
+            # novo (offline, config do operador) e surface
+            # descartavel sobre o mesmo conteudo/indice. So com
+            # ambos aprovados as referencias trocam juntas --
+            # falha nao deixa metade aplicada nem liga rede.
+            restored = OfflineBrain.restore_state(
+                snap["brain"], index=brain.index,
+                arms=brain.arms, sanitizer=brain.sanitizer,
+                model=brain.model)
+            prepared = EmbeddedSurface(
+                content=surface._content, host=surface.host)
+            prepared._index = surface._index
+            prepared.restore(snap["surface"])
+            self.surface, self.brain = prepared, restored
+            return {"restored": True, "online": restored.online,
+                    "pending": len(restored.pending),
+                    "cache": restored.cache.stats(),
+                    "state": prepared.state()}
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))
             return {"added": added,
