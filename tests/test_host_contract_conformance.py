@@ -3,7 +3,8 @@
 Sequencia exata (docs/host-contract-v1-conformance.json) p/ um
 host como o AEGIS testar contra o contrato sem compartilhar
 codigo: sanitize_query -> learn -> ask consentido -> open_cache
--> feedback -> cache_stats -> mismatch recusado ->
+-> feedback -> cache_stats -> cache_list -> cache_search
+(hit + credencial bloqueada sem eco/oraculo) -> mismatch recusado ->
 invalidate_cache -> cache_stats -> not_found -> unknown_op.
 Envelope mudou = teste quebra p/ revisao manual; a fixture
 nunca e regenerada automaticamente.
@@ -49,6 +50,8 @@ def test_golden_conformance_sequence_exact_envelopes():
         assert reply == step["expect"], step["name"]
         for term in setup["private_terms"]:
             assert term not in json.dumps(reply), step["name"]
+        assert "hunter2secreta" not in json.dumps(reply), \
+            step["name"]
         for name, dotted in step.get("capture", {}).items():
             value = reply
             for part in dotted.split("."):
@@ -57,7 +60,8 @@ def test_golden_conformance_sequence_exact_envelopes():
     # Cobertura minima da jornada AEGIS/cache/sanitizacao.
     ops = [s["request"]["op"] for s in fixture["steps"]]
     assert ops == ["sanitize_query", "learn", "ask", "open_cache",
-                   "feedback", "cache_stats", "ask",
+                   "feedback", "cache_stats", "cache_list",
+                   "cache_search", "cache_search", "ask",
                    "invalidate_cache", "cache_stats",
                    "open_cache", "bogus"]
     assert brain.outbound == [] and brain.pending == []

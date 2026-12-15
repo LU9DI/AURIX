@@ -85,9 +85,13 @@ _PATTERNS: list[tuple[str, re.Pattern[str], bool]] = [
      True),
     # Local/dominio com pontos espacados ("joao . silva @
     # exemplo . com") redige inteiro: fragmento nao persiste.
+    # Quantificadores limitados (local <=64 RFC, rotulo <=63):
+    # sem limite, palavra gigante sem @ fazia backtracking
+    # quadratico (20k chars = dezenas de segundos, DoS via
+    # sanitize_content/learn de 100k).
     ("email", re.compile(
-        r"[\w+-]+(?:\s*\.\s*[\w+-]+)*\s*@\s*[\w-]+"
-        r"(?:\s*\.\s*[\w-]+)+"), False),
+        r"[\w+-]{1,64}+(?:\s*\.\s*[\w+-]{1,64}+){0,8}\s*@\s*"
+        r"[\w-]{1,63}+(?:\s*\.\s*[\w-]{1,63}+)+"), False),
     ("cpf", re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"), False),
     ("cnpj", re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b"),
      False),
@@ -111,8 +115,8 @@ _HEX_PUBLIC = [(re.compile(r"(?i)\b(git|commit|sha-?1)\b"), {40}),
                (re.compile(r"(?i)\bsha-?512\b"), {128})]
 
 
-def _redact_long_hex(text: str) -> tuple[str, bool]:
-    redacted = False
+def _redact_long_hex(text: str) -> tuple[str, int]:
+    redacted = 0
 
     def repl(match: re.Match[str]) -> str:
         nonlocal redacted
@@ -123,10 +127,111 @@ def _redact_long_hex(text: str) -> tuple[str, bool]:
                 pattern.search(context) and len(digits) in lengths
                 for pattern, lengths in _HEX_PUBLIC):
             return value
-        redacted = True
+        redacted += 1
         return "[redigido]"
 
     return _HEX_RE.sub(repl, text), redacted
+
+
+# -- ofuscacao de codificacao/Unicode ----------------------------------
+# Os padroes acima casam texto "cru": fullwidth (ｐａｓｓｗｏｒｄ＝),
+# homoglifo cirilico/grego, marca combinante partindo o rotulo,
+# entidade HTML (joao&#64;...), percent-encoding (%70assword=) e
+# letras espacadas/pontuadas (p a s s w o r d =) passavam inteiros
+# p/ o braco/cache/host, que decodifica/normaliza do outro lado.
+# Defesa fail-closed: alem da passada crua (redige/bloqueia como
+# antes), uma copia normalizada SO p/ deteccao e' varrida com os
+# mesmos padroes/termos; achado que a passada crua nao viu (contagem
+# por rotulo maior) bloqueia tudo sem eco -- sem mapear spans de
+# volta p/ redigir o ofuscado. Texto benigno nao muda: o que sai e'
+# sempre o resultado da passada crua.
+_HOMOGLYPHS = str.maketrans({
+    # cirilico -> latino visualmente identico
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y",
+    "х": "x", "і": "i", "ј": "j", "ѕ": "s", "һ": "h", "ԁ": "d",
+    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H",
+    "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X", "І": "I",
+    "Ј": "J", "Ѕ": "S",
+    # grego -> latino
+    "α": "a", "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x",
+    "ι": "i", "κ": "k", "ν": "v", "Α": "A", "Β": "B", "Ε": "E",
+    "Η": "H", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O",
+    "Ρ": "P", "Τ": "T", "Χ": "X", "Ζ": "Z",
+})
+_PCT_RE = re.compile(r"%([0-9a-fA-F]{2})")
+
+
+def _pct_decode(text: str) -> str:
+    raw = bytearray()
+    pos = 0
+    for match in _PCT_RE.finditer(text):
+        raw += text[pos:match.start()].encode()
+        raw.append(int(match.group(1), 16))
+        pos = match.end()
+    raw += text[pos:].encode()
+    return raw.decode("utf-8", errors="replace")
+
+
+def _fold(text: str) -> str:
+    """NFKC + sem Cf/marcas combinantes + homoglifos + sem acento."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(c for c in text
+                   if unicodedata.category(c) != "Cf")
+    text = text.translate(_HOMOGLYPHS)
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text)
+        if not unicodedata.combining(c))
+
+
+def _detection_copies(text: str) -> list[str]:
+    decoded = text
+    for _ in range(3):  # dupla codificacao (%252f, &#37;33;...)
+        nxt = _pct_decode(html.unescape(decoded))
+        if nxt == decoded:
+            break
+        decoded = nxt
+    folded = _fold(decoded)
+    copies = [folded]
+    # Letras isoladas espacadas/pontuadas: "p a s s w o r d = x",
+    # "j.o.a.o@exemplo.com" -- junta so entre letras isoladas.
+    joined = folded
+    for _ in range(64):
+        nxt = re.sub(r"(?<=\b\w)[ .](?=\w\b)", "", joined)
+        if nxt == joined:
+            break
+        joined = nxt
+    if joined != folded:
+        copies.append(joined)
+    return copies
+
+
+# Variantes acentuadas por letra-base (Latin-1 + Extended-A), p/
+# termo privado casar com/sem acento na passada crua e redigir
+# (em vez de so bloquear na deteccao): "Jose Almeida" e
+# "JOSÉ  ALMEIDA"/"José-Almeida" sao o mesmo termo privado.
+_ACCENT_VARIANTS: dict[str, str] = {}
+for _code in range(0xC0, 0x250):
+    _ch = chr(_code)
+    _base = _fold(_ch)
+    if len(_base) == 1 and _base.isalpha() and _base != _ch:
+        _ACCENT_VARIANTS.setdefault(_base.lower(), "")
+        _ACCENT_VARIANTS[_base.lower()] += _ch
+
+
+def _term_pattern(term: str) -> re.Pattern[str]:
+    parts = []
+    for char in term:
+        if char in " \t-_":
+            parts.append(r"[\s\-_]+")
+            continue
+        variants = _ACCENT_VARIANTS.get(_fold(char).lower(), "")
+        if variants and char.isalpha():
+            parts.append("[" + re.escape(_fold(char)) +
+                         re.escape(variants) + "]")
+        else:
+            parts.append(re.escape(char))
+        parts.append(r"[\u0300-\u036f]*")  # marca combinante
+    return re.compile("".join(parts), re.IGNORECASE)
 
 
 class PrivacySanitizer:
@@ -140,25 +245,49 @@ class PrivacySanitizer:
     def __init__(self, private_terms: list[str] | None = None) -> None:
         self.private_terms = [t for t in (private_terms or []) if t]
 
-    def _clean(self, text: str) -> tuple[str, set[str], bool]:
+    def _scan(self, text: str) -> tuple[str, set[str], bool,
+                                         dict[str, int]]:
         # Format chars (zero-width etc.) nao podem partir um segredo
         # p/ escapar dos padroes; removidos antes de qualquer match.
         clean = "".join(c for c in text
                         if unicodedata.category(c) != "Cf")
-        found, blocked = set(), False
+        found, blocked, counts = set(), False, {}
         for term in self.private_terms:
-            if re.search(re.escape(term), clean, re.IGNORECASE):
+            pattern = _term_pattern(term)
+            hits = len(pattern.findall(clean))
+            if hits:
                 found.add("termo_privado")
-                clean = re.sub(re.escape(term), "[redigido]", clean,
-                               flags=re.IGNORECASE)
+                counts["termo_privado"] = \
+                    counts.get("termo_privado", 0) + hits
+                clean = pattern.sub("[redigido]", clean)
         for label, pattern, blocks in _PATTERNS:
-            if pattern.search(clean):
+            hits = len(pattern.findall(clean))
+            if hits:
                 found.add(label)
+                counts[label] = counts.get(label, 0) + hits
                 blocked = blocked or blocks
                 clean = pattern.sub("[redigido]", clean)
         clean, hex_redacted = _redact_long_hex(clean)
         if hex_redacted:
             found.add("hex_longo")
+            counts["hex_longo"] = hex_redacted
+        return clean, found, blocked, counts
+
+    def _clean(self, text: str) -> tuple[str, set[str], bool]:
+        clean, found, blocked, counts = self._scan(text)
+        if not blocked:
+            # Copia normalizada so p/ deteccao (ver _detection_
+            # copies): ofuscado que a passada crua nao viu --
+            # inclusive 2a ocorrencia do mesmo rotulo ao lado de
+            # uma crua ja redigida -- bloqueia tudo sem eco.
+            for copy in _detection_copies(text):
+                _, _, _, seen = self._scan(copy)
+                excess = {label for label, hits in seen.items()
+                          if hits > counts.get(label, 0)}
+                if excess:
+                    found |= excess
+                    blocked = True
+                    break
         return clean, found, blocked
 
     def sanitize(self, query: str) -> dict[str, Any]:
@@ -1002,6 +1131,49 @@ class OfflineBrain:
                             redactions=verdict["redactions"],
                             flagged_instructions=extracted[
                                 "flagged_instructions"])
+
+    def search_cache(self, query: str, *, now: int,
+                     limit: int = 5) -> dict[str, Any]:
+        """Busca offline pura na biblioteca aprendida.
+
+        Diferente do ask: nunca usa braco (local ou online),
+        nunca enfileira, nunca audita outbound -- host consulta
+        o que o Aurix ja sabe sem disparar egress nem fila. A
+        consulta e sanitizada ANTES de casar (mesmo sanitizer
+        do ask): bloqueada (credencial/sem conteudo publico)
+        volta hits=[] sem tocar cache/stats -- sem oraculo de
+        existencia p/ segredo; redigida casa so pela forma
+        sanitizada. Hits re-sanitizados na leitura (regra do
+        open_cache) e sem corpo: cache_id/title/source/score/
+        flagged_count, leitura enderecada continua open_cache.
+        Stats de reuso do cache contam a consulta permitida
+        (hit/miss), igual ao caminho local do ask.
+        """
+        if not isinstance(query, str) or len(query) > 2000 \
+                or type(now) is not int \
+                or not 0 <= now <= 2**40 \
+                or type(limit) is not int \
+                or not 1 <= limit <= 20:
+            raise ValueError(
+                "query text <=2000, now int 0..2**40, "
+                "limit int 1..20")
+        verdict = self.sanitizer.sanitize(query)
+        if not verdict["allowed"]:
+            return {"hits": [], "blocked": True,
+                    "redactions": verdict["redactions"],
+                    "reason": verdict["reason"]}
+        hits = self.cache.search(verdict["query"], now=now,
+                                 limit=limit,
+                                 sanitizer=self.sanitizer)
+        return {"hits": [{"cache_id": h["id"],
+                          "title": h["title"],
+                          "source": h["source"],
+                          "score": h["score"],
+                          "flagged_count": h["flagged_count"]}
+                         for h in hits],
+                "blocked": False,
+                "redactions": verdict["redactions"],
+                "reason": "ok"}
 
     def expire_sweep(self, *, now: int) -> int:
         """Poda cache vencido; pending (sem timestamp, fila do

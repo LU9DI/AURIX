@@ -109,6 +109,11 @@ _OPS: dict[str, set[str]] = {
     # leitura igual open_cache, expirado fora, credencial
     # exclui sem eco; paginado e deterministico, sem egress.
     "cache_list": {"now", "limit", "offset"},
+    # Busca offline pura na biblioteca aprendida: host acha o
+    # que o Aurix ja sabe sem ask (sem braco/fila/outbound).
+    # Consulta sanitizada antes de casar; bloqueada volta
+    # hits=[] sem oraculo; hits sem corpo, re-sanitizados.
+    "cache_search": {"query", "now", "limit"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
@@ -122,7 +127,8 @@ _REQUIRED = {"search": {"query"}, "open": {"id"},
              "sanitize_content": {"text"},
              "sanitize_query": {"query"},
              "learn": {"title", "body", "source"},
-             "open_cache": {"cache_id"}}
+             "open_cache": {"cache_id"},
+             "cache_search": {"query"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -163,13 +169,22 @@ def contract_schema() -> dict[str, Any]:
             "per hit, order/score unchanged, and open_id keeps "
             "the original source for addressing",
             ("navigation ops return state with each space "
-            "title/body re-sanitized at read time like search "
-            "(operator sanitizer, else default): private "
-            "terms/PII redacted, embedded instructions dropped "
-            "with flagged_count per space, credential-bearing "
-            "title/body suppressed as [redigido] without echo "
-            "while the space, its id/links and current_index "
-            "stay for addressing"),
+            "title/body/links re-sanitized at read time like "
+            "search (operator sanitizer, else default): "
+            "private terms/PII redacted, embedded "
+            "instructions dropped with flagged_count per "
+            "space, credential-bearing title/body suppressed "
+            "as [redigido] without echo while the space, its "
+            "id and current_index stay for addressing; link "
+            "display is re-sanitized the same way (direct-"
+            "surface links are arbitrary strings, not just "
+            "local ids: credential/obfuscated/instruction/"
+            "oversized links show as [redigido], credential "
+            "anywhere in the space or split across "
+            "title/body/links redacts every link display) "
+            "with count/order preserved, so "
+            "follow_link by index is unchanged and benign "
+            "local-id links display verbatim"),
             "close_tab/switch_tab index addresses tabs, "
             "close_space/switch_space addresses spaces; switch "
             "activates the existing space (no duplicate, back "
@@ -232,6 +247,14 @@ def contract_schema() -> dict[str, Any]:
             "by a marker and only flagged_count returns, never "
             "the flagged lines; benign instructional content "
             "passes through",
+            ("sanitization (ask/learn/open_cache/cache_list/"
+            "cache_search/search/state/sanitize_*) also detects "
+            "encoding/Unicode-obfuscated sensitive content "
+            "(fullwidth, homoglyph, combining marks, HTML "
+            "entities, percent-encoding, spaced letters) on a "
+            "normalized detection copy and blocks/refuses it "
+            "whole without echo; private terms match accent/"
+            "separator variants and are redacted"),
             "sanitize_query previews the exact pre-sanitized "
             "query ask would send/queue (operator sanitizer, "
             "incl. private terms) with no state change, "
@@ -272,11 +295,26 @@ def contract_schema() -> dict[str, Any]:
             "desc, id asc), limit 1..100/offset pagination "
             "with total, mutates no state/stats and never "
             "egresses; needs an attached OfflineBrain"),
+            ("cache_search searches the learned library "
+            "offline-only for the host (cache_id/title/source/"
+            "score/flagged_count, never the body; open_cache "
+            "reads one doc): unlike ask it never uses an arm, "
+            "queues pending or audits outbound, the query is "
+            "sanitized before matching (blocked queries return "
+            "hits=[] with redaction labels only, no existence "
+            "oracle, no cache/stats touch; redacted queries "
+            "match only in sanitized form), hits are "
+            "re-sanitized at read time like open_cache with "
+            "credential-bearing docs excluded without echo and "
+            "TTL-expired docs omitted, limit 1..20; allowed "
+            "queries count in cache reuse stats; needs an "
+            "attached OfflineBrain"),
             "cache_stats reports outbound/outbound_dropped "
             "counts (egress audit) without the queries",
             "golden conformance sequence with exact reply "
             "envelopes (sanitize_query/learn/consented ask/"
-            "open_cache/feedback/cache_stats/invalidate_cache "
+            "open_cache/feedback/cache_stats/cache_list/"
+            "cache_search hit+blocked/invalidate_cache "
             "plus refusal cases) is versioned at "
             "docs/host-contract-v1-conformance.json for hosts "
             "to test against without sharing code; envelope "
@@ -333,7 +371,7 @@ class HostContract:
         return self.brain
 
     def _clean_state(self, state: dict[str, Any]) -> dict[str, Any]:
-        """Re-sanitiza titulo/corpo de cada space na LEITURA.
+        """Re-sanitiza titulo/corpo/links de cada space na LEITURA.
 
         state() cru expunha titulo do indice e corpo so' com o
         guard de instrucao da abertura: termo que virou privado,
@@ -342,7 +380,19 @@ class HostContract:
         sem brain): redige, instrucao sai com flagged_count e
         credencial suprime titulo+corpo sem eco -- mas o space
         fica (indices/current/tab sao enderecamento, nao
-        conteudo; id/links idem, precedente do open_id).
+        conteudo; id idem, precedente do open_id).
+
+        Links idem: no indice sao ids locais, mas na surface
+        direta sao strings arbitrarias do conteudo nao confiavel
+        (URL externa com token, email, termo privado, instrucao)
+        e saiam crus p/ o host renderizar/logar. Exibicao
+        re-sanitizada link a link (credencial/ofuscado/instrucao/
+        >500 chars vira [redigido] sem eco), contagem/ordem
+        preservadas: follow_link endereca por indice, nao pela
+        string exibida, entao navegar nao muda e link benigno
+        exibe verbatim. Credencial partida entre titulo/corpo/
+        links (cada parte benigna sozinha) redige a exibicao de
+        TODOS os links -- fail-closed sem oraculo de qual parte.
         """
         sanitizer = self.brain.sanitizer if self.brain \
             else PrivacySanitizer()
@@ -351,9 +401,44 @@ class HostContract:
             try:
                 title, body, _, flagged = resanitize_fields(
                     space["title"], space["body"], "", sanitizer)
+                suppressed = False
             except ValueError:
                 title, body, flagged = "[redigido]", "[redigido]", 0
+                suppressed = True
+            links = []
+            for link in space["links"]:
+                if not isinstance(link, str) or len(link) > 500:
+                    links.append("[redigido]")
+                    continue
+                try:
+                    _, _, clean, link_flagged = resanitize_fields(
+                        "", "", link, sanitizer)
+                except ValueError:
+                    clean, link_flagged = "[redigido]", 0
+                if not clean and link.strip():
+                    clean = "[redigido]"
+                links.append(clean)
+                flagged += link_flagged
+            if suppressed:
+                # Credencial no titulo/corpo: o valor partido
+                # pode estar num link benigno sozinho -- exibicao
+                # de todos os links cai junto, sem eco/oraculo.
+                links = ["[redigido]"] * len(links)
+            elif links:
+                # Deteccao do conjunto: credencial/instrucao
+                # partida entre campos so aparece no join.
+                try:
+                    resanitize_fields(
+                        space["title"], space["body"],
+                        "\n".join(
+                            link if isinstance(link, str)
+                            and len(link) <= 500 else ""
+                            for link in space["links"]),
+                        sanitizer)
+                except ValueError:
+                    links = ["[redigido]"] * len(links)
             spaces.append({**space, "title": title, "body": body,
+                           "links": links,
                            "flagged_count": flagged})
         return {**state, "spaces": spaces}
 
@@ -677,6 +762,12 @@ class HostContract:
                 now=now, limit=req.get("limit", 50),
                 offset=req.get("offset", 0),
                 sanitizer=brain.sanitizer)
+        if op == "cache_search":
+            brain = self._require_brain()
+            now = req.get("now", int(time.time()))
+            return brain.search_cache(
+                req["query"], now=now,
+                limit=req.get("limit", 5))
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))
             return {"added": added,
