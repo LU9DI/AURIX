@@ -153,6 +153,14 @@ def contract_schema() -> dict[str, Any]:
             "embedded instructions dropped with flagged_count "
             "per hit, order/score unchanged, and open_id keeps "
             "the original source for addressing",
+            ("navigation ops return state with each space "
+            "title/body re-sanitized at read time like search "
+            "(operator sanitizer, else default): private "
+            "terms/PII redacted, embedded instructions dropped "
+            "with flagged_count per space, credential-bearing "
+            "title/body suppressed as [redigido] without echo "
+            "while the space, its id/links and current_index "
+            "stay for addressing"),
             "close_tab/switch_tab index addresses tabs, "
             "close_space/switch_space addresses spaces; switch "
             "activates the existing space (no duplicate, back "
@@ -273,6 +281,31 @@ class HostContract:
             raise _BrainUnavailable(
                 "no OfflineBrain attached to this host contract")
         return self.brain
+
+    def _clean_state(self, state: dict[str, Any]) -> dict[str, Any]:
+        """Re-sanitiza titulo/corpo de cada space na LEITURA.
+
+        state() cru expunha titulo do indice e corpo so' com o
+        guard de instrucao da abertura: termo que virou privado,
+        PII e ate credencial no corpo saiam ao host. Mesma regra
+        do ask/search/open_cache (sanitizer do operador, padrao
+        sem brain): redige, instrucao sai com flagged_count e
+        credencial suprime titulo+corpo sem eco -- mas o space
+        fica (indices/current/tab sao enderecamento, nao
+        conteudo; id/links idem, precedente do open_id).
+        """
+        sanitizer = self.brain.sanitizer if self.brain \
+            else PrivacySanitizer()
+        spaces = []
+        for space in state["spaces"]:
+            try:
+                title, body, _, flagged = resanitize_fields(
+                    space["title"], space["body"], "", sanitizer)
+            except ValueError:
+                title, body, flagged = "[redigido]", "[redigido]", 0
+            spaces.append({**space, "title": title, "body": body,
+                           "flagged_count": flagged})
+        return {**state, "spaces": spaces}
 
     def _error(self, code: str, message: str) -> dict[str, Any]:
         return {"version": CONTRACT_VERSION, "ok": False,
@@ -494,7 +527,7 @@ class HostContract:
             return {"restored": True, "online": restored.online,
                     "pending": len(restored.pending),
                     "cache": restored.cache.stats(),
-                    "state": prepared.state()}
+                    "state": self._clean_state(prepared.state())}
         if op == "sanitize_content":
             text = req["text"]
             if not isinstance(text, str) or len(text) > 100_000:
@@ -580,4 +613,4 @@ class HostContract:
             surface.restore(req["snapshot"])
         elif op == "snapshot":
             return surface.snapshot()
-        return surface.state()
+        return self._clean_state(surface.state())

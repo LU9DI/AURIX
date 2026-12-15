@@ -73,10 +73,22 @@ mantenedor.
 
 Lucas fornece ou autoriza um corpus real legítimo (dataset
 público com fonte oficial + checksum + licença verificada, ou
-consultas reais de uso com julgamentos independentes). Aí
-`aurix.evaluation.ranking.evaluate(index, queries)` já mede os
-dois rankings sobre qrels graduados sem mudar o método; falta
-só o loader do formato escolhido.
+consultas reais de uso com julgamentos independentes). O loader
+já existe (`aurix/evaluation/corpus_loader.py`, 2026-12-15):
+manifesto JSON local fail-closed — proveniência obrigatória
+(fonte nomeada, URL https sem credenciais, licença SPDX em
+allowlist, data de coleta, `held_out` e `qrels_independent`
+declarados `true`), SHA-256 canônico sobre entries+queries
+(`corpus_digest`), qrels validados contra ids únicos, qualquer
+dúvida recusa o corpus inteiro sem índice parcial.
+`evaluate_real_corpus(path)` mede os dois rankings e reporta os
+critérios pré-registrados 2–3, sem promover nada: o critério 5
+(decisão explícita do mantenedor) e o padrão `current` ficam
+intactos. Limite honesto: checksum prova integridade contra o
+manifesto, não a verdade da fonte/licença/independência
+declaradas — verificar isso na fonte oficial é passo do
+mantenedor antes de fornecer o arquivo. Nenhum corpus real foi
+carregado ainda; nenhuma evidência nova de ranking existe.
 
 ## Registro da fatia
 

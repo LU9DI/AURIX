@@ -97,7 +97,12 @@ back, forward, state, snapshot, restore; search hits carry
 `open_id` to pass verbatim to open/pin_tab, since the local `id`
 collides across sources; coded fail-closed errors, no state
 change on malformed/unknown requests, external URLs refused,
-independent navigation state per host). AEGIS is one host
+independent navigation state per host; navigation ops return
+state with each space title/body re-sanitized at read time like
+search/ask/open_cache -- private terms/PII redacted, embedded
+instructions dropped with `flagged_count`, credential-bearing
+content suppressed as `[redigido]` while space/id/current_index
+stay for addressing). AEGIS is one host
 speaking it; no host is privileged and no code is shared between
 projects. Wiring it into a real
 AEGIS client/network remains future work; until then no anonymity
@@ -148,7 +153,14 @@ falsifies "idf always wins": outside the biased fixture idf is
 neutral-to-slightly-worse, so it stays opt-in and the default
 stays `current` pending a real corpus and maintainer decision. Decision
 record, blockage evidence and pre-registered promotion
-criteria: `docs/RANKING_IDF_DECISION.md`.
+criteria: `docs/RANKING_IDF_DECISION.md`. The fail-closed
+real-corpus loader for that future measurement now exists
+(`aurix/evaluation/corpus_loader.py`: declared provenance with
+allowlisted licence + canonical SHA-256 over entries/queries,
+held-out/independent-qrels declarations required, whole-corpus
+refusal on any doubt, criteria 2-3 reported without promoting);
+no real corpus has been loaded and no new ranking evidence
+exists yet.
 
 Pre-search sanitization: bare long hex (>=32 chars, incl.
 colon/dash-grouped and 0x-prefixed) is now redacted unless an
