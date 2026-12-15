@@ -28,6 +28,7 @@ import json
 import time
 from typing import Any
 
+from aurix.instruction_guard import sanitize_page_content
 from aurix.offline_brain import OfflineBrain
 from aurix.peerweb import EmbeddedSurface
 
@@ -75,6 +76,10 @@ _OPS: dict[str, set[str]] = {
     # qualquer um (tudo ou nada, fail-closed).
     "restart_snapshot": set(),
     "restart_restore": {"snapshot"},
+    # Sanitizacao de conteudo de pagina p/ o host renderizar:
+    # pura, sem estado/brain/egress; instrucao embutida vira
+    # marcador e so a contagem volta (linha flagada nao ecoa).
+    "sanitize_content": {"text"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
@@ -84,7 +89,8 @@ _REQUIRED = {"search": {"query"}, "open": {"id"},
              "feedback": {"doc_id", "query", "useful"},
              "drop_pending": {"index"}, "expire_cache": {"now"},
              "brain_restore": {"snapshot"},
-             "restart_restore": {"snapshot"}}
+             "restart_restore": {"snapshot"},
+             "sanitize_content": {"text"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -146,6 +152,10 @@ def contract_schema() -> dict[str, Any]:
             "mismatched half changes nothing, never enables "
             "network and never swaps arms; errors never echo "
             "snapshot contents",
+            "sanitize_content is pure (no state/brain/egress): "
+            "embedded page instructions are replaced by a marker "
+            "and only flagged_count returns, never the flagged "
+            "lines; benign instructional content passes through",
             "cache_stats reports outbound/outbound_dropped "
             "counts (egress audit) without the queries",
         ],
@@ -382,6 +392,13 @@ class HostContract:
                     "pending": len(restored.pending),
                     "cache": restored.cache.stats(),
                     "state": prepared.state()}
+        if op == "sanitize_content":
+            text = req["text"]
+            if not isinstance(text, str) or len(text) > 100_000:
+                raise ValueError("text must be text <=100000")
+            sanitized = sanitize_page_content(text)
+            return {"content": sanitized["content"],
+                    "flagged_count": len(sanitized["flagged"])}
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))
             return {"added": added,
