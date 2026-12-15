@@ -1,14 +1,10 @@
 """Revogacao: so confiavel+mesma fonte+created_at maior revoga."""
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 from aurix.acl import bundle_digest, make_bundle
 from aurix.content_index import ContentIndex
 from test_host import FIX, make
 
 import pytest
-
 
 def doc(bid, body, created):
     return make_bundle(

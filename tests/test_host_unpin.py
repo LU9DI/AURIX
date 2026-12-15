@@ -1,12 +1,8 @@
 """Despinagem: revalidate_trust rebaixa e tira do indice; re-pin
 promove de novo."""
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 from aurix.acl import make_bundle
 from test_host import FIX, make
-
 
 def doc(bid, body, created=1000):
     return make_bundle(

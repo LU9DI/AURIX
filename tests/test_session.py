@@ -1,7 +1,4 @@
 """Integrated session: protocol+mobile+offline+surface under grants."""
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 import pytest
 
@@ -10,7 +7,6 @@ from aurix.content_index import ContentIndex
 from aurix.delegation import DelegationLedger
 from aurix.mobile import MobileAction, MobileSession, SimulatedDevice
 from aurix.session import AurixSession
-
 
 def make():
     directory = AgentDirectory()

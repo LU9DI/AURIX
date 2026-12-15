@@ -1,13 +1,9 @@
 """Relogio monotonico do host: rollback nao ressuscita expirado."""
 import copy
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 import pytest
 
 from test_host import bundle, make, rechecksum
-
 
 def test_rollback_refused_without_mutation_and_equal_now_ok():
     host, _, _ = make()

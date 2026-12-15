@@ -1,12 +1,8 @@
 """Bounded mutation repair: example-verified proposals only."""
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 from aurix.orchestrator import Orchestrator
 from aurix.providers.repair import extract_examples, find_repair
 from aurix.providers.structured import StructuredProvider
-
 
 def test_extract_examples_requires_literal_example():
     assert extract_examples("Fix add to apply discounts") is None

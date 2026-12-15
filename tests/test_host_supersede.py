@@ -1,14 +1,10 @@
 """Supersessao: so confiavel+mesma fonte+created_at maior troca."""
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 from aurix.acl import make_bundle
 from aurix.content_index import ContentIndex
 from test_host import FIX, make
 
 import pytest
-
 
 def doc(bid, body, created, source="fonte"):
     return make_bundle(

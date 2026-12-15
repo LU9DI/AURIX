@@ -2,9 +2,6 @@
 import copy
 import hashlib
 import json
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 import pytest
 

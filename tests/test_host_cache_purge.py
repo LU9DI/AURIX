@@ -1,13 +1,9 @@
 """Cache obsoleto: copia exata de revogado/despinado nao serve."""
 import copy
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 from aurix.acl import SecurityBoundary, make_bundle
 from aurix.host import AurixHost
 from test_host import FIX, make
-
 
 def bundle(bid, payload, created=1000):
     return make_bundle(bundle_id=bid, source="fonte",

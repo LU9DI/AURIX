@@ -1,8 +1,5 @@
 """Ciclos host/ACL/cerebro/sessao: mesh, limites, flush com falha."""
 import copy
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 import pytest
 

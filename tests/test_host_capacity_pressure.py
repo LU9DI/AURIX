@@ -1,13 +1,9 @@
 """Pressao de capacidade: confiavel despeja verificada; tombstone/
 supersessao purgam registro antigo da propria chave."""
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 from aurix.acl import DTNNode, SecurityBoundary, make_bundle
 from aurix.content_index import ContentIndex
 from test_host import FIX
-
 
 def doc(bid, key, body, created, forged=False):
     item = make_bundle(

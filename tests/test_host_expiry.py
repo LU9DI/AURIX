@@ -1,7 +1,4 @@
 """Manutencao explicita: vencido poda, aplicada/pending ficam."""
-import os
-
-os.environ.setdefault("AURIX_OFFLINE", "1")
 
 import pytest
 
@@ -9,7 +6,6 @@ from aurix.acl import DTNNode, FixtureProvenanceVerifier, SecurityBoundary, make
 from aurix.offline_brain import OfflineBrain, SemanticCache
 
 FIX = FixtureProvenanceVerifier({"fonte": b"fixture-expiry"})
-
 
 def bundle(i, dest, forged=False):
     item = make_bundle(
