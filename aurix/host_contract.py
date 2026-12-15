@@ -59,13 +59,21 @@ _OPS: dict[str, set[str]] = {
     "pending_queue": set(),
     "drop_pending": {"index"},
     "expire_cache": {"now"},
+    # Persistencia do cerebro pelo host (restart): snapshot =
+    # cache aprendido + pending sanitizado, sem historico de
+    # saidas/flag online/bracos. Restore revalida tudo, comeca
+    # OFFLINE e mantem indice/bracos/sanitizer/modelo do operador
+    # -- snapshot nao liga rede nem troca braco.
+    "brain_snapshot": set(),
+    "brain_restore": {"snapshot"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
              "close_space": {"index"}, "close_tab": {"index"},
              "restore": {"snapshot"}, "ask": {"query"},
              "feedback": {"doc_id", "query", "useful"},
-             "drop_pending": {"index"}, "expire_cache": {"now"}}
+             "drop_pending": {"index"}, "expire_cache": {"now"},
+             "brain_restore": {"snapshot"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -111,6 +119,14 @@ def contract_schema() -> dict[str, Any]:
             "queries; drop_pending cancels one by index and "
             "expire_cache prunes TTL-expired cache docs; neither "
             "triggers egress or arms (flush stays operator-side)",
+            "brain_snapshot exports learned cache + sanitized "
+            "pending only (no outbound history, online flag or "
+            "arms); brain_restore revalidates it fail-closed, "
+            "starts offline and keeps the operator-configured "
+            "index/arms/sanitizer/model -- a snapshot can never "
+            "enable network or swap arms",
+            "cache_stats reports outbound/outbound_dropped "
+            "counts (egress audit) without the queries",
         ],
     }
 
@@ -232,7 +248,9 @@ class HostContract:
             brain = self._require_brain()
             return {"cache": brain.cache.stats(),
                     "pending": len(brain.pending),
-                    "online": brain.online}
+                    "online": brain.online,
+                    "outbound": len(brain.outbound),
+                    "outbound_dropped": brain.outbound_dropped}
         if op == "invalidate_cache":
             brain = self._require_brain()
             if ("doc_id" in req) == ("source" in req):
@@ -273,6 +291,25 @@ class HostContract:
                 raise ValueError("now must be an int in 0..2**40")
             return {"expired": brain.expire_sweep(now=now),
                     "cache": brain.cache.stats()}
+        if op == "brain_snapshot":
+            brain = self._require_brain()
+            return {"snapshot": brain.snapshot_state()}
+        if op == "brain_restore":
+            brain = self._require_brain()
+            if not isinstance(req["snapshot"], dict):
+                raise ValueError("snapshot must be an object")
+            # Constroi e revalida ANTES de trocar: snapshot ruim
+            # nao toca o cerebro atual. Config do operador
+            # (indice/bracos/sanitizer/modelo) e preservada;
+            # restore_state forca offline.
+            restored = OfflineBrain.restore_state(
+                req["snapshot"], index=brain.index,
+                arms=brain.arms, sanitizer=brain.sanitizer,
+                model=brain.model)
+            self.brain = restored
+            return {"restored": True, "online": restored.online,
+                    "pending": len(restored.pending),
+                    "cache": restored.cache.stats()}
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))
             return {"added": added,
