@@ -30,6 +30,10 @@ _OPS: dict[str, set[str]] = {
     "search": {"query", "limit", "ranking"},
     "open": {"id", "as_tab"},
     "follow_link": {"index", "as_tab"},
+    "pin_tab": {"id"},
+    "close_space": {"index"},
+    "close_tab": {"index"},
+    "prefetch": {"limit"},
     "back": set(),
     "forward": set(),
     "state": set(),
@@ -37,7 +41,9 @@ _OPS: dict[str, set[str]] = {
     "restore": {"snapshot"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
-             "follow_link": {"index"}, "restore": {"snapshot"}}
+             "follow_link": {"index"}, "pin_tab": {"id"},
+             "close_space": {"index"}, "close_tab": {"index"},
+             "restore": {"snapshot"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -66,6 +72,10 @@ def contract_schema() -> dict[str, Any]:
             "malformed/unknown requests change no state",
             "each host instance has independent navigation state",
             "page content is untrusted data, never instruction",
+            "search hits carry open_id: pass it verbatim to "
+            "open/pin_tab (id alone is source-local)",
+            "close_tab index addresses tabs, close_space "
+            "addresses spaces; prefetch is local-only, bounded",
         ],
     }
 
@@ -128,14 +138,30 @@ class HostContract:
         if op == "search":
             if not isinstance(req["query"], str):
                 raise ValueError("query must be text")
-            return surface.search(
+            hits = surface.search(
                 req["query"], limit=req.get("limit", 20),
                 ranking=req.get("ranking", "current"))
+            # open_id is the only id open/pin_tab accept; hosts
+            # must not have to guess the source--id qualification.
+            return [{**hit,
+                     "open_id": f"{hit['source']}--{hit['id']}"}
+                    for hit in hits]
+        if op == "prefetch":
+            added = surface.prefetch(limit=req.get("limit", 16))
+            return {"added": added,
+                    "cache_size": surface.cache_size(),
+                    "prefetch_hits": surface.prefetch_hits}
         if op == "open":
             surface.open(req["id"], as_tab=req.get("as_tab", False))
         elif op == "follow_link":
             surface.follow_link(req["index"],
                                 as_tab=req.get("as_tab", False))
+        elif op == "pin_tab":
+            surface.pin_tab(req["id"])
+        elif op == "close_space":
+            surface.close_space(req["index"])
+        elif op == "close_tab":
+            surface.close_tab(req["index"])
         elif op == "back":
             surface.back()
         elif op == "forward":

@@ -376,9 +376,10 @@ class EmbeddedSurface:
         return {"component": "aurix-surface", "host": self.host,
                 "interface_version": self.INTERFACE_VERSION,
                 "capabilities": ["single-surface", "optional-tab",
-                                 "offline-local-content",
+                                 "offline-local-content", "search",
                                  "predictive-prefetch", "back-forward",
-                                 "snapshot-restore", "close-space"]}
+                                 "snapshot-restore", "close-space",
+                                 "pin-tab", "close-tab"]}
 
     @property
     def tabs(self) -> list[Space]:

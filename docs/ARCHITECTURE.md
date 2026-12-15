@@ -71,11 +71,14 @@ it, not a reduced goal. Separation of concerns:
 
 AEGIS integration surface (2026-12-15): `aurix.host_contract`
 is the versioned, JSON-safe host contract (ops: describe, search,
-open, follow_link, back, forward, state, snapshot, restore;
-coded fail-closed errors, no state change on malformed/unknown
-requests, external URLs refused, independent navigation state
-per host). AEGIS is one host speaking it; no host is privileged
-and no code is shared between projects. Wiring it into a real
+open, follow_link, pin_tab, close_space, close_tab, prefetch,
+back, forward, state, snapshot, restore; search hits carry
+`open_id` to pass verbatim to open/pin_tab, since the local `id`
+collides across sources; coded fail-closed errors, no state
+change on malformed/unknown requests, external URLs refused,
+independent navigation state per host). AEGIS is one host
+speaking it; no host is privileged and no code is shared between
+projects. Wiring it into a real
 AEGIS client/network remains future work; until then no anonymity
 or parity claim is made.
 
