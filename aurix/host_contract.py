@@ -53,12 +53,19 @@ _OPS: dict[str, set[str]] = {
     "feedback": {"doc_id", "query", "useful"},
     "cache_stats": set(),
     "invalidate_cache": {"doc_id", "source"},
+    # Fila pending (ja sanitizada) e TTL do cache: o host mostra/
+    # cancela pergunta enfileirada e poda vencido, sem egress --
+    # flush continua do operador (host nao dispara braco).
+    "pending_queue": set(),
+    "drop_pending": {"index"},
+    "expire_cache": {"now"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
              "close_space": {"index"}, "close_tab": {"index"},
              "restore": {"snapshot"}, "ask": {"query"},
-             "feedback": {"doc_id", "query", "useful"}}
+             "feedback": {"doc_id", "query", "useful"},
+             "drop_pending": {"index"}, "expire_cache": {"now"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -100,6 +107,10 @@ def contract_schema() -> dict[str, Any]:
             "ask sources carry cache_id (feedback/invalidate) "
             "or open_id (open in the surface), never both",
             "invalidate_cache takes exactly one of doc_id/source",
+            "pending_queue lists only the pre-sanitized queued "
+            "queries; drop_pending cancels one by index and "
+            "expire_cache prunes TTL-expired cache docs; neither "
+            "triggers egress or arms (flush stays operator-side)",
         ],
     }
 
@@ -240,6 +251,27 @@ class HostContract:
                 removed = brain.cache.invalidate_source(
                     req["source"])
             return {"invalidated": removed,
+                    "cache": brain.cache.stats()}
+        if op == "pending_queue":
+            brain = self._require_brain()
+            return {"pending": list(brain.pending),
+                    "capacity": brain.pending_capacity,
+                    "online": brain.online}
+        if op == "drop_pending":
+            brain = self._require_brain()
+            index = req["index"]
+            if type(index) is not int \
+                    or not 0 <= index < len(brain.pending):
+                raise ValueError("no such pending index")
+            dropped = brain.pending.pop(index)
+            return {"dropped": dropped,
+                    "pending": len(brain.pending)}
+        if op == "expire_cache":
+            brain = self._require_brain()
+            now = req["now"]
+            if type(now) is not int or not 0 <= now <= 2**40:
+                raise ValueError("now must be an int in 0..2**40")
+            return {"expired": brain.expire_sweep(now=now),
                     "cache": brain.cache.stats()}
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))

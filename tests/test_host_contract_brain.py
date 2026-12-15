@@ -178,3 +178,57 @@ def test_schema_advertises_brain_ops():
     assert schema["ops"]["feedback"]["required"] == [
         "doc_id", "query", "useful"]
     assert "brain_unavailable" in schema["error_codes"]
+
+
+def test_pending_queue_drop_and_expire_via_contract():
+    # Cerebro offline: miss enfileira so a forma sanitizada; o host
+    # lista/cancela sem egress e poda cache vencido pelo contrato.
+    idx = ContentIndex()
+    idx.register("web", "a1", title="Peer", body="peer offline")
+    brain = OfflineBrain(index=idx, online=False)
+    host = HostContract.from_index(idx, host="aegis", brain=brain)
+    ans = _ok(host, op="ask", now=NOW,
+              query="fotossintese plantas contato lucas@exemplo.com")
+    assert ans["status"] == "sem_cache_offline"
+    assert ans["outbound"] is False
+    queue = _ok(host, op="pending_queue")
+    assert queue["online"] is False and queue["capacity"] >= 1
+    assert len(queue["pending"]) == 1
+    assert "@" not in queue["pending"][0]
+    assert "lucas" not in queue["pending"][0]
+    # Indice invalido: erro codificado, fila intacta.
+    for bad in ({"op": "drop_pending", "index": 1},
+                {"op": "drop_pending", "index": True},
+                {"op": "drop_pending", "index": -1},
+                {"op": "expire_cache", "now": "x"},
+                {"op": "pending_queue", "flush": True}):
+        reply = host.handle({"version": 1, **bad})
+        assert not reply["ok"], bad
+    assert len(_ok(host, op="pending_queue")["pending"]) == 1
+    dropped = _ok(host, op="drop_pending", index=0)
+    assert dropped["pending"] == 0
+    assert "@" not in dropped["dropped"]
+    assert _ok(host, op="pending_queue")["pending"] == []
+    # TTL: doc aprendido em NOW expira apos ttl; pending nao expira.
+    brain.cache.learn(title="fotossintese", body="plantas luz",
+                      source="teste", now=NOW)
+    ttl = brain.cache.ttl
+    assert _ok(host, op="expire_cache",
+               now=NOW + ttl)["expired"] == 0
+    out = _ok(host, op="expire_cache", now=NOW + ttl + 1)
+    assert out["expired"] == 1 and out["cache"]["docs"] == 0
+    schema = contract_schema()
+    for op in ("pending_queue", "drop_pending", "expire_cache"):
+        assert op in schema["ops"]
+
+
+def test_pending_ops_without_brain_fail_closed():
+    idx = ContentIndex()
+    idx.register("web", "a1", title="Peer", body="peer offline")
+    host = HostContract.from_index(idx, host="aegis")
+    for req in ({"op": "pending_queue"},
+                {"op": "drop_pending", "index": 0},
+                {"op": "expire_cache", "now": NOW}):
+        reply = host.handle({"version": 1, **req})
+        assert not reply["ok"]
+        assert reply["error"]["code"] == "brain_unavailable", req
