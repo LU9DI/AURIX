@@ -175,18 +175,24 @@ class PrivacySanitizer:
                 "redactions": sorted(found), "reason": "ok"}
 
     def sanitize_content(self, text: str) -> str:
-        """Conteudo p/ aprender/persistir: mesma garantia da
-        consulta, sem colapsar o texto. PII/hex longo/termo
-        privado sao redigidos ANTES de persistir; credencial
-        recusa o conteudo inteiro (fail-closed, erro generico
-        sem ecoar o segredo)."""
-        if not isinstance(text, str) or len(text) > 20000:
-            raise ValueError("content must be text <= 20000 chars")
-        clean, _, blocked = self._clean(text)
+        return self.sanitize_content_report(text)[0]
+
+    def sanitize_content_report(
+            self, text: str, *, max_chars: int = 20000
+    ) -> tuple[str, list[str]]:
+        """Conteudo p/ aprender/persistir/renderizar: mesma
+        garantia da consulta, sem colapsar o texto. PII/hex
+        longo/termo privado sao redigidos; credencial recusa o
+        conteudo inteiro (fail-closed, erro generico sem ecoar
+        o segredo). Rotulos de redacao voltam, valores nunca."""
+        if not isinstance(text, str) or len(text) > max_chars:
+            raise ValueError(
+                f"content must be text <= {max_chars} chars")
+        clean, found, blocked = self._clean(text)
         if blocked:
             raise ValueError(
                 "credential-like content never learned")
-        return clean
+        return clean, sorted(found)
 
 
 # -- extrator limpo ----------------------------------------------------

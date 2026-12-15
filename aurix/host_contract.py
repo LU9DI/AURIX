@@ -77,8 +77,11 @@ _OPS: dict[str, set[str]] = {
     "restart_snapshot": set(),
     "restart_restore": {"snapshot"},
     # Sanitizacao de conteudo de pagina p/ o host renderizar:
-    # pura, sem estado/brain/egress; instrucao embutida vira
-    # marcador e so a contagem volta (linha flagada nao ecoa).
+    # pura, sem estado/egress (brain nao exigido; com brain usa
+    # o sanitizer do operador, sem ele o padrao). Privacidade
+    # primeiro, igual a learn/open_cache: PII/termo privado
+    # redigem, credencial recusa tudo sem eco; depois instrucao
+    # embutida vira marcador e so contagens/rotulos voltam.
     "sanitize_content": {"text"},
     # ask aceita consented_query opcional (o preview aprovado
     # pelo usuario): se presente, precisa ser EXATAMENTE a
@@ -213,10 +216,16 @@ def contract_schema() -> dict[str, Any]:
             "mismatched half changes nothing, never enables "
             "network and never swaps arms; errors never echo "
             "snapshot contents",
-            "sanitize_content is pure (no state/brain/egress): "
-            "embedded page instructions are replaced by a marker "
-            "and only flagged_count returns, never the flagged "
-            "lines; benign instructional content passes through",
+            "sanitize_content is pure (no state/egress, brain "
+            "not required): privacy sanitization runs first "
+            "like learn/open_cache (operator sanitizer when a "
+            "brain is attached, else the default) -- PII/private "
+            "terms redacted with only redaction labels returned, "
+            "credential-bearing content refused whole without "
+            "echo; embedded page instructions are then replaced "
+            "by a marker and only flagged_count returns, never "
+            "the flagged lines; benign instructional content "
+            "passes through",
             "sanitize_query previews the exact pre-sanitized "
             "query ask would send/queue (operator sanitizer, "
             "incl. private terms) with no state change, "
@@ -579,9 +588,19 @@ class HostContract:
             text = req["text"]
             if not isinstance(text, str) or len(text) > 100_000:
                 raise ValueError("text must be text <=100000")
-            sanitized = sanitize_page_content(text)
+            # Privacidade ANTES do guard de instrucao, mesma
+            # regra do learn/open_cache: antes, credencial/PII/
+            # termo privado em pagina voltava cru ao host --
+            # unica leitura do contrato sem essa camada.
+            sanitizer = self.brain.sanitizer if self.brain \
+                else PrivacySanitizer()
+            clean, redactions = \
+                sanitizer.sanitize_content_report(
+                    text, max_chars=100_000)
+            sanitized = sanitize_page_content(clean)
             return {"content": sanitized["content"],
-                    "flagged_count": len(sanitized["flagged"])}
+                    "flagged_count": len(sanitized["flagged"]),
+                    "redactions": redactions}
         if op == "sanitize_query":
             brain = self._require_brain()
             if not isinstance(req["query"], str) \
