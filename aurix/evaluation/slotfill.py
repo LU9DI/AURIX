@@ -5399,8 +5399,9 @@ def propose_slotfill_repair(
         if not isinstance(options, SlotfillOptions):
             raise ValueError("options must be a SlotfillOptions or None")
         _defaults = SlotfillOptions()
+        _locals = locals()
         _explicit = [name for name in _OPTION_FIELDS
-                     if locals()[name] != getattr(_defaults, name)]
+                     if _locals[name] != getattr(_defaults, name)]
         if _explicit:
             raise ValueError(
                 "options cannot combine with explicit non-default "
@@ -5459,8 +5460,9 @@ def propose_slotfill_repair(
             options.experimental_oracle_pytest_stub)
         oracle_batch_size = options.oracle_batch_size
         experimental_preset = options.experimental_preset
+    _locals = locals()
     _validate_option_values(
-        {name: locals()[name] for name in _OPTION_FIELDS})
+        {name: _locals[name] for name in _OPTION_FIELDS})
     if experimental_preset is not None:
         if experimental_preset == "head10_batch25":
             experimental_kind_rr_head10 = True
@@ -5481,7 +5483,8 @@ def propose_slotfill_repair(
     # recorded in the result whichever way it was passed -- loose
     # kwargs, SlotfillOptions, or preset -- so a run is reproducible
     # from its result alone. Recording only; search is untouched.
-    effective_options = {name: locals()[name] for name in _OPTION_FIELDS}
+    _locals = locals()
+    effective_options = {name: _locals[name] for name in _OPTION_FIELDS}
     if experimental_oracle_pytest_stub:
         _validate_pytest_stub(instance)
     baseline_passed, baseline_stderr, _baseline_executed, _bp, _bn = (
