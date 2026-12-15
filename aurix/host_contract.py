@@ -90,6 +90,12 @@ _OPS: dict[str, set[str]] = {
     # informado. Puro: nao enfileira, nao audita outbound, nao
     # toca braco/rede/cache; bloqueado volta query=None.
     "sanitize_query": {"query"},
+    # Host ensina o cache com conteudo que ja tem (ex.: pagina
+    # aberta no AEGIS): fecha o loop AEGIS->cache sem braco/rede.
+    # learn sanitiza (privacidade+instrucao) fail-closed com o
+    # sanitizer do operador; proveniencia forcada "host:<source>"
+    # (host nao forja braco-*), source <=195 p/ caber no snapshot.
+    "learn": {"title", "body", "source", "now"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
@@ -101,7 +107,8 @@ _REQUIRED = {"search": {"query"}, "open": {"id"},
              "brain_restore": {"snapshot"},
              "restart_restore": {"snapshot"},
              "sanitize_content": {"text"},
-             "sanitize_query": {"query"}}
+             "sanitize_query": {"query"},
+             "learn": {"title", "body", "source"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -178,6 +185,15 @@ def contract_schema() -> dict[str, Any]:
             "else the ask is refused before any arm, queue or "
             "cache change and nothing is echoed; omitting it "
             "keeps the previous ask behaviour",
+            "learn teaches the cache from host-held content "
+            "with no arm/network egress: title/body/source are "
+            "privacy+instruction sanitized fail-closed with the "
+            "operator sanitizer (credential refuses all, PII/"
+            "private terms redacted, embedded instructions "
+            "dropped), provenance is forced to host:<source> so "
+            "a host cannot forge arm provenance, and only "
+            "cache_id/source/stats return, never the content; "
+            "needs an attached OfflineBrain",
             "cache_stats reports outbound/outbound_dropped "
             "counts (egress audit) without the queries",
         ],
@@ -454,6 +470,27 @@ class HostContract:
                     "query": verdict["query"],
                     "redactions": verdict["redactions"],
                     "reason": verdict["reason"]}
+        if op == "learn":
+            brain = self._require_brain()
+            now = req.get("now", int(time.time()))
+            if not all(isinstance(req[k], str) for k in
+                       ("title", "body", "source")) \
+                    or len(req["title"]) > 500 \
+                    or len(req["body"]) > 20000 \
+                    or not 1 <= len(req["source"]) <= 195 \
+                    or not (req["title"] + req["body"]).strip():
+                raise ValueError(
+                    "title/body/source must be text "
+                    "<=500/20000/195, source non-empty")
+            if type(now) is not int or not 0 <= now <= 2**40:
+                raise ValueError("now must be an int in 0..2**40")
+            doc_id = brain.cache.learn(
+                title=req["title"], body=req["body"],
+                source=f"host:{req['source']}", now=now,
+                sanitizer=brain.sanitizer)
+            return {"learned": True, "cache_id": doc_id,
+                    "source": brain.cache._docs[doc_id]["source"],
+                    "cache": brain.cache.stats()}
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))
             return {"added": added,
