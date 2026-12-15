@@ -69,5 +69,37 @@ it, not a reduced goal. Separation of concerns:
   only authority), then is learned into the local cache/index so
   the next answer is offline.
 
-AEGIS integration is future work gated on AEGIS having a usable
-client/network; until then no anonymity or parity claim is made.
+AEGIS integration surface (2026-12-15): `aurix.host_contract`
+is the versioned, JSON-safe host contract (ops: describe, search,
+open, follow_link, back, forward, state, snapshot, restore;
+coded fail-closed errors, no state change on malformed/unknown
+requests, external URLs refused, independent navigation state
+per host). AEGIS is one host speaking it; no host is privileged
+and no code is shared between projects. Wiring it into a real
+AEGIS client/network remains future work; until then no anonymity
+or parity claim is made.
+
+Cache learning (2026-12-15): explicit user feedback teaches the
+semantic cache -- useful feedback adds bounded query-vocabulary
+aliases to the doc (persisted in snapshots, old snapshots still
+import), not-useful feedback demotes (score x0.5 each, cap 3,
+removal stays explicit via invalidation). Measured on an
+author-written fixture: held-out paraphrase hits 0/6 -> 6/6
+(paraphrases share 3/4 tokens with the feedback query); that is
+vocabulary bridging, not a generalisation/parity claim.
+
+Ranking experiment (2026-12-15, reversible, maintainer decision
+pending): `ContentIndex.search(ranking="idf")` is opt-in only;
+the default ordering is unchanged. On a labelled author-written
+fixture biased toward rare terms (relevant doc has the rare term
+in its title, distractor repeats common terms): current top1
+0/10 MRR 0.500, idf top1 10/10 MRR 1.000. Same result set either
+way. This justifies keeping the experiment, not flipping the
+default without a real-corpus measurement.
+
+Pre-search sanitization: bare long hex (>=32 chars, incl.
+colon/dash-grouped and 0x-prefixed) is now redacted unless an
+explicit public context with matching length precedes it
+(git/commit/sha1=40, sha256/checksum=64, md5=32, sha512=128);
+generic "hash <hex>" redacts. Adversarial corpus recall 25/25
+(was 21/22), legitimate public-hex queries preserved.

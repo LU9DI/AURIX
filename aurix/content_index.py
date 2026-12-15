@@ -18,6 +18,7 @@ import base64
 import binascii
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
@@ -152,12 +153,21 @@ class ContentIndex:
         return [{**e, "links": list(e["links"])}
                 for e in self._entries.values()]
 
-    def search(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
-        """AND search; title hits rank above body hits, stable order."""
+    def search(self, query: str, *, limit: int = 20,
+               ranking: str = "current") -> list[dict[str, Any]]:
+        """AND search; title hits rank above body hits, stable order.
+
+        ``ranking="idf"`` is a measured, reversible experiment
+        (rare terms weigh more; see docs/ARCHITECTURE.md): opt-in
+        only, default ordering unchanged pending maintainer
+        decision. Same result set either way, only order/score.
+        """
         if not isinstance(query, str):
             raise ValueError("query must be text")
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("limit must be an int in 1..100")
+        if ranking not in ("current", "idf"):
+            raise ValueError("ranking must be 'current' or 'idf'")
         terms = _tokens(query)
         if not terms:
             return []
@@ -167,9 +177,18 @@ class ContentIndex:
         keys = set(min(postings, key=len))
         for p in postings:
             keys &= set(p)
-        scored = sorted(
-            ((sum(p[k] for p in postings), self._seq[k], k) for k in keys),
-            key=lambda x: (-x[0], x[1]))
+        if ranking == "idf":
+            n = len(self._entries)
+            # BM25-style idf (standard, not fixture-tuned).
+            weights = [math.log(1 + (n - len(p) + 0.5)
+                                / (len(p) + 0.5)) for p in postings]
+            raw = ((round(sum(w * (1 + math.log(p[k]))
+                               for w, p in zip(weights, postings)), 4),
+                    self._seq[k], k) for k in keys)
+        else:
+            raw = ((sum(p[k] for p in postings), self._seq[k], k)
+                   for k in keys)
+        scored = sorted(raw, key=lambda x: (-x[0], x[1]))
         return [{"source": k[0], "id": k[1],
                  "title": self._entries[k]["title"], "score": score}
                 for score, _, k in scored[:limit]]

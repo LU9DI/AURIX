@@ -364,10 +364,12 @@ class EmbeddedSurface:
         surface._index = index
         return surface
 
-    def search(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+    def search(self, query: str, *, limit: int = 20,
+               ranking: str = "current") -> list[dict[str, Any]]:
         """Search the underlying index (empty without one)."""
         index = getattr(self, "_index", None)
-        return [] if index is None else index.search(query, limit=limit)
+        return [] if index is None else index.search(
+            query, limit=limit, ranking=ranking)
 
     def describe(self) -> dict[str, Any]:
         """Stable host-facing interface description (JSON-safe)."""

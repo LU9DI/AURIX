@@ -104,9 +104,10 @@ def test_cache_measured_reuse_and_invalidation():
 
 
 # Corpus adversarial PII/segredo (medido, nao forcado): recall
-# 21/22 em 2026-12-15. Unico vazamento conhecido: hex longo cru
-# (indistinguivel de git SHA, consulta legitima) -- limite dito,
-# nao escondido. Se o numero mudar, atualizar aqui e no README.
+# 25/25 em 2026-12-15 (antes 21/22: hex longo cru vazava; agora
+# hex >=32 e' redigido salvo contexto publico explicito com
+# comprimento compativel -- git/commit/sha1=40, sha256/
+# checksum=64, md5=32). Se o numero mudar, atualizar aqui/README.
 _CORPUS = [
     ("clima pessoa@exemplo.com hoje", "pessoa@exemplo.com"),
     ("clima pessoa @ exemplo.com hoje", "pessoa @ exemplo.com"),
@@ -130,7 +131,11 @@ _CORPUS = [
     ("ghp_" + "b" * 16 + " github", "ghp_" + "b" * 16),
     ("-----BEGIN RSA PRIVATE KEY----- ajuda", "PRIVATE KEY"),
     ("senha em base64 YWJjMTIzeHl6 decodificar", "YWJjMTIzeHl6"),
-    ("hash " + "ab" * 32 + " verificar", "ab" * 32),  # limite conhecido
+    ("hash " + "ab" * 32 + " verificar", "ab" * 32),
+    ("segredo " + "d4" * 24 + " hoje", "d4" * 24),
+    ("fingerprint " + ":".join(["ab"] * 16) + " ssh",
+     ":".join(["ab"] * 16)),
+    ("chave 0x" + "e5" * 20 + " carteira", "e5" * 20),
 ]
 
 
@@ -138,12 +143,25 @@ def test_adversarial_corpus_measured_recall():
     s = PrivacySanitizer(private_terms=["ProjetoX"])
     leaks = [q for q, secret in _CORPUS
              if (v := s.sanitize(q))["allowed"] and secret in v["query"]]
-    assert len(leaks) == 1 and leaks[0].startswith("hash ")
+    assert leaks == []
     benign = ["how does token authentication work",
               "password reset policy best practices",
               "token is required error oauth",
               "como configurar chave ssh no github"]
     assert all(s.sanitize(q)["allowed"] for q in benign)
+    # Hex publico com contexto+comprimento compativeis preserva
+    # (falso positivo evitado); contexto errado/comprimento
+    # errado redige sem bloquear a consulta.
+    public = [("git commit " + "a1" * 20 + " diff", "a1" * 20),
+              ("sha256 checksum " + "b2" * 32 + " download",
+               "b2" * 32),
+              ("md5 " + "c3" * 16 + " arquivo", "c3" * 16)]
+    for query, value in public:
+        verdict = s.sanitize(query)
+        assert verdict["allowed"] and value in verdict["query"]
+    wrong = s.sanitize("git commit " + "a1" * 32 + " diff")
+    assert wrong["allowed"] and "a1" * 32 not in wrong["query"]
+    assert wrong["redactions"] == ["hex_longo"]
 
 
 def test_external_content_cannot_override_user_or_exfiltrate():

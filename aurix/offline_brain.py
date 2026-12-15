@@ -94,6 +94,38 @@ _PATTERNS: list[tuple[str, re.Pattern[str], bool]] = [
 ]
 
 
+# Hex longo cru: segredo hex e' indistinguivel de SHA publico pelo
+# valor, mas nao pelo contexto. Redige por padrao (consulta sai sem
+# ele, nao bloqueia); preserva so com contexto publico explicito e
+# comprimento compativel (git/commit/sha1=40, sha256/checksum=64,
+# md5=32, sha512=128). "hash <hex>" generico NAO preserva.
+_HEX_RE = re.compile(
+    r"\b(?:0x)?[0-9a-fA-F]{32,}\b"
+    r"|(?:[0-9a-fA-F]{2}[:-]){15,}[0-9a-fA-F]{2}\b")
+_HEX_PUBLIC = [(re.compile(r"(?i)\b(git|commit|sha-?1)\b"), {40}),
+               (re.compile(r"(?i)\b(sha-?256|checksum)\b"), {64}),
+               (re.compile(r"(?i)\bmd5\b"), {32}),
+               (re.compile(r"(?i)\bsha-?512\b"), {128})]
+
+
+def _redact_long_hex(text: str) -> tuple[str, bool]:
+    redacted = False
+
+    def repl(match: re.Match[str]) -> str:
+        nonlocal redacted
+        value = match.group(0)
+        digits = re.sub(r"[^0-9a-fA-F]", "", value.removeprefix("0x"))
+        context = text[max(0, match.start() - 32):match.start()]
+        if ":" not in value and "-" not in value and any(
+                pattern.search(context) and len(digits) in lengths
+                for pattern, lengths in _HEX_PUBLIC):
+            return value
+        redacted = True
+        return "[redigido]"
+
+    return _HEX_RE.sub(repl, text), redacted
+
+
 class PrivacySanitizer:
     """Redige/bloqueia dado sensivel antes de consulta sair.
 
@@ -123,6 +155,9 @@ class PrivacySanitizer:
                 found.append(label)
                 blocked = blocked or blocks
                 clean = pattern.sub("[redigido]", clean)
+        clean, hex_redacted = _redact_long_hex(clean)
+        if hex_redacted:
+            found.append("hex_longo")
         clean = re.sub(r"\s+", " ", clean).strip()
         if blocked or not _tokens(clean):
             return {"allowed": False, "query": None,
@@ -204,7 +239,9 @@ class SemanticCache:
         # Qualidade medida do reuso (contadores de processo; nao
         # persistem no snapshot, resetam no import_state).
         self._stats = {"queries": 0, "hits": 0, "misses": 0,
-                       "learned": 0, "invalidated": 0}
+                       "learned": 0, "invalidated": 0,
+                       "feedback_positive": 0,
+                       "feedback_negative": 0}
 
     def learn(self, *, title: str, body: str, source: str,
               now: int) -> str:
@@ -217,11 +254,14 @@ class SemanticCache:
             raise CacheCapacityError("semantic cache capacity reached")
         if doc_id not in self._docs:
             self._stats["learned"] += 1
-        self._docs[doc_id] = {"id": doc_id, "title": title,
-                              "body": body, "source": source,
-                              "learned_at": now,
-                              "tokens": Counter(_tokens(
-                                  title + " " + body))}
+        old = self._docs.get(doc_id, {})
+        self._docs[doc_id] = {
+            "id": doc_id, "title": title, "body": body,
+            "source": source, "learned_at": now,
+            "tokens": Counter(_tokens(title + " " + body)),
+            # Feedback aprendido sobrevive a re-learn do mesmo doc.
+            "alias": old.get("alias", Counter()),
+            "demoted": old.get("demoted", 0)}
         return doc_id
 
     def invalidate(self, doc_id: str) -> bool:
@@ -250,6 +290,40 @@ class SemanticCache:
                 "hit_rate": (round(self._stats["hits"] / queries, 4)
                              if queries else None)}
 
+    def feedback(self, doc_id: str, query: str, *,
+                 useful: bool) -> bool:
+        """Cache que aprende com feedback explicito do usuario.
+
+        Util: tokens da consulta viram alias do doc (limitado:
+        <=64 distintos, peso <=3/token), p/ parafrase futura com
+        esse vocabulario acertar offline; zera rebaixamento.
+        Nao-util: rebaixa o doc (score x0.5 por vez, teto 3) sem
+        apagar -- remocao continua explicita (invalidate).
+        Consulta com credencial nunca vira alias. Retorna False
+        se o doc nao existe; nao inventa aprendizado.
+        """
+        if type(useful) is not bool or not isinstance(query, str) \
+                or len(query) > 2000:
+            raise ValueError("useful must be bool, query text <=2000")
+        doc = self._docs.get(doc_id)
+        if doc is None:
+            return False
+        if useful:
+            if _has_blocking_credential(query):
+                raise ValueError(
+                    "credential-like query never learned as alias")
+            alias = doc["alias"]
+            for token in _tokens(query):
+                if len(token) <= 40 and token not in doc["tokens"] and (
+                        token in alias or len(alias) < 64):
+                    alias[token] = min(alias[token] + 1, 3)
+            doc["demoted"] = 0
+            self._stats["feedback_positive"] += 1
+        else:
+            doc["demoted"] = min(doc["demoted"] + 1, 3)
+            self._stats["feedback_negative"] += 1
+        return True
+
     def search(self, query: str, *, now: int,
                limit: int = 5) -> list[dict[str, Any]]:
         self._stats["queries"] += 1
@@ -260,7 +334,7 @@ class SemanticCache:
             return []
         df: Counter = Counter()
         for doc in fresh:
-            df.update(set(doc["tokens"]))
+            df.update(set(doc["tokens"]) | set(doc["alias"]))
         n = len(fresh)
 
         def vec(tokens: Counter) -> dict[str, float]:
@@ -272,10 +346,12 @@ class SemanticCache:
         qnorm = math.sqrt(sum(v * v for v in qvec.values())) or 1.0
         scored = []
         for doc in fresh:
-            dvec = vec(doc["tokens"])
+            dvec = vec(doc["tokens"] + doc["alias"])
             dot = sum(qvec[t] * dvec.get(t, 0.0) for t in qvec)
             dnorm = math.sqrt(sum(v * v for v in dvec.values())) or 1.0
-            score = dot / (qnorm * dnorm)
+            # Feedback negativo explicito rebaixa (0.5^n, n<=3);
+            # positivo zera. Sem feedback, score inalterado.
+            score = dot / (qnorm * dnorm) * 0.5 ** doc["demoted"]
             if score >= self.threshold:
                 scored.append({"id": doc["id"], "title": doc["title"],
                                "body": doc["body"],
@@ -313,7 +389,9 @@ class SemanticCache:
                 "capacity": self.capacity,
                 "docs": [{"id": d["id"], "title": d["title"],
                           "body": d["body"], "source": d["source"],
-                          "learned_at": d["learned_at"]}
+                          "learned_at": d["learned_at"],
+                          "alias": dict(sorted(d["alias"].items())),
+                          "demoted": d["demoted"]}
                          for d in sorted(self._docs.values(),
                                          key=lambda d: d["id"])]}
 
@@ -337,8 +415,10 @@ class SemanticCache:
                     ttl_seconds=raw["ttl_seconds"],
                     capacity=raw.get("capacity", 10000))
         for doc in raw["docs"]:
-            if not isinstance(doc, dict) or set(doc) != {
-                    "id", "title", "body", "source", "learned_at"} \
+            if not isinstance(doc, dict) or set(doc) not in (
+                    {"id", "title", "body", "source", "learned_at"},
+                    {"id", "title", "body", "source", "learned_at",
+                     "alias", "demoted"}) \
                     or not all(isinstance(doc[k], str) for k in
                                ("id", "title", "body", "source")) \
                     or len(doc["title"]) > 500 \
@@ -347,9 +427,23 @@ class SemanticCache:
                     or type(doc["learned_at"]) is not int \
                     or not 0 <= doc["learned_at"] <= 2**40:
                 raise ValueError("invalid cache doc")
+            alias, demoted = doc.get("alias", {}), doc.get(
+                "demoted", 0)
+            if not isinstance(alias, dict) or len(alias) > 64 \
+                    or any(not isinstance(k, str)
+                           or not _TOKEN_RE.fullmatch(k)
+                           or k in _STOP or not 2 <= len(k) <= 40
+                           or type(v) is not int
+                           or not 1 <= v <= 3
+                           for k, v in alias.items()) \
+                    or type(demoted) is not int \
+                    or not 0 <= demoted <= 3:
+                raise ValueError("invalid cache feedback state")
             doc_id = cache.learn(title=doc["title"], body=doc["body"],
                                  source=doc["source"],
                                  now=doc["learned_at"])
+            cache._docs[doc_id]["alias"] = Counter(alias)
+            cache._docs[doc_id]["demoted"] = demoted
             if doc_id != doc["id"] or len(cache._docs) != \
                     len({d["id"] for d in raw["docs"][:len(
                         cache._docs)]}):
