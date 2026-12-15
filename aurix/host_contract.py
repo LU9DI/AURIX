@@ -317,9 +317,12 @@ class HostContract:
             brain = self._require_brain()
             if not isinstance(req["doc_id"], str):
                 raise ValueError("doc_id must be text")
+            # Mesmo sanitizador do ask: termo privado do usuario
+            # nunca vira alias aprendido (fail-closed no cache).
             if not brain.cache.feedback(
                     req["doc_id"], req["query"],
-                    useful=req["useful"]):
+                    useful=req["useful"],
+                    sanitizer=brain.sanitizer):
                 raise ValueError("no such cache doc")
             return {"learned": True, "cache": brain.cache.stats()}
         if op == "cache_stats":

@@ -291,7 +291,8 @@ class SemanticCache:
                              if queries else None)}
 
     def feedback(self, doc_id: str, query: str, *,
-                 useful: bool) -> bool:
+                 useful: bool,
+                 sanitizer: PrivacySanitizer | None = None) -> bool:
         """Cache que aprende com feedback explicito do usuario.
 
         Util: tokens da consulta viram alias do doc (limitado:
@@ -299,8 +300,15 @@ class SemanticCache:
         esse vocabulario acertar offline; zera rebaixamento.
         Nao-util: rebaixa o doc (score x0.5 por vez, teto 3) sem
         apagar -- remocao continua explicita (invalidate).
-        Consulta com credencial nunca vira alias. Retorna False
-        se o doc nao existe; nao inventa aprendizado.
+        A consulta e sanitizada ANTES de qualquer aprendizado:
+        credencial, PII (email/CPF/CNPJ/cartao/telefone), hex
+        longo ou termo privado recusam o feedback inteiro
+        (fail-closed, sem ecoar o segredo, sem tocar alias/
+        rebaixamento/stats) -- fragmento sensivel nunca vira
+        alias nem persiste no snapshot. ``sanitizer`` permite
+        ao cerebro/host impor os termos privados do usuario;
+        sem ele, vale o sanitizador padrao. Retorna False se o
+        doc nao existe; nao inventa aprendizado.
         """
         if type(useful) is not bool or not isinstance(query, str) \
                 or len(query) > 2000:
@@ -309,11 +317,20 @@ class SemanticCache:
         if doc is None:
             return False
         if useful:
-            if _has_blocking_credential(query):
+            verdict = (sanitizer or PrivacySanitizer()).sanitize(
+                query)
+            if verdict["redactions"] or \
+                    verdict["reason"] == "sensivel_bloqueado":
                 raise ValueError(
-                    "credential-like query never learned as alias")
+                    "sensitive query never learned as alias")
             alias = doc["alias"]
-            for token in _tokens(query):
+            for token in _tokens(verdict["query"] or ""):
+                # Hex longo (ex.: SHA publico preservado pelo
+                # sanitizador) nao e vocabulario: nunca alias,
+                # p/ snapshot importado ter a mesma regra.
+                if len(token) >= 32 and re.fullmatch(
+                        r"[0-9a-f]+", token):
+                    continue
                 if len(token) <= 40 and token not in doc["tokens"] and (
                         token in alias or len(alias) < 64):
                     alias[token] = min(alias[token] + 1, 3)
@@ -433,6 +450,11 @@ class SemanticCache:
                     or any(not isinstance(k, str)
                            or not _TOKEN_RE.fullmatch(k)
                            or k in _STOP or not 2 <= len(k) <= 40
+                           # Alias legitimo nasce de consulta
+                           # sanitizada: hex longo nunca entra,
+                           # nem via snapshot adulterado.
+                           or (len(k) >= 32 and re.fullmatch(
+                               r"[0-9a-f]+", k))
                            or type(v) is not int
                            or not 1 <= v <= 3
                            for k, v in alias.items()) \
