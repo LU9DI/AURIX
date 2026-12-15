@@ -10,9 +10,13 @@ What it is: a retrieval-and-evidence agent for questions about the codebase
 ("where is X defined", "which file handles Y"). Every claim in its final
 answer is copied from a tool result with a file/line citation.
 
-What it is not: a code generator. It never proposes patches; tasks that ask
-for a change end in ``need_context`` with the evidence gathered and an
-explicit statement that generation requires another provider. It uses no
+What it is not: a general code generator. The one exception is bounded
+mutation repair (``aurix.providers.repair``): a task naming a Python file,
+a function, and a literal example gets a reviewable patch proposal only
+when a single/pair mutation satisfies every stated example under a safe
+AST interpreter. Every other change task ends in ``need_context`` with
+the evidence gathered and an explicit statement that generation requires
+another provider. It uses no
 network, no GPU, no paid tokens, and no randomness: the same task over the
 same workspace always produces the same steps.
 """
@@ -21,6 +25,8 @@ from __future__ import annotations
 
 import json
 import re
+
+from aurix.providers.repair import extract_examples, find_repair, unified_diff
 
 _TASK_MARKER = "Task:\n"
 _RESULT_MARKER = "\n\nTool request result (untrusted data):\n"
@@ -197,6 +203,7 @@ class StructuredProvider:
         self._searched: dict[str, list[str]] = {}
         self._ast_queried: dict[str, list[str]] = {}
         self._lexical_searched: dict[str, list[str]] = {}
+        self._repair: dict[str, dict[str, object]] = {}
 
     def generate(self, prompt: str, *, system: str = "") -> str:
         task = _task_text(prompt)
@@ -207,6 +214,7 @@ class StructuredProvider:
             self._searched[task] = []
             self._ast_queried[task] = []
             self._lexical_searched[task] = []
+            self._repair[task] = {}
         searched = self._searched.setdefault(task, [])
         ast_queried = self._ast_queried.setdefault(task, [])
         lexical = self._lexical_searched.setdefault(task, [])
@@ -221,6 +229,10 @@ class StructuredProvider:
                 tool = "git_diff" if "diff" in task.casefold() else "git_status"
                 return self._tool_call(tool, {})
             return self._tool_call("inspect_project", {})
+
+        repair_reply = self._repair_step(task, results)
+        if repair_reply is not None:
+            return repair_reply
 
         # Definition tasks consult the AST index first: a symbol definition
         # from the index outranks any lexical mention (backlog step 1).
@@ -263,6 +275,57 @@ class StructuredProvider:
             )
 
         return self._final(task, hits, searched)
+
+    def _repair_step(self, task: str, results: list[str]) -> str | None:
+        """Bounded mutation repair state machine; None = not applicable."""
+        extracted = extract_examples(task)
+        paths = [p for p in re.findall(r"[\w./-]+\.py\b", task)
+                 if not p.rsplit("/", 1)[-1].startswith("test_")]
+        wants_patch = "propose_patch" in task or bool(
+            {t.casefold() for t in re.findall(r"[A-Za-zÀ-ÿ]+", task)}
+            & _CHANGE_VERBS)
+        if extracted is None or not paths or not wants_patch:
+            return None
+        func_name, examples = extracted
+        path = paths[0]
+        state = self._repair.setdefault(task, {})
+        if state.get("done"):
+            return None
+        if any('"proposal_id"' in result for result in results):
+            state["done"] = True
+            return json.dumps({
+                "status": "final",
+                "message": (
+                    f"Bounded mutation repair proposed for {func_name} "
+                    f"in {path}: {state.get('description', 'mutation')} "
+                    f"({state.get('candidates', '?')} candidate(s) "
+                    "satisfied the stated example(s) under a safe AST "
+                    "interpreter; original failed). Proposal only, not "
+                    "applied and not test-verified; review and run the "
+                    "test suite before accepting.")},
+                ensure_ascii=False)
+        source = None
+        for result in results:
+            try:
+                decoded = json.loads(result)
+            except (json.JSONDecodeError, TypeError):
+                continue
+            if isinstance(decoded, str) and f"def {func_name}" in decoded:
+                source = decoded
+        if source is None:
+            if state.get("read_requested"):
+                state["done"] = True
+                return None
+            state["read_requested"] = True
+            return self._tool_call("read_file", {"path": path})
+        repair = find_repair(source, func_name, examples)
+        if repair is None:
+            state["done"] = True
+            return None
+        state["description"] = repair["description"]
+        state["candidates"] = repair["candidates"]
+        return self._tool_call("propose_patch", {
+            "patch": unified_diff(path, source, repair["new_source"])})
 
     @staticmethod
     def _tool_call(tool: str, arguments: dict[str, object]) -> str:

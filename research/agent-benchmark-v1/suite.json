@@ -1,0 +1,44 @@
+[
+    {
+        "expect_baseline_passed": false,
+        "expect_candidate_passed": true,
+        "fixture": "fixtures/fixture-add",
+        "id": "patch-add-subtraction-bug",
+        "task": "The add(a, b) function in calculator.py incorrectly subtracts. Diagnose the defect, inspect the test, and propose a minimal patch that makes add(2, 3) return 5. Use propose_patch to save the unified diff."
+    },
+    {
+        "expect_baseline_passed": false,
+        "expect_candidate_passed": true,
+        "fixture": "fixtures/fixture-clamp",
+        "id": "patch-clamp-upper-bound",
+        "task": "The clamp(value, low, high) function in clamp.py returns the wrong bound when value is above high. Diagnose the defect, inspect the tests, and propose a minimal patch that makes clamp(99, 0, 10) return 10 without breaking the other cases. Use propose_patch to save the unified diff."
+    },
+    {
+        "expect_baseline_passed": false,
+        "expect_candidate_passed": true,
+        "fixture": "fixtures/fixture-slug",
+        "id": "patch-slugify-case-separator",
+        "task": "The slugify(text) function in slug.py does not produce a lowercase, hyphen-separated slug. Diagnose the defect, inspect the tests, and propose a minimal patch that makes slugify('Hello World') return 'hello-world'. Use propose_patch to save the unified diff."
+    },
+    {
+        "expect_baseline_passed": false,
+        "expect_candidate_passed": true,
+        "fixture": "fixtures/fixture-average",
+        "id": "patch-average-off-by-one",
+        "task": "The average(numbers) function in stats.py returns a value that is too high. Diagnose the defect, inspect the tests, and propose a minimal patch that makes average([2, 4]) return 3.0 without breaking the other cases. Use propose_patch to save the unified diff."
+    },
+    {
+        "expect_baseline_passed": false,
+        "expect_candidate_passed": true,
+        "fixture": "fixtures/fixture-even",
+        "id": "patch-is-even-inverted",
+        "task": "The is_even(n) function in parity.py returns the opposite of the correct answer. Diagnose the defect, inspect the tests, and propose a minimal patch that makes is_even(4) return True and is_even(7) return False. Use propose_patch to save the unified diff."
+    },
+    {
+        "expect_baseline_passed": false,
+        "expect_candidate_passed": true,
+        "fixture": "fixtures/fixture-initials",
+        "id": "patch-initials-case",
+        "task": "The initials(name) function in names.py returns the wrong letter case. Diagnose the defect, inspect the tests, and propose a minimal patch that makes initials('ana') return 'A' without breaking the other cases. Use propose_patch to save the unified diff."
+    }
+]

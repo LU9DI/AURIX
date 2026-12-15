@@ -4,6 +4,21 @@
 
 > Status: v0.85.0, active development (pre-1.0). REA CLI investigation commands are allowlisted. Autonomous changes should still be reviewed by a human before merging.
 
+## Goal
+
+Think big: AURIX does not need to beat the best coding agents
+(Claude Code / GPT-class) at everything. Where it matters, it aims to be
+better; everywhere else, close. The differentiators where "better" is the
+goal: offline operation, privacy, memory, moving across the internet and
+apps, talking to other AIs, and zero local cost. On general coding,
+reasoning, and repository navigation, the goal is proximity to the best.
+That is a goal, not a claim. Parity is only claimed when a
+pre-registered benchmark on frontier-agent-type tasks (code patches with a
+test oracle, code reasoning, repository navigation) measures it under the
+same budget, with thresholds fixed before running and negative results
+reported with the same prominence as positive ones. Until then, every
+benchmark number in this repository states what it does not measure.
+
 ## Principles
 - **Local-first:** local inference first; remote providers are optional adapters.
 - **Tool-grounded:** prefer deterministic tools over unnecessary model calls.
