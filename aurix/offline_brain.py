@@ -238,6 +238,42 @@ class CacheCapacityError(ValueError):
     """Cache cheio: recusa explicita, sem eviccao silenciosa."""
 
 
+def _resanitize_fields(title: str, body: str, source: str,
+                       sanitizer: PrivacySanitizer
+                       ) -> tuple[str, str, str, int]:
+    """Re-sanitiza (titulo, corpo, fonte) na LEITURA.
+
+    Doc pode ter nascido limpo e virado sensivel depois (termo
+    privado novo do operador) ou ter sido plantado fora do learn
+    (snapshot de terceiro): PII/termo privado redigem, credencial
+    -- inclusive partida entre campos -- recusa tudo sem eco, e
+    linha de instrucao embutida sai inteira (so a contagem volta).
+    Levanta ValueError generico; quem busca exclui o doc.
+    """
+    raw = (title, body, source)
+    fields = [sanitizer._clean(v) for v in raw]
+    joined_raw = "\n".join(raw)
+    joined, joined_found, joined_blocked = sanitizer._clean(joined_raw)
+    if joined_blocked or any(b for _, _, b in fields) \
+            or joined_found - set().union(*(f for _, f, _ in fields)) \
+            or joined.count("\n") != joined_raw.count("\n"):
+        raise ValueError("credential-like content never read back")
+    from aurix.instruction_guard import sanitize_page_content
+    guarded = [sanitize_page_content(clean) for clean, _, _ in fields]
+    joined_guard = sanitize_page_content(
+        "\n".join(clean for clean, _, _ in fields))
+    if len(joined_guard["flagged"]) > sum(
+            len(g["flagged"]) for g in guarded):
+        raise ValueError("embedded instruction split across fields")
+    clean_fields = tuple(
+        "\n".join(line for line in g["content"].splitlines()
+                  if not line.startswith(
+                      "[instrucao embutida na pagina ignorada:"))
+        for g in guarded)
+    return (*clean_fields,
+            sum(len(g["flagged"]) for g in guarded))
+
+
 class SemanticCache:
     """Cache local de respostas/conteudo aprendido, com proveniencia
     e TTL. Similaridade lexical TF-IDF: parafrase com vocabulario
@@ -352,36 +388,13 @@ class SemanticCache:
         doc = self._docs.get(doc_id)
         if doc is None or now - doc["learned_at"] > self.ttl:
             return None
-        san = sanitizer or PrivacySanitizer()
-        raw = (doc["title"], doc["body"], doc["source"])
-        fields = [san._clean(v) for v in raw]
-        joined_raw = "\n".join(raw)
-        joined, joined_found, joined_blocked = san._clean(joined_raw)
-        if joined_blocked or any(b for _, _, b in fields) \
-                or joined_found - set().union(
-                    *(f for _, f, _ in fields)) \
-                or joined.count("\n") != joined_raw.count("\n"):
-            raise ValueError(
-                "credential-like content never opened")
-        from aurix.instruction_guard import sanitize_page_content
-        guarded = [sanitize_page_content(clean)
-                   for clean, _, _ in fields]
-        joined_guard = sanitize_page_content(
-            "\n".join(clean for clean, _, _ in fields))
-        if len(joined_guard["flagged"]) > sum(
-                len(g["flagged"]) for g in guarded):
-            raise ValueError(
-                "embedded instruction split across fields")
-        title, body, source = (
-            "\n".join(line for line in g["content"].splitlines()
-                      if not line.startswith(
-                          "[instrucao embutida na pagina ignorada:"))
-            for g in guarded)
+        title, body, source, flagged = _resanitize_fields(
+            doc["title"], doc["body"], doc["source"],
+            sanitizer or PrivacySanitizer())
         return {"id": doc_id, "title": title, "body": body,
                 "source": source,
                 "learned_at": doc["learned_at"],
-                "flagged_count": sum(
-                    len(g["flagged"]) for g in guarded)}
+                "flagged_count": flagged}
 
     def invalidate(self, doc_id: str) -> bool:
         """Remove um doc aprendido (ex.: conteudo errado/revogado).
@@ -461,7 +474,16 @@ class SemanticCache:
         return True
 
     def search(self, query: str, *, now: int,
-               limit: int = 5) -> list[dict[str, Any]]:
+               limit: int = 5,
+               sanitizer: PrivacySanitizer | None = None
+               ) -> list[dict[str, Any]]:
+        """Hits RE-sanitizados na leitura (mesma regra do
+        open_doc): termo que virou privado depois do learn nao
+        vaza na resposta, instrucao plantada nao chega ao
+        modelo/host e doc com credencial e excluido inteiro
+        (fail-closed por doc, sem eco; os demais respondem).
+        Sem ``sanitizer``, vale o padrao (PII/credencial/
+        instrucao); o cerebro passa o do operador."""
         self._stats["queries"] += 1
         fresh = [d for d in self._docs.values()
                  if now - d["learned_at"] <= self.ttl]
@@ -489,9 +511,17 @@ class SemanticCache:
             # positivo zera. Sem feedback, score inalterado.
             score = dot / (qnorm * dnorm) * 0.5 ** doc["demoted"]
             if score >= self.threshold:
-                scored.append({"id": doc["id"], "title": doc["title"],
-                               "body": doc["body"],
-                               "source": doc["source"],
+                try:
+                    title, body, source, flagged = \
+                        _resanitize_fields(
+                            doc["title"], doc["body"],
+                            doc["source"],
+                            sanitizer or PrivacySanitizer())
+                except ValueError:
+                    continue  # credencial plantada: fora, sem eco
+                scored.append({"id": doc["id"], "title": title,
+                               "body": body, "source": source,
+                               "flagged_count": flagged,
                                "score": round(score, 4)})
         results = sorted(scored, key=lambda d: -d["score"])[:limit]
         self._stats["hits" if results else "misses"] += 1
@@ -667,16 +697,32 @@ class OfflineBrain:
 
     def _local_search(self, query: str, now: int) -> list[dict]:
         """Busca local agregada: cache semantico + indice local."""
-        hits = [{**h, "origin": "cache"}
-                for h in self.cache.search(query, now=now)]
+        hits = [{**h, "origin": "cache"} for h in
+                self.cache.search(query, now=now,
+                                  sanitizer=self.sanitizer)]
         if self.index is not None:
             for hit in self.index.search(query, limit=5):
                 entry = self.index.get(hit["source"], hit["id"])
-                if entry and all(h["title"] != entry["title"]
-                                 for h in hits):
-                    hits.append({"id": hit["id"], "title": entry["title"],
-                                 "body": entry["body"],
-                                 "source": hit["source"],
+                if not entry:
+                    continue
+                # Indice tambem e conteudo nao confiavel na
+                # leitura: mesma re-sanitizacao do cache antes
+                # de virar resposta/prompt do modelo.
+                try:
+                    title, body, source, flagged = \
+                        _resanitize_fields(
+                            entry["title"], entry["body"],
+                            hit["source"], self.sanitizer)
+                except ValueError:
+                    continue
+                if all(h["title"] != title for h in hits):
+                    hits.append({"id": hit["id"], "title": title,
+                                 "body": body, "source": source,
+                                 "flagged_count": flagged,
+                                 # open_id endereca o indice pelo
+                                 # nome original da fonte, mesmo
+                                 # se a exibicao foi redigida.
+                                 "open_source": hit["source"],
                                  "score": hit["score"],
                                  "origin": "indice"})
         return hits
@@ -685,10 +731,17 @@ class OfflineBrain:
                 **extra: Any) -> dict[str, Any]:
         top = hits[0]
         snippet = top["body"][:600]
+        # Prompt do modelo so ve a consulta sanitizada (termo
+        # privado/PII do usuario nao precisa entrar; credencial
+        # nem redigida): hits ja vem re-sanitizados da busca.
+        verdict = self.sanitizer.sanitize(query[:2000]) \
+            if isinstance(query, str) else {"allowed": False}
+        prompt_query = verdict["query"] if verdict["allowed"] \
+            else "[consulta redigida]"
         text = self.model(
-            f"Pergunta: {query}\nFonte local ({top['source']}): "
-            f"{snippet}\nResponda so com a fonte.") if self.model \
-            else snippet
+            f"Pergunta: {prompt_query}\nFonte local "
+            f"({top['source']}): {snippet}\n"
+            "Responda so com a fonte.") if self.model else snippet
         # Fontes enderecaveis pelo host: cache_id p/ feedback/
         # invalidate do cache aprendido, open_id p/ abrir no
         # indice local (id sozinho colide entre fontes).
@@ -698,9 +751,11 @@ class OfflineBrain:
                     "origin": h.get("origin", origin),
                     "cache_id": h.get("id") if h.get(
                         "origin", origin) != "indice" else None,
-                    "open_id": (f"{h['source']}--{h['id']}"
+                    "open_id": (f"{h.get('open_source', h['source'])}"
+                                f"--{h['id']}"
                                 if h.get("origin", origin) == "indice"
-                                and h.get("id") else None)}
+                                and h.get("id") else None),
+                    "flagged_count": h.get("flagged_count", 0)}
                     for h in hits[:3]], **extra}
 
     def ask(self, query: str, *, now: int) -> dict[str, Any]:
@@ -738,7 +793,8 @@ class OfflineBrain:
                     # nunca o texto cru do braco/consulta.
                     stored = self.cache._docs[doc_id]
                     return self._answer(
-                        query, self.cache.search(query, now=now)
+                        query, self.cache.search(query, now=now,
+                                          sanitizer=self.sanitizer)
                         or [{"id": doc_id, "title": stored["title"],
                              "body": stored["body"],
                              "source": stored["source"]}],
@@ -826,7 +882,8 @@ class OfflineBrain:
         for queued in (query, verdict["query"]):
             if queued in self.pending:
                 self.pending.remove(queued)
-        hits = self.cache.search(verdict["query"], now=now) or [
+        hits = self.cache.search(verdict["query"], now=now,
+                                 sanitizer=self.sanitizer) or [
             {"id": doc_id, "title": stored["title"],
              "body": stored["body"], "source": stored["source"]}]
         return self._answer(query, hits, f"braco_{arm.kind}",

@@ -157,7 +157,13 @@ def contract_schema() -> dict[str, Any]:
             "host cannot enable arms/network via the contract, "
             "and any arm egress is pre-sanitized by the brain",
             "ask sources carry cache_id (feedback/invalidate) "
-            "or open_id (open in the surface), never both",
+            "or open_id (open in the surface), never both; "
+            "ask hits (cache and index) are re-sanitized at "
+            "read time like open_cache -- newly-private terms/"
+            "PII redacted, credential-bearing docs excluded "
+            "without echo, embedded instructions dropped with "
+            "flagged_count per source, and the local model "
+            "prompt only ever sees the sanitized query",
             "invalidate_cache takes exactly one of doc_id/source",
             "pending_queue lists only the pre-sanitized queued "
             "queries; drop_pending cancels one by index and "
