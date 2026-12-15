@@ -69,8 +69,9 @@ contencao canonica >=20); silabas/blocos trocados em
 token longo idem (anagrama exato >=20); numero por
 extenso/digito, traducao EN curta, flexao genero/plural,
 sinonimo curto, diminutivo/aumentativo, tempo verbal/
-voz passiva, pronome trocado, adverbios multiplos e
-pergunta invertida idem (listas curtas canonizadas
+voz passiva, pronome trocado, adverbios multiplos,
+pergunta invertida e artigo/possessivo/demonstrativo
+trocados idem (listas curtas canonizadas
 token a token,
 contencao canonica >=20); ordem trocada combinada
 com essas grafias idem
@@ -78,7 +79,7 @@ com essas grafias idem
 canonico >=20); legitimo/aplicada
 nessas grafias ficam.
 Retirado codificado (base64/base64url/hex/percent/
-entidade HTML, 1 nivel) casa igual; codificado
+entidade HTML/rot13/atbash, 1 nivel) casa igual; codificado
 legitimo/aplicada ficam.
 Viagem: contato e export_held (mule/
 gateway) nao transportam revogado/substituido/barrado, sem
@@ -251,6 +252,23 @@ _QUESTION_DROP = {"qual", "quais", "quem", "onde",
                   "quando", "como"}
 
 
+# Artigo curto removido da canonizacao (nos dois
+# lados, apos canonizar; artigo trocado junto de
+# possessivo/demonstrativo nao disfarca retirado).
+_ARTICLE_DROP = {"o", "a", "os", "as", "um", "uma",
+                 "uns", "umas"}
+
+
+# Possessivo/demonstrativo -> este (lista curta, so
+# na comparacao canonica de frase longa; troca de
+# possessivo/demonstrativo nao disfarca retirado).
+_POSS_DEM = {t: "este" for t in
+             "meu minha meus minhas seu sua seus suas "
+             "nosso nossa nossos nossas esta estes estas "
+             "esse essa esses essas aquele aquela aqueles "
+             "aquelas isto isso aquilo".split()}
+
+
 def _norm(text: str) -> str:
     # Comparacao anti-evasao: NFKC (fullwidth/compat),
     # leetspeak dobrado antes de remover pontuacao/simbolo,
@@ -271,9 +289,18 @@ def _norm(text: str) -> str:
 _B64_TOKEN = re.compile(r"[A-Za-z0-9+/=_-]{20,}")
 _HEX_TOKEN = re.compile(r"[0-9a-fA-F]{40,}")
 
+# Cifra de substituicao simples -> texto (rot13 e
+# atbash sao involucoes; so na comparacao decodificada).
+_ROT13 = str.maketrans(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    "nopqrstuvwxyzabcdefghijklmNOPQRSTUVWXYZABCDEFGHIJKLM")
+_ATBASH = str.maketrans(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    "zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA")
+
 
 def _decoded_variants(text: str) -> list[str]:
-    """Textos decodificados (1 nivel): percent/entity/base64/hex.
+    """Textos decodificados (1 nivel): percent/entity/base64/hex/rot13/atbash.
 
     Codificar nao disfarca retirado: candidato que decodifica
     p/ texto retirado casa igual. Token invalido/binario e
@@ -281,7 +308,9 @@ def _decoded_variants(text: str) -> list[str]:
     """
     out: list[str] = []
     for decoded in (urllib.parse.unquote(text),
-                    html.unescape(text)):
+                    html.unescape(text),
+                    text.translate(_ROT13),
+                    text.translate(_ATBASH)):
         if decoded != text:
             out.append(decoded)
     for token in _HEX_TOKEN.findall(text):
@@ -451,10 +480,11 @@ def _matches_retired(text: Any, retired: set[str],
     # Abreviacao conhecida, numero extenso/digito,
     # traducao EN curta, flexao genero/plural, sinonimo
     # curto, diminutivo/aumentativo, tempo verbal, voz
-    # passiva curta, pronome trocado, adverbios multiplos
-    # e pergunta invertida nao disfarcam retirado longo:
+    # passiva curta, pronome trocado, adverbios multiplos,
+    # pergunta invertida e artigo/possessivo/demonstrativo
+    # trocados nao disfarcam retirado longo:
     # canoniza token a token (listas curtas, auxiliar
-    # passivo/adverbio/interrogativo fora)
+    # passivo/adverbio/interrogativo/artigo fora)
     # nos dois lados e compara contencao
     # canonica >=20; ordem trocada combinada idem via
     # multiconjunto canonico (frase >=3 tokens, compacto
@@ -462,7 +492,7 @@ def _matches_retired(text: Any, retired: set[str],
     # aplicada idem nos dois.
     def _canon_token(t: str) -> str:
         for table in (_ABBR, _NUM, _EN, _FLEX, _SYN,
-                      _DIM_AUG, _VERB, _PRON):
+                      _DIM_AUG, _VERB, _PRON, _POSS_DEM):
             t = table.get(t, t)
         return t
 
@@ -474,7 +504,8 @@ def _matches_retired(text: Any, retired: set[str],
                          for t in body_norm.split())
                         if ct not in _PASSIVE_AUX
                         and ct not in _ADV_DROP
-                        and ct not in _QUESTION_DROP)
+                        and ct not in _QUESTION_DROP
+                        and ct not in _ARTICLE_DROP)
 
     cand_canon = _canon(norm)
     if len(cand_canon) >= 20:
