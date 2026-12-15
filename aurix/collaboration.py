@@ -12,7 +12,8 @@ import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-from aurix.offline import is_loopback_url, offline_enabled
+from aurix.offline import (assert_network_allowed,
+                           is_loopback_url, offline_enabled)
 from aurix.providers.ollama import OllamaProvider
 from aurix.providers.openai_compatible import OpenAICompatibleProvider
 
@@ -87,12 +88,19 @@ def _configured_peers() -> list[dict[str, Any]]:
 def _make_provider(config: dict[str, Any]):
     model, base_url = config.get("model"), config.get("base_url")
     if config["provider"] == "ollama":
-        return OllamaProvider(
-            model=model or "qwen2.5-coder:7b", base_url=base_url or "http://localhost:11434"
-        )
+        provider = OllamaProvider(
+            model=model or "qwen2.5-coder:7b",
+            base_url=base_url or "http://localhost:11434")
+        # URL efetiva explicita (nunca herda AURIX_BASE_URL) e
+        # validada: filtro offline olha a config, guard olha o real.
+        assert_network_allowed(provider.base_url, action="peer")
+        return provider
     key_name = config.get("api_key_env", "")
     api_key = os.getenv(key_name, "") if key_name else ""
-    return OpenAICompatibleProvider(model=model, base_url=base_url, api_key=api_key)
+    provider = OpenAICompatibleProvider(
+        model=model, base_url=base_url, api_key=api_key)
+    assert_network_allowed(provider.base_url, action="peer")
+    return provider
 
 
 def consult_other_ais(task: str, *, max_peers: int = 3) -> dict[str, Any]:

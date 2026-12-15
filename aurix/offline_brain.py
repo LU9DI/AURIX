@@ -565,7 +565,14 @@ class OfflineBrain:
         # Braco local sob demanda antes de pensar em rede.
         for arm in self.arms:
             if arm.kind == "local":
-                raw = arm.run(query)  # local: consulta nao sai
+                try:
+                    raw = arm.run(query)  # local: consulta nao sai
+                except Exception:
+                    # Braco local quebrado nao derruba o cerebro:
+                    # tenta o proximo / cai p/ fila ou braco online.
+                    # Texto do erro nunca e ecoado (pode conter a
+                    # consulta ou credencial do handler).
+                    continue
                 clean = extract_clean(raw)["text"]
                 if clean:
                     try:
@@ -620,7 +627,21 @@ class OfflineBrain:
             self.outbound.pop(0)  # anel contado; resposta nao bloqueia
             self.outbound_dropped += 1
         self.outbound.append(verdict["query"])
-        raw = arm.run(verdict["query"])
+        try:
+            raw = arm.run(verdict["query"])
+        except Exception:
+            # Braco indisponivel (rede caiu, offline estrito
+            # bloqueou no chokepoint, handler quebrou): enfileira
+            # a consulta JA sanitizada p/ retry no flush, sem
+            # ecoar o erro (pode conter consulta/credencial).
+            if verdict["query"] not in self.pending and \
+                    len(self.pending) < self.pending_capacity:
+                self.pending.append(verdict["query"])
+            return {"status": "braco_indisponivel",
+                    "origin": arm.kind, "answer": None,
+                    "outbound": True,
+                    "pending": len(self.pending),
+                    "redactions": verdict["redactions"]}
         extracted = extract_clean(raw)
         if not extracted["text"]:
             return {"status": "braco_sem_conteudo", "origin": arm.kind,

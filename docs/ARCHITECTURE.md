@@ -45,6 +45,27 @@ The orchestrator accepts a bounded JSON protocol (`final`, `need_context`, or `t
 
 Workspace tools enforce root-relative paths, reject symlink paths, skip common generated directories and sensitive file names, and cap result sizes. These controls reduce accidental exposure but are not a substitute for running the agent under a low-privilege OS account and isolating it from credentials.
 
+## Historical baseline (recovered 2026-12-11, preserved)
+
+Baseline definition consolidated by the owner on 2026-12-11 and
+recovered as the reference to preserve: **AURIX is a local-first
+agent — planner / executor / verifier — with verifiable
+autonomy.** Recovering this baseline does not authorize
+architectural changes that contradict earlier decisions; later
+work is evolution measured against it, not a replacement of it.
+
+Mapping to the current tree (honest stage, not a claim of
+completion): planning (`aurix/planning.py`, bounded orchestrator
+loop), execution under policy gates (`aurix/agent_tools.py`,
+`aurix/autonomy.py`, allowlisted tools, no arbitrary shell), and
+verification (`aurix/evaluation/`, `aurix/instruction_guard.py`,
+audit/evidence records) — each step bounded, inspectable and
+replayable. The offline brain / online arms below are the
+local-first evolution of the same baseline (brain = planner/
+verifier on-device, arms = executor surfaces on demand), and
+ranking experiments such as IDF stay opt-in, never default,
+until a held-out gate promotes them.
+
 ## Offline brain / online arms (objective and current stage)
 
 Objective (unchanged): AURIX as its own internet, integrated with
