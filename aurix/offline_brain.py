@@ -778,10 +778,31 @@ class OfflineBrain:
             if isinstance(query, str) else {"allowed": False}
         prompt_query = verdict["query"] if verdict["allowed"] \
             else "[consulta redigida]"
-        text = self.model(
-            f"Pergunta: {prompt_query}\nFonte local "
-            f"({top['source']}): {snippet}\n"
-            "Responda so com a fonte.") if self.model else snippet
+        text = snippet
+        if self.model:
+            try:
+                raw = self.model(
+                    f"Pergunta: {prompt_query}\nFonte local "
+                    f"({top['source']}): {snippet}\n"
+                    "Responda so com a fonte.")
+            except Exception:
+                # Modelo quebrado nao derruba o ask nem ecoa o
+                # erro (pode conter consulta/credencial): cai p/
+                # o snippet ja re-sanitizado, como braco quebrado.
+                raw = None
+            if isinstance(raw, str) and raw.strip():
+                # Saida do modelo e texto nao confiavel na volta
+                # ao host, igual a conteudo de pagina: mesma
+                # re-sanitizacao da leitura (termo privado/PII
+                # redigem, instrucao sai, credencial recusa a
+                # resposta inteira e o snippet limpo assume).
+                try:
+                    _, clean, _, _ = _resanitize_fields(
+                        "", raw[:20000], "", self.sanitizer)
+                except ValueError:
+                    clean = ""
+                if clean.strip():
+                    text = clean
         # Fontes enderecaveis pelo host: cache_id p/ feedback/
         # invalidate do cache aprendido, open_id p/ abrir no
         # indice local (id sozinho colide entre fontes).

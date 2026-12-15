@@ -177,8 +177,13 @@ def contract_schema() -> dict[str, Any]:
             "read time like open_cache -- newly-private terms/"
             "PII redacted, credential-bearing docs excluded "
             "without echo, embedded instructions dropped with "
-            "flagged_count per source, and the local model "
-            "prompt only ever sees the sanitized query",
+            "flagged_count per source, the local model "
+            "prompt only ever sees the sanitized query, and "
+            "the model answer is re-sanitized the same way "
+            "before returning (private terms/PII redacted, "
+            "embedded instructions dropped, credential-bearing "
+            "or broken-model output falls back to the clean "
+            "source snippet without echo)",
             "invalidate_cache takes exactly one of doc_id/source",
             "pending_queue lists the queued queries re-sanitized "
             "at read time with the operator sanitizer (a term "
@@ -243,6 +248,13 @@ def contract_schema() -> dict[str, Any]:
             "never egresses; needs an attached OfflineBrain",
             "cache_stats reports outbound/outbound_dropped "
             "counts (egress audit) without the queries",
+            "golden conformance sequence with exact reply "
+            "envelopes (sanitize_query/learn/consented ask/"
+            "open_cache/feedback/cache_stats/invalidate_cache "
+            "plus refusal cases) is versioned at "
+            "docs/host-contract-v1-conformance.json for hosts "
+            "to test against without sharing code; envelope "
+            "changes break its replay test for manual review",
         ],
     }
 
