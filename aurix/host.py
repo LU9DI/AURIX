@@ -203,6 +203,30 @@ _DIM_AUG = {"documentinho": "documento",
             "legitimozinho": "legitimo"}
 
 
+# Tempo verbal -> presente (lista curta, so na
+# comparacao canonica de frase longa).
+_VERB = {}
+for _base, _forms in (
+        ("envia", "enviou enviara enviando enviado "
+                  "enviada enviados enviadas"),
+        ("recebe", "recebeu recebera recebendo recebido "
+                   "recebida recebidos recebidas"),
+        ("guarda", "guardou guardara guardando guardado "
+                   "guardada guardados guardadas"),
+        ("apaga", "apagou apagara apagando apagado "
+                  "apagada apagados apagadas"),
+        ("mostra", "mostrou mostrara mostrando mostrado "
+                   "mostrada mostrados mostradas")):
+    _VERB.update({form: _base for form in _forms.split()})
+del _base, _forms
+
+
+# Auxiliar de voz passiva curta removido da canonizacao
+# (nos dois lados, so na comparacao canonica longa).
+_PASSIVE_AUX = {"foi", "foram", "era", "eram", "sera",
+                "serao", "pela", "pelo", "pelas", "pelos"}
+
+
 def _norm(text: str) -> str:
     # Comparacao anti-evasao: NFKC (fullwidth/compat),
     # leetspeak dobrado antes de remover pontuacao/simbolo,
@@ -402,23 +426,24 @@ def _matches_retired(text: Any, retired: set[str],
             return True
     # Abreviacao conhecida, numero extenso/digito,
     # traducao EN curta, flexao genero/plural, sinonimo
-    # curto e diminutivo/aumentativo nao disfarcam
-    # retirado longo: canoniza token
-    # a token
-    # (listas curtas) nos dois lados e compara contencao
+    # curto, diminutivo/aumentativo, tempo verbal e voz
+    # passiva curta nao disfarcam retirado longo: canoniza
+    # token a token (listas curtas, auxiliar passivo fora)
+    # nos dois lados e compara contencao
     # canonica >=20; ordem trocada combinada idem via
     # multiconjunto canonico (frase >=3 tokens, compacto
     # canonico >=20, candidato ate 64); excecao de
     # aplicada idem nos dois.
     def _canon_token(t: str) -> str:
         for table in (_ABBR, _NUM, _EN, _FLEX, _SYN,
-                      _DIM_AUG):
+                      _DIM_AUG, _VERB):
             t = table.get(t, t)
         return t
 
     def _canon(body_norm: str) -> str:
         return " ".join(_canon_token(t)
-                        for t in body_norm.split())
+                        for t in body_norm.split()
+                        if t not in _PASSIVE_AUX)
 
     cand_canon = _canon(norm)
     if len(cand_canon) >= 20:
@@ -455,6 +480,67 @@ def _matches_retired(text: Any, retired: set[str],
             if not _canon_phrase_hit(applied) \
                     and _canon_phrase_hit(retired):
                 return True
+    # Prefixo/sufixo removido nao disfarca retirado
+    # longo: pareamento distinto token a token sobre
+    # _norm (exato, ou retirado sem 1 letra do inicio/fim,
+    # ou sem 2 se token >=6 e candidato >=3), corpo
+    # (3..128 tokens) todo coberto ou candidato (3..64)
+    # todo coberto, >=3 pareados, >=2 truncados e
+    # truncados >= metade, compacto retirado pareado
+    # >=20; excecao de aplicada no mesmo pareamento.
+    if 3 <= len(tokens) <= 64:
+        def _trunc_forms(b: str) -> set[str]:
+            if len(b) < 4:
+                return set()
+            forms = {b[1:], b[:-1]}
+            if len(b) >= 6:
+                forms |= {b[2:], b[:-2]}
+            return {f for f in forms if len(f) >= 3}
+
+        def _trunc_hit(bodies: set[str]) -> bool:
+            for body in bodies:
+                if not body:
+                    continue
+                btoks = _norm(body).split()
+                if not 3 <= len(btoks) <= 128:
+                    continue
+                forms = [_trunc_forms(b) for b in btoks]
+                all_forms = set().union(*forms)
+                if sum(t in all_forms for t in tokens) < 2:
+                    continue
+                adj = [[j for j, b in enumerate(btoks)
+                        if t == b or t in forms[j]]
+                       for t in tokens]
+                match_b = [-1] * len(btoks)
+
+                def _augment(i: int, seen: list[bool]) -> bool:
+                    for j in adj[i]:
+                        if seen[j]:
+                            continue
+                        seen[j] = True
+                        if match_b[j] < 0 or _augment(
+                                match_b[j], seen):
+                            match_b[j] = i
+                            return True
+                    return False
+
+                matched = sum(
+                    _augment(i, [False] * len(btoks))
+                    for i in range(len(tokens)))
+                if matched < 3 or (matched != len(tokens)
+                                   and matched != len(btoks)):
+                    continue
+                pairs = [(tokens[i], btoks[j])
+                         for j, i in enumerate(match_b)
+                         if i >= 0]
+                trunc = sum(c != b for c, b in pairs)
+                if trunc >= 2 and trunc * 2 >= matched \
+                        and sum(len(b) for _c, b in pairs) >= 20:
+                    return True
+            return False
+
+        if not _trunc_hit(applied) and _trunc_hit(retired):
+            return True
     # Silabas/blocos trocados nao disfarcam retirado
     # longo: token/compacto candidato >=20 anagrama exato
     # de token longo/compacto retirado; excecao de
