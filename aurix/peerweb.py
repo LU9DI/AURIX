@@ -379,7 +379,8 @@ class EmbeddedSurface:
                                  "offline-local-content", "search",
                                  "predictive-prefetch", "back-forward",
                                  "snapshot-restore", "close-space",
-                                 "pin-tab", "close-tab"]}
+                                 "pin-tab", "close-tab", "switch-space",
+                                 "switch-tab"]}
 
     @property
     def tabs(self) -> list[Space]:
@@ -489,11 +490,38 @@ class EmbeddedSurface:
                       links=list(entry["links"]), tab=as_tab)
         space.flagged_page_instructions = len(sanitized["flagged"])
         self.spaces.append(space)
-        self._current = len(self.spaces) - 1
-        del self._history[self._hpos + 1:]
-        self._history.append(self._current)
-        self._hpos = len(self._history) - 1
+        self._record_visit(len(self.spaces) - 1)
         return space
+
+    def _record_visit(self, index: int) -> None:
+        """Visit = truncate forward + append, capped at the
+        restore limit so a snapshot always round-trips."""
+        del self._history[self._hpos + 1:]
+        self._history.append(index)
+        del self._history[:-1000]
+        self._hpos = len(self._history) - 1
+        self._current = index
+
+    def switch_space(self, index: int) -> Space:
+        """Activate an existing space (host tab/space click);
+        no duplicate space, back returns to the previous one.
+        Invalid index changes nothing."""
+        if type(index) is not int or not 0 <= index < len(self.spaces):
+            raise ValueError("no such space")
+        if index != self._current:
+            self._record_visit(index)
+        return self.spaces[index]
+
+    def switch_tab(self, index: int) -> Space:
+        """Activate the index-th pinned tab (tabs addressing,
+        like close_tab); identity, not equality, so duplicate
+        spaces of one id cannot activate the wrong copy."""
+        tabs = self.tabs
+        if type(index) is not int or not 0 <= index < len(tabs):
+            raise ValueError("no such tab")
+        target = next(i for i, sp in enumerate(self.spaces)
+                      if sp is tabs[index])
+        return self.switch_space(target)
 
     def follow_link(self, index: int, *, as_tab: bool = False) -> Space:
         current = self.current
@@ -563,6 +591,9 @@ class EmbeddedSurface:
                         "tab": s.tab} for s in self.spaces],
             "tabs": [s.url for s in self.tabs],
             "current": self.current.url if self.current else None,
+            # Duplicates of one id share `current`; the index is
+            # what the host highlights / switches by.
+            "current_index": self._current,
         }
 
     def snapshot(self) -> dict[str, Any]:
