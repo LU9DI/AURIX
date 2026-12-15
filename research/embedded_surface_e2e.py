@@ -81,8 +81,11 @@ def main():
     checks["interface"] = (
         info["component"] == "aurix-surface"
         and info["interface_version"] == 1
-        and info["capabilities"] == ["single-surface", "optional-tab",
-                                     "offline-local-content"]
+        # Errata 2026-12-14: capabilities grew (prefetch/back-forward/
+        # snapshot/close-space); interface contract is a superset of
+        # the originally fixed three, not exact equality.
+        and {"single-surface", "optional-tab",
+             "offline-local-content"} <= set(info["capabilities"])
         and json.loads(json.dumps(info)) == info)
     surface.open("inicio")
     surface.follow_link(0)

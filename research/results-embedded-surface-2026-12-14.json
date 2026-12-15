@@ -15,6 +15,6 @@
   },
   "external_attempts": 0,
   "passed": true,
-  "ran_at": "2026-12-14T18:57:34.373158+00:00",
+  "ran_at": "2026-12-15T01:14:04.776144+00:00",
   "limits": "fixtures locais offline; visao de conteudo total nao e claim; integracao AEGIS so por interface, sem compartilhar codigo"
 }

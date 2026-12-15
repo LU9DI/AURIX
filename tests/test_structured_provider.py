@@ -142,3 +142,28 @@ def test_comparison_only_workspace_is_not_claimed_as_definition(tmp_path):
     ).run("Where is calculate_invoice_total defined?")
     assert result.status == "needs_context"
     assert "No definition evidence" in result.message
+
+
+def test_structured_provider_multihop_cites_each_term(tmp_path):
+    (tmp_path / "a.py").write_text(
+        'OFFLINE_FLAG = "AURIX_OFFLINE"\n', encoding="utf-8")
+    (tmp_path / "b.py").write_text(
+        "class DeterministicProvider:\n    pass\n", encoding="utf-8")
+    result = Orchestrator(
+        StructuredProvider(), workspace=tmp_path, max_steps=8).run(
+        "Which variable forces offline mode and which provider is "
+        "deterministic CPU-only?")
+    assert result.status == "completed"
+    assert "AURIX_OFFLINE" in result.message
+    assert "DeterministicProvider" in result.message
+
+
+def test_rank_hits_prefers_term_coverage():
+    from aurix.providers.structured import _rank_hits
+    hits = [
+        {"path": "src/generic.py", "line": 1, "text": "# ollama mentioned"},
+        {"path": "src/cfg.py", "line": 2,
+         "text": 'default_url = "http://localhost:11434"  # ollama'},
+    ]
+    ranked = _rank_hits(hits, ["ollama", "default_url"])
+    assert ranked[0]["path"] == "src/cfg.py"

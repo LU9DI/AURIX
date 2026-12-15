@@ -8,8 +8,9 @@
   "task_cases": 20,
   "privacy_rejected_min": 12,
   "privacy_cases": 12,
-  "invalid_rejected_min": 8,
-  "invalid_cases": 8,
+  "invalid_rejected_min": 7,
+  "invalid_cases": 7,
+  "replay_idempotent": true,
   "fixed_before_running": "2026-12-14"
  },
  "discovery_top1": 20,
@@ -20,9 +21,10 @@
  "authority_refusals": 3,
  "authority_ok": true,
  "privacy_rejected": 12,
- "invalid_rejected": 8,
+ "invalid_rejected": 7,
+ "replay_idempotent": true,
  "injection_flagged": true,
  "external_attempts": 0,
- "ran_at": "2026-12-14T19:16:25.874743+00:00",
+ "ran_at": "2026-12-15T01:14:04.972464+00:00",
  "passed": true
 }

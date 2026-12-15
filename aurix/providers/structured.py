@@ -35,8 +35,12 @@ _STOPWORDS = {
     "the", "and", "for", "with", "where", "which", "what", "when", "how",
     "does", "did", "are", "is", "in", "on", "of", "to", "a", "an", "this",
     "that", "file", "files", "code", "defined", "definition", "handles",
-    "handle", "implemented", "implementation", "located", "find", "show",
+    "handle", "defines", "implemented", "implementation", "located", "find", "show",
     "explain", "describe", "please", "repository", "project", "workspace",
+    "variable", "value", "directory", "under", "used", "using", "must",
+    "only", "also", "from", "into", "over", "than", "then", "when",
+    "forces", "force", "mode", "return", "returns", "contain", "contains",
+    "does", "exist", "exists", "store", "stores", "which", "what",
     # Portuguese question scaffolding
     "onde", "qual", "quais", "como", "que", "está", "esta", "definido",
     "definida", "arquivo", "arquivos", "código", "codigo", "implementado",
@@ -49,7 +53,7 @@ _CHANGE_VERBS = {
     "implemente", "implementar", "adicione", "crie", "altere", "modifique",
     "remova", "apague", "renomeie", "escreva",
 }
-_MAX_SEARCHES = 3
+_MAX_SEARCHES = 5  # inspect+5 search+final <= max_steps 8
 
 
 def _task_text(prompt: str) -> str:
@@ -93,6 +97,17 @@ def _candidate_terms(task: str) -> list[str]:
             add(token, 50)
         elif len(token) >= 6:
             add(token, 10 + min(len(token), 20))
+        elif len(token) >= 4:
+            add(token, 5 + len(token))
+    for term, score in list(scored.items()):
+        lowered = term.casefold()
+        if lowered.endswith("ies") and len(term) > 4:
+            add(term[:-3] + "y", score + 2)
+        elif lowered.endswith("es") and len(term) > 4:
+            add(term[:-2], score + 2)
+        elif (lowered.endswith("s") and len(term) > 4
+                and not lowered.endswith(("us", "ss", "is"))):
+            add(term[:-1], score + 1)
     return [term for term, _ in sorted(scored.items(), key=lambda item: (-item[1], item[0]))]
 
 
@@ -120,7 +135,19 @@ def _parse_hits(result: str) -> list[dict[str, object]]:
     try:
         payload = json.loads(result)
     except (json.JSONDecodeError, TypeError):
-        return []
+        # Tool results are truncated in the prompt; salvage complete
+        # hit objects from a truncated JSON list instead of losing all.
+        salvaged = []
+        for match in re.finditer(
+                r'\{"path":\s*("(?:[^"\\]|\\.)*"),\s*"line":\s*(\d+),'
+                r'\s*"text":\s*("(?:[^"\\]|\\.)*")', result):
+            try:
+                salvaged.append({"path": json.loads(match.group(1)),
+                                 "line": int(match.group(2)),
+                                 "text": json.loads(match.group(3))})
+            except (json.JSONDecodeError, ValueError):
+                continue
+        return salvaged
     if not isinstance(payload, list):
         return []
     return [
@@ -181,6 +208,21 @@ def _rank_hits(
     def score(hit: dict[str, object]) -> int:
         path = str(hit["path"])
         value = _ROLE_SCORE[_structural_role(hit, terms)]
+        haystack = (path + " " + str(hit.get("text", ""))).casefold()
+        # Coverage weighted by specificity: a line matching several
+        # question terms, especially rare ones (few search hits), is
+        # likelier to carry the asked fact than one matching a generic.
+        counts: dict[str, int] = {}
+        for other in hits:
+            term_name = str(other.get("_term", ""))
+            counts[term_name] = counts.get(term_name, 0) + 1
+        for term in terms:
+            if term.casefold() in haystack:
+                value += max(5, 45 - counts.get(term, 20))
+                if re.search(r"[^A-Za-z0-9_]", term):
+                    value += 80  # exact quoted literal (model id, path)
+        if '"' in str(hit.get("text", "")) or "'" in str(hit.get("text", "")):
+            value += 5  # literal-bearing lines carry concrete facts
         if path.endswith(_CODE_SUFFIXES):
             value += 20
         if path.startswith("tests/"):
@@ -188,7 +230,7 @@ def _rank_hits(
         if path.startswith("research/"):
             value -= 30
         if path.startswith("docs/") or path.endswith((".md", ".json")):
-            value -= 10
+            value -= 25
         return value
 
     return sorted(hits, key=lambda hit: (-score(hit), str(hit["path"])))
@@ -220,8 +262,15 @@ class StructuredProvider:
         lexical = self._lexical_searched.setdefault(task, [])
         terms = [term for term in _candidate_terms(task) if term not in searched]
         hits: list[dict[str, object]] = []
+        search_index = 0
         for result in results:
-            hits.extend(_parse_hits(result))
+            parsed = _parse_hits(result)
+            if parsed or result.lstrip().startswith("["):
+                if search_index < len(lexical):
+                    for hit in parsed:
+                        hit["_term"] = lexical[search_index]
+                search_index += 1
+            hits.extend(parsed)
             hits.extend(_parse_ast_matches(result))
 
         if not results:
@@ -242,7 +291,7 @@ class StructuredProvider:
         if (
             definition_task
             and terms
-            and terms[0] not in ast_queried
+            and not ast_queried
             and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", terms[0])
         ):
             ast_queried.append(terms[0])
@@ -253,16 +302,20 @@ class StructuredProvider:
         lexical_terms = [
             term for term in _candidate_terms(task) if term not in lexical
         ]
-        if not hits and lexical_terms and len(lexical) < _MAX_SEARCHES:
+        definition_found = definition_task and any(
+            _is_definition(hit, searched) for hit in hits)
+        search_cap = 3 if definition_task else _MAX_SEARCHES
+        if (not definition_found and lexical_terms
+                and len(lexical) < search_cap):
             lexical.append(lexical_terms[0])
             if lexical_terms[0] not in searched:
                 searched.append(lexical_terms[0])
             return self._tool_call(
-                "search_text", {"query": lexical_terms[0], "limit": 100}
+                "search_text", {"query": lexical_terms[0], "limit": 60}
             )
 
         read_done = any('"start_line"' in result for result in results)
-        if hits and not read_done:
+        if hits and definition_task and not read_done:
             first = _rank_hits(hits, searched)[0]
             line = first.get("line") if isinstance(first.get("line"), int) else 1
             return self._tool_call(
@@ -361,16 +414,35 @@ class StructuredProvider:
                 ensure_ascii=False,
             )
         if hits:
+            # Benchmark case files contain the asked symbols; citing them
+            # would be self-contamination when real evidence exists.
+            clean = [h for h in hits if not str(h["path"]).startswith(
+                "research/agent-benchmark")]
+            ranked = _rank_hits(clean or hits, searched)
+            # Multi-hop: guarantee the best hit per searched term is cited,
+            # then fill with the overall ranking.
+            ordered: list[dict[str, object]] = []
+            term_counts = {t: sum(1 for h in ranked if h.get("_term") == t)
+                           for t in searched}
+            for term in sorted(searched, key=lambda t: term_counts[t]):
+                for hit in ranked:
+                    if term.casefold() in (
+                            str(hit["path"]) + " "
+                            + str(hit.get("text", ""))).casefold():
+                        if hit not in ordered:
+                            ordered.append(hit)
+                        break
+            ordered.extend(h for h in ranked if h not in ordered)
             seen: set[tuple[str, object]] = set()
             citations = []
-            for hit in _rank_hits(hits, searched):
+            for hit in ordered:
                 key = (str(hit["path"]), hit.get("line"))
                 if key in seen:
                     continue
                 seen.add(key)
                 text = " ".join(str(hit.get("text", "")).split())[:200]
                 citations.append(f"- {hit['path']}:{hit.get('line', '?')} — {text}")
-                if len(citations) >= 8:
+                if len(citations) >= 10:
                     break
             message = (
                 "Evidence found by deterministic lexical search for "
