@@ -329,6 +329,60 @@ class SemanticCache:
             "demoted": old.get("demoted", 0)}
         return doc_id
 
+    def open_doc(self, doc_id: str, *, now: int,
+                 sanitizer: PrivacySanitizer | None = None
+                 ) -> dict[str, Any] | None:
+        """Leitura enderecada de um doc aprendido, RE-sanitizada.
+
+        O doc ja nasceu sanitizado no learn, mas o sanitizer do
+        operador pode ter ganho termos privados depois (ou o doc
+        veio de snapshot de outro operador): reler nao pode vazar
+        o que hoje e privado nem instrucao embutida. Mesma regra
+        do learn -- PII/termo privado redigidos, credencial
+        (inclusive partida entre campos) recusa tudo sem eco,
+        linha de instrucao sai inteira e so a contagem volta.
+        Expirado pelo TTL = ausente (mesma frescura da busca);
+        leitura nao muta docs/stats nem poda (expire e do host).
+        ``id`` endereca o doc guardado; se a re-sanitizacao
+        redigiu algo, o conteudo devolvido difere do guardado.
+        """
+        if not isinstance(doc_id, str) \
+                or type(now) is not int or not 0 <= now <= 2**40:
+            raise ValueError("invalid cache doc request")
+        doc = self._docs.get(doc_id)
+        if doc is None or now - doc["learned_at"] > self.ttl:
+            return None
+        san = sanitizer or PrivacySanitizer()
+        raw = (doc["title"], doc["body"], doc["source"])
+        fields = [san._clean(v) for v in raw]
+        joined_raw = "\n".join(raw)
+        joined, joined_found, joined_blocked = san._clean(joined_raw)
+        if joined_blocked or any(b for _, _, b in fields) \
+                or joined_found - set().union(
+                    *(f for _, f, _ in fields)) \
+                or joined.count("\n") != joined_raw.count("\n"):
+            raise ValueError(
+                "credential-like content never opened")
+        from aurix.instruction_guard import sanitize_page_content
+        guarded = [sanitize_page_content(clean)
+                   for clean, _, _ in fields]
+        joined_guard = sanitize_page_content(
+            "\n".join(clean for clean, _, _ in fields))
+        if len(joined_guard["flagged"]) > sum(
+                len(g["flagged"]) for g in guarded):
+            raise ValueError(
+                "embedded instruction split across fields")
+        title, body, source = (
+            "\n".join(line for line in g["content"].splitlines()
+                      if not line.startswith(
+                          "[instrucao embutida na pagina ignorada:"))
+            for g in guarded)
+        return {"id": doc_id, "title": title, "body": body,
+                "source": source,
+                "learned_at": doc["learned_at"],
+                "flagged_count": sum(
+                    len(g["flagged"]) for g in guarded)}
+
     def invalidate(self, doc_id: str) -> bool:
         """Remove um doc aprendido (ex.: conteudo errado/revogado).
 

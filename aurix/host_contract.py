@@ -96,6 +96,10 @@ _OPS: dict[str, set[str]] = {
     # sanitizer do operador; proveniencia forcada "host:<source>"
     # (host nao forja braco-*), source <=195 p/ caber no snapshot.
     "learn": {"title", "body", "source", "now"},
+    # Leitura enderecada do cache (cache_id do ask/learn):
+    # re-sanitizada na leitura (termo privado novo do operador
+    # nao vaza), expirado = not_found, sem mutar estado/egress.
+    "open_cache": {"cache_id", "now"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
@@ -108,7 +112,8 @@ _REQUIRED = {"search": {"query"}, "open": {"id"},
              "restart_restore": {"snapshot"},
              "sanitize_content": {"text"},
              "sanitize_query": {"query"},
-             "learn": {"title", "body", "source"}}
+             "learn": {"title", "body", "source"},
+             "open_cache": {"cache_id"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -194,6 +199,15 @@ def contract_schema() -> dict[str, Any]:
             "a host cannot forge arm provenance, and only "
             "cache_id/source/stats return, never the content; "
             "needs an attached OfflineBrain",
+            "open_cache reads one learned doc by cache_id "
+            "(from ask sources or learn), re-sanitized at read "
+            "time with the operator sanitizer plus the "
+            "instruction guard: newly-private terms/PII are "
+            "redacted, credential-like content refuses all "
+            "without echo, embedded instructions drop with "
+            "only flagged_count returned, TTL-expired docs "
+            "are not_found; it mutates no state/stats and "
+            "never egresses; needs an attached OfflineBrain",
             "cache_stats reports outbound/outbound_dropped "
             "counts (egress audit) without the queries",
         ],
@@ -491,6 +505,23 @@ class HostContract:
             return {"learned": True, "cache_id": doc_id,
                     "source": brain.cache._docs[doc_id]["source"],
                     "cache": brain.cache.stats()}
+        if op == "open_cache":
+            brain = self._require_brain()
+            now = req.get("now", int(time.time()))
+            if not isinstance(req["cache_id"], str) \
+                    or len(req["cache_id"]) > 64:
+                raise ValueError("cache_id must be text <=64")
+            if type(now) is not int or not 0 <= now <= 2**40:
+                raise ValueError("now must be an int in 0..2**40")
+            doc = brain.cache.open_doc(
+                req["cache_id"], now=now,
+                sanitizer=brain.sanitizer)
+            if doc is None:
+                raise ValueError("no such cache doc")
+            return {"cache_id": doc["id"], "title": doc["title"],
+                    "body": doc["body"], "source": doc["source"],
+                    "learned_at": doc["learned_at"],
+                    "flagged_count": doc["flagged_count"]}
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))
             return {"added": added,
