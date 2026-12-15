@@ -44,3 +44,30 @@ Generation metadata is appended as JSON Lines under `.aurix/runs.jsonl` by defau
 The orchestrator accepts a bounded JSON protocol (`final`, `need_context`, or `tool_call`). Model-callable inspection tools include `list_files`, `read_file`, `search_text`, `git_status`, and `git_diff`; `read_file` supports bounded line ranges with line numbers. Tool names are dispatched by an explicit allowlist, not reflection. Tool results are added to the next prompt as untrusted data. `AURIX_MAX_STEPS` bounds the number of model calls. The loop does not write project files or expose arbitrary shell execution. Git inspection uses fixed read-only commands, with repository-root checks and bounded output. This is a safety boundary, not a sandbox: model inputs and retrieved repository data still require careful handling.
 
 Workspace tools enforce root-relative paths, reject symlink paths, skip common generated directories and sensitive file names, and cap result sizes. These controls reduce accidental exposure but are not a substitute for running the agent under a low-privilege OS account and isolating it from credentials.
+
+## Offline brain / online arms (objective and current stage)
+
+Objective (unchanged): AURIX as its own internet, integrated with
+AEGIS as one surface/host. Current stage is a measured slice toward
+it, not a reduced goal. Separation of concerns:
+
+- **Brain (offline, on-device):** local providers, local semantic
+  cache (`aurix.offline_brain.SemanticCache`, lexical TF-IDF/cosine,
+  TTL expiry, explicit invalidation by doc/source, measured reuse
+  stats) and local index answer without network. Learned content
+  carries provenance; credential-like content is never learned.
+- **Arms (online, on demand only):** search/fetch/MCP arms activate
+  only on a local miss under the operator's configuration. Nothing
+  leaves unsanitized: `PrivacySanitizer` runs before any egress —
+  credentials block the whole query (fail-closed, secret never
+  echoed), identifiers/private terms are redacted. The SearXNG
+  research adapter (`aurix.research`) enforces the same gate itself,
+  so no caller can bypass it.
+- **Return path:** arm output is untrusted data. It passes a clean
+  extractor and the instruction guard (embedded page instructions
+  are flagged/stripped, never obeyed; the user's instruction is the
+  only authority), then is learned into the local cache/index so
+  the next answer is offline.
+
+AEGIS integration is future work gated on AEGIS having a usable
+client/network; until then no anonymity or parity claim is made.

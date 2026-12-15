@@ -55,7 +55,10 @@ _PATTERNS: list[tuple[str, re.Pattern[str], bool]] = [
     # redigida: a consulta inteira e bloqueada.
     ("credencial", re.compile(
         r"(?i)\b(password|passwd|senha|token|secret|api[_-]?key|"
-        r"authorization)\b\s*[:=]\s*\S+"), True),
+        r"authorization)\b\s*(?:[:=]|\bé\b|\bis\b)\s*"
+        r"(?!(?:required|invalid|expired|wrong|incorrect|reset|"
+        r"recovery|policy|manager|obrigat\w+|inv[aá]lid\w+|"
+        r"expirad\w+|errad\w+)\b)\S+"), True),
     ("credencial", re.compile(
         r"\b(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|"
         r"github_pat_[A-Za-z0-9_]{8,}|xox[baprs]-[A-Za-z0-9-]{8,}|"
@@ -68,11 +71,20 @@ _PATTERNS: list[tuple[str, re.Pattern[str], bool]] = [
         r"[A-Za-z0-9_-]{8,}\b"), True),
     ("credencial", re.compile(
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), True),
+    # "senha e X" / "password is X" / rotulo + valor longo misto
+    # (ex.: base64 colado depois de "senha em base64 ..."). Valor
+    # exige letra+digito p/ nao bloquear "token authentication".
+    ("credencial", re.compile(
+        r"(?i)\b(password|passwd|senha|token|secret|api[_-]?key|"
+        r"chave)\b[^.\n]{0,24}?"
+        r"(?=[A-Za-z0-9+/=_-]*\d)(?=[A-Za-z0-9+/=_-]*[A-Za-z])"
+        r"[A-Za-z0-9+/=_-]{8,}"), True),
     # Antes do email: senao a senha da URL e redigida como parte
     # local de email e o bloqueio nunca dispara (usuario vaza).
     ("url_credencial", re.compile(r"https?://[^\s/@]+:[^\s/@]+@\S+"),
      True),
-    ("email", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), False),
+    ("email", re.compile(
+        r"[\w.+-]+\s*@\s*[\w-]+\s*\.\s*[\w.-]+"), False),
     ("cpf", re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"), False),
     ("cnpj", re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b"),
      False),
@@ -96,6 +108,10 @@ class PrivacySanitizer:
     def sanitize(self, query: str) -> dict[str, Any]:
         if not isinstance(query, str) or len(query) > 2000:
             raise ValueError("query must be text <= 2000 chars")
+        # Format chars (zero-width etc.) nao podem partir um segredo
+        # p/ escapar dos padroes; removidos antes de qualquer match.
+        query = "".join(c for c in query
+                        if unicodedata.category(c) != "Cf")
         clean, found, blocked = query, [], False
         for term in self.private_terms:
             if re.search(re.escape(term), clean, re.IGNORECASE):
