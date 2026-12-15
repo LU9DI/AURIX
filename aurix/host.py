@@ -68,9 +68,12 @@ pt-BR idem (lista curta canonizada token a token,
 contencao canonica >=20); silabas/blocos trocados em
 token longo idem (anagrama exato >=20); numero por
 extenso/digito, traducao EN curta, flexao genero/plural,
-sinonimo curto e diminutivo/aumentativo idem (listas
-curtas canonizadas token a token, contencao canonica
->=20); ordem trocada combinada com essas grafias idem
+sinonimo curto, diminutivo/aumentativo, tempo verbal/
+voz passiva, pronome trocado, adverbios multiplos e
+pergunta invertida idem (listas curtas canonizadas
+token a token,
+contencao canonica >=20); ordem trocada combinada
+com essas grafias idem
 (multiconjunto canonico frase >=3 tokens compacto
 canonico >=20); legitimo/aplicada
 nessas grafias ficam.
@@ -225,6 +228,27 @@ del _base, _forms
 # (nos dois lados, so na comparacao canonica longa).
 _PASSIVE_AUX = {"foi", "foram", "era", "eram", "sera",
                 "serao", "pela", "pelo", "pelas", "pelos"}
+
+
+# Pronome sujeito -> ele (lista curta, so na comparacao
+# canonica de frase longa; troca de pronome no meio nao
+# disfarca retirado).
+_PRON = {t: "ele" for t in
+         "ela eles elas eu tu nos voce voces".split()}
+
+
+# Adverbio curto removido da canonizacao (nos dois
+# lados, so na comparacao canonica longa; adverbios
+# multiplos inseridos trocando o original nao disfarcam).
+_ADV_DROP = {"muito", "rapidamente", "sempre", "agora",
+             "hoje", "ontem", "amanha", "ainda"}
+
+
+# Interrogativo curto removido da canonizacao (nos
+# dois lados, apos canonizar; pergunta invertida com
+# verbo omitido nao disfarca retirado).
+_QUESTION_DROP = {"qual", "quais", "quem", "onde",
+                  "quando", "como"}
 
 
 def _norm(text: str) -> str:
@@ -426,9 +450,11 @@ def _matches_retired(text: Any, retired: set[str],
             return True
     # Abreviacao conhecida, numero extenso/digito,
     # traducao EN curta, flexao genero/plural, sinonimo
-    # curto, diminutivo/aumentativo, tempo verbal e voz
-    # passiva curta nao disfarcam retirado longo: canoniza
-    # token a token (listas curtas, auxiliar passivo fora)
+    # curto, diminutivo/aumentativo, tempo verbal, voz
+    # passiva curta, pronome trocado, adverbios multiplos
+    # e pergunta invertida nao disfarcam retirado longo:
+    # canoniza token a token (listas curtas, auxiliar
+    # passivo/adverbio/interrogativo fora)
     # nos dois lados e compara contencao
     # canonica >=20; ordem trocada combinada idem via
     # multiconjunto canonico (frase >=3 tokens, compacto
@@ -436,14 +462,19 @@ def _matches_retired(text: Any, retired: set[str],
     # aplicada idem nos dois.
     def _canon_token(t: str) -> str:
         for table in (_ABBR, _NUM, _EN, _FLEX, _SYN,
-                      _DIM_AUG, _VERB):
+                      _DIM_AUG, _VERB, _PRON):
             t = table.get(t, t)
         return t
 
     def _canon(body_norm: str) -> str:
-        return " ".join(_canon_token(t)
-                        for t in body_norm.split()
-                        if t not in _PASSIVE_AUX)
+        # Remove apos canonizar: hj/today -> hoje e
+        # mt -> muito tambem saem dos dois lados.
+        return " ".join(ct for ct in
+                        (_canon_token(t)
+                         for t in body_norm.split())
+                        if ct not in _PASSIVE_AUX
+                        and ct not in _ADV_DROP
+                        and ct not in _QUESTION_DROP)
 
     cand_canon = _canon(norm)
     if len(cand_canon) >= 20:
@@ -458,6 +489,8 @@ def _matches_retired(text: Any, retired: set[str],
         if not _canon_hit(applied) and _canon_hit(retired):
             return True
         cand_ctoks = cand_canon.split()
+        has_question = any(
+            _canon_token(t) in _QUESTION_DROP for t in tokens)
         if 3 <= len(cand_ctoks) <= 64:
             cand_ccount = Counter(cand_ctoks)
 
@@ -475,6 +508,17 @@ def _matches_retired(text: Any, retired: set[str],
                     if sum(len(t) for t in cand_ctoks) >= 20 \
                             and cand_ccount <= bcount:
                         return True
+                    # Pergunta embutida (prefixo de copia):
+                    # interrogativo presente e quase todo o
+                    # candidato canonico esta no corpo.
+                    if has_question:
+                        inter = cand_ccount & bcount
+                        n = sum(inter.values())
+                        if n >= 5 \
+                                and n >= len(cand_ctoks) - 2 \
+                                and sum(len(t) * c for t, c
+                                        in inter.items()) >= 20:
+                            return True
                 return False
 
             if not _canon_phrase_hit(applied) \
@@ -486,8 +530,10 @@ def _matches_retired(text: Any, retired: set[str],
     # ou sem 2 se token >=6 e candidato >=3), corpo
     # (3..128 tokens) todo coberto ou candidato (3..64)
     # todo coberto, >=3 pareados, >=2 truncados e
-    # truncados >= metade, compacto retirado pareado
-    # >=20; excecao de aplicada no mesmo pareamento.
+    # truncados >= metade (ou combinado com ordem:
+    # >=3 exatos, pareados >= candidato-2 e >= corpo-2,
+    # copia embutida idem), compacto pareado >=20;
+    # excecao de aplicada no mesmo pareamento.
     if 3 <= len(tokens) <= 64:
         def _trunc_forms(b: str) -> set[str]:
             if len(b) < 4:
@@ -534,8 +580,15 @@ def _matches_retired(text: Any, retired: set[str],
                          for j, i in enumerate(match_b)
                          if i >= 0]
                 trunc = sum(c != b for c, b in pairs)
-                if trunc >= 2 and trunc * 2 >= matched \
-                        and sum(len(b) for _c, b in pairs) >= 20:
+                # Combinado truncado+ordem: candidato todo
+                # pareado com >=3 exatos ancora a frase
+                # mesmo com truncados < metade.
+                if trunc >= 2 \
+                        and sum(len(b) for _c, b in pairs) >= 20 \
+                        and (trunc * 2 >= matched
+                             or (matched - trunc >= 3
+                                 and matched >= len(tokens) - 2
+                                 and matched >= len(btoks) - 2)):
                     return True
             return False
 
