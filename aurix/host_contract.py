@@ -80,6 +80,11 @@ _OPS: dict[str, set[str]] = {
     # pura, sem estado/brain/egress; instrucao embutida vira
     # marcador e so a contagem volta (linha flagada nao ecoa).
     "sanitize_content": {"text"},
+    # Preview pre-egress: host mostra ao usuario exatamente o
+    # que sairia (ja redigido) ANTES do ask, p/ consentimento
+    # informado. Puro: nao enfileira, nao audita outbound, nao
+    # toca braco/rede/cache; bloqueado volta query=None.
+    "sanitize_query": {"query"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
@@ -90,7 +95,8 @@ _REQUIRED = {"search": {"query"}, "open": {"id"},
              "drop_pending": {"index"}, "expire_cache": {"now"},
              "brain_restore": {"snapshot"},
              "restart_restore": {"snapshot"},
-             "sanitize_content": {"text"}}
+             "sanitize_content": {"text"},
+             "sanitize_query": {"query"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -156,6 +162,12 @@ def contract_schema() -> dict[str, Any]:
             "embedded page instructions are replaced by a marker "
             "and only flagged_count returns, never the flagged "
             "lines; benign instructional content passes through",
+            "sanitize_query previews the exact pre-sanitized "
+            "query ask would send/queue (operator sanitizer, "
+            "incl. private terms) with no state change, "
+            "pending, outbound audit or arm/network access; "
+            "blocked queries return query=None and the secret "
+            "is never echoed; needs an attached OfflineBrain",
             "cache_stats reports outbound/outbound_dropped "
             "counts (egress audit) without the queries",
         ],
@@ -399,6 +411,18 @@ class HostContract:
             sanitized = sanitize_page_content(text)
             return {"content": sanitized["content"],
                     "flagged_count": len(sanitized["flagged"])}
+        if op == "sanitize_query":
+            brain = self._require_brain()
+            if not isinstance(req["query"], str) \
+                    or len(req["query"]) > 2000:
+                raise ValueError("query must be text <=2000")
+            # Mesmo sanitizer do ask (termos privados do
+            # operador inclusos): preview == o que sairia.
+            verdict = brain.sanitizer.sanitize(req["query"])
+            return {"allowed": verdict["allowed"],
+                    "query": verdict["query"],
+                    "redactions": verdict["redactions"],
+                    "reason": verdict["reason"]}
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))
             return {"added": added,
