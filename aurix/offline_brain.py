@@ -543,9 +543,19 @@ class OfflineBrain:
             f"Pergunta: {query}\nFonte local ({top['source']}): "
             f"{snippet}\nResponda so com a fonte.") if self.model \
             else snippet
+        # Fontes enderecaveis pelo host: cache_id p/ feedback/
+        # invalidate do cache aprendido, open_id p/ abrir no
+        # indice local (id sozinho colide entre fontes).
         return {"status": "ok", "origin": origin, "answer": text,
-                "sources": [{"source": h["source"], "title": h["title"]}
-                            for h in hits[:3]], **extra}
+                "sources": [{
+                    "source": h["source"], "title": h["title"],
+                    "origin": h.get("origin", origin),
+                    "cache_id": h.get("id") if h.get(
+                        "origin", origin) != "indice" else None,
+                    "open_id": (f"{h['source']}--{h['id']}"
+                                if h.get("origin", origin) == "indice"
+                                and h.get("id") else None)}
+                    for h in hits[:3]], **extra}
 
     def ask(self, query: str, *, now: int) -> dict[str, Any]:
         hits = self._local_search(query, now)
@@ -559,7 +569,7 @@ class OfflineBrain:
                 clean = extract_clean(raw)["text"]
                 if clean:
                     try:
-                        self.cache.learn(
+                        doc_id = self.cache.learn(
                             title=query[:120], body=clean,
                             source=f"braco-local:{arm.name}", now=now)
                     except CacheCapacityError:
@@ -572,8 +582,9 @@ class OfflineBrain:
                                 "outbound": False}
                     return self._answer(
                         query, self.cache.search(query, now=now)
-                        or [{"title": query, "body": clean,
-                             "source": arm.name}],
+                        or [{"id": doc_id, "title": query,
+                             "body": clean,
+                             "source": f"braco-local:{arm.name}"}],
                         "braco_local", outbound=False)
         if not self.online:
             # Sanitiza ANTES de enfileirar: pending persiste em
@@ -617,9 +628,9 @@ class OfflineBrain:
         # Aprende: cache + indice local, com proveniencia do braco.
         title = verdict["query"][:120]
         try:
-            self.cache.learn(title=title, body=extracted["text"],
-                             source=f"braco-{arm.kind}:{arm.name}",
-                             now=now)
+            doc_id = self.cache.learn(
+                title=title, body=extracted["text"],
+                source=f"braco-{arm.kind}:{arm.name}", now=now)
         except CacheCapacityError:
             # Pendente (se havia) fica retida p/ retry; nao finge ok.
             return {"status": "cache_cheio", "origin": arm.kind,
@@ -640,9 +651,10 @@ class OfflineBrain:
         for queued in (query, verdict["query"]):
             if queued in self.pending:
                 self.pending.remove(queued)
-        hits = self.cache.search(query, now=now) or [
-            {"title": title, "body": extracted["text"],
-             "source": arm.name}]
+        hits = self.cache.search(verdict["query"], now=now) or [
+            {"id": doc_id, "title": title,
+             "body": extracted["text"],
+             "source": f"braco-{arm.kind}:{arm.name}"}]
         return self._answer(query, hits, f"braco_{arm.kind}",
                             outbound=True,
                             redactions=verdict["redactions"],

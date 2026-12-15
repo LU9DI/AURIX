@@ -11,8 +11,11 @@ estado de navegacao sobre o indice compartilhado.
 Protocolo: requisicao JSON-safe ``{"version": 1, "op": ..., ...}``
 -> envelope ``{"version": 1, "ok": bool, "result"|"error"}``.
 Fail-closed: requisicao malformada, versao/op desconhecida ou URL
-externa retornam erro codificado SEM mudar estado e sem fetch
-(nao existe fetch aqui: conteudo e' local, offline por construcao).
+externa retornam erro codificado SEM mudar estado e sem fetch.
+Ops de superficie nao tem fetch (conteudo local, offline por
+construcao); ask so alcanca braco se o operador ligou um
+OfflineBrain online -- o host nao liga rede pelo contrato e todo
+egress passa pela sanitizacao pre-busca do cerebro.
 O host renderiza ``state``; o Aurix nunca executa codigo do host
 nem obedece instrucao vinda de conteudo de pagina.
 """
@@ -20,8 +23,10 @@ nem obedece instrucao vinda de conteudo de pagina.
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
+from aurix.offline_brain import OfflineBrain
 from aurix.peerweb import EmbeddedSurface
 
 CONTRACT_VERSION = 1
@@ -39,11 +44,21 @@ _OPS: dict[str, set[str]] = {
     "state": set(),
     "snapshot": set(),
     "restore": {"snapshot"},
+    # Cerebro offline (opcional): ask/feedback/cache. Sem brain
+    # ligado, retornam brain_unavailable sem mudar estado. O host
+    # nao liga/desliga bracos nem rede por este contrato: online
+    # e configuracao do operador no OfflineBrain, e todo egress
+    # continua passando pela sanitizacao pre-busca do cerebro.
+    "ask": {"query", "now"},
+    "feedback": {"doc_id", "query", "useful"},
+    "cache_stats": set(),
+    "invalidate_cache": {"doc_id", "source"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
              "close_space": {"index"}, "close_tab": {"index"},
-             "restore": {"snapshot"}}
+             "restore": {"snapshot"}, "ask": {"query"},
+             "feedback": {"doc_id", "query", "useful"}}
 
 
 def contract_schema() -> dict[str, Any]:
@@ -65,10 +80,12 @@ def contract_schema() -> dict[str, Any]:
                 for op, fields in sorted(_OPS.items())},
         "error_codes": ["invalid_request", "unsupported_version",
                         "unknown_op", "external_url_refused",
-                        "not_found", "invalid"],
+                        "not_found", "invalid",
+                        "brain_unavailable"],
         "guarantees": [
-            "offline local content only; external URLs refused, "
-            "never fetched",
+            "surface ops serve offline local content only; "
+            "external URLs refused, never fetched (ask may use "
+            "an operator-configured arm, pre-sanitized)",
             "malformed/unknown requests change no state",
             "each host instance has independent navigation state",
             "page content is untrusted data, never instruction",
@@ -76,22 +93,56 @@ def contract_schema() -> dict[str, Any]:
             "open/pin_tab (id alone is source-local)",
             "close_tab index addresses tabs, close_space "
             "addresses spaces; prefetch is local-only, bounded",
+            "ask/feedback/cache_stats/invalidate_cache need an "
+            "attached OfflineBrain, else brain_unavailable; the "
+            "host cannot enable arms/network via the contract, "
+            "and any arm egress is pre-sanitized by the brain",
+            "ask sources carry cache_id (feedback/invalidate) "
+            "or open_id (open in the surface), never both",
+            "invalidate_cache takes exactly one of doc_id/source",
         ],
     }
 
 
-class HostContract:
-    """Um host (ex.: AEGIS) falando com uma EmbeddedSurface."""
+class _BrainUnavailable(ValueError):
+    pass
 
-    def __init__(self, surface: EmbeddedSurface) -> None:
+
+class HostContract:
+    """Um host (ex.: AEGIS) falando com uma EmbeddedSurface.
+
+    ``brain`` opcional liga o cerebro offline ao mesmo contrato:
+    o host pergunta (ask), ensina com feedback explicito e gere o
+    cache aprendido (stats/invalidate) sem tocar em internos.
+    """
+
+    def __init__(self, surface: EmbeddedSurface,
+                 brain: OfflineBrain | None = None) -> None:
         if not isinstance(surface, EmbeddedSurface):
             raise ValueError("surface must be an EmbeddedSurface")
+        if brain is not None and not isinstance(brain, OfflineBrain):
+            raise ValueError("brain must be an OfflineBrain")
         self.surface = surface
+        self.brain = brain
 
     @classmethod
-    def from_index(cls, index: Any, *, host: str | None = None
+    def from_index(cls, index: Any, *, host: str | None = None,
+                   brain: OfflineBrain | None = None
                    ) -> "HostContract":
-        return cls(EmbeddedSurface.from_index(index, host=host))
+        if brain is not None and brain.index is not index:
+            # Indice divergente = ask nao enxergaria o que o host
+            # navega (e open_id nao abriria): erro de configuracao
+            # explicito, nao degradacao silenciosa.
+            raise ValueError(
+                "brain.index must be the surface index")
+        return cls(EmbeddedSurface.from_index(index, host=host),
+                   brain=brain)
+
+    def _require_brain(self) -> OfflineBrain:
+        if self.brain is None:
+            raise _BrainUnavailable(
+                "no OfflineBrain attached to this host contract")
+        return self.brain
 
     def _error(self, code: str, message: str) -> dict[str, Any]:
         return {"version": CONTRACT_VERSION, "ok": False,
@@ -121,6 +172,8 @@ class HostContract:
             json.dumps(request)  # host input must be JSON-safe
             result = self._dispatch(op, request)
             json.dumps(result)
+        except _BrainUnavailable as exc:
+            return self._error("brain_unavailable", str(exc))
         except PermissionError as exc:
             return self._error("external_url_refused", str(exc))
         except (ValueError, TypeError) as exc:
@@ -146,6 +199,48 @@ class HostContract:
             return [{**hit,
                      "open_id": f"{hit['source']}--{hit['id']}"}
                     for hit in hits]
+        if op == "ask":
+            brain = self._require_brain()
+            now = req.get("now", int(time.time()))
+            if not isinstance(req["query"], str) \
+                    or len(req["query"]) > 2000:
+                raise ValueError("query must be text <=2000")
+            if type(now) is not int or not 0 <= now <= 2**40:
+                raise ValueError("now must be an int in 0..2**40")
+            return brain.ask(req["query"], now=now)
+        if op == "feedback":
+            brain = self._require_brain()
+            if not isinstance(req["doc_id"], str):
+                raise ValueError("doc_id must be text")
+            if not brain.cache.feedback(
+                    req["doc_id"], req["query"],
+                    useful=req["useful"]):
+                raise ValueError("no such cache doc")
+            return {"learned": True, "cache": brain.cache.stats()}
+        if op == "cache_stats":
+            brain = self._require_brain()
+            return {"cache": brain.cache.stats(),
+                    "pending": len(brain.pending),
+                    "online": brain.online}
+        if op == "invalidate_cache":
+            brain = self._require_brain()
+            if ("doc_id" in req) == ("source" in req):
+                raise ValueError(
+                    "exactly one of doc_id/source required")
+            if "doc_id" in req:
+                if not isinstance(req["doc_id"], str) or \
+                        not brain.cache.invalidate(req["doc_id"]):
+                    raise ValueError("no such cache doc")
+                removed = 1
+            else:
+                if not isinstance(req["source"], str) \
+                        or not req["source"] \
+                        or len(req["source"]) > 200:
+                    raise ValueError("source must be text 1..200")
+                removed = brain.cache.invalidate_source(
+                    req["source"])
+            return {"invalidated": removed,
+                    "cache": brain.cache.stats()}
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))
             return {"added": added,

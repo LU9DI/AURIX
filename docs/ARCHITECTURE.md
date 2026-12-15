@@ -82,6 +82,24 @@ projects. Wiring it into a real
 AEGIS client/network remains future work; until then no anonymity
 or parity claim is made.
 
+Brain over the same contract (2026-12-15): attaching an
+`OfflineBrain` (`HostContract.from_index(..., brain=...)`, whose
+index must be the surface index) adds ask/feedback/cache_stats/
+invalidate_cache ops; without a brain they return the coded
+`brain_unavailable` error and change nothing. The host cannot
+enable arms/network through the contract (`online` is operator
+configuration on the brain; an `online` field in a request is
+rejected), and any arm egress still passes the brain's
+pre-search sanitization. `ask` sources are addressable: learned
+docs carry `cache_id` (for feedback/invalidate_cache, exactly
+one of doc_id/source), index hits carry `open_id` (for open) --
+never both. Verified end-to-end in
+`tests/test_host_contract_brain.py`: sanitized egress (email
+redacted before the arm sees the query), credential query
+blocked with zero arm calls, second ask served from cache with
+zero new egress, useful feedback teaching a held-out paraphrase
+offline, explicit invalidation forcing re-learn.
+
 Cache learning (2026-12-15): explicit user feedback teaches the
 semantic cache -- useful feedback adds bounded query-vocabulary
 aliases to the doc (persisted in snapshots, old snapshots still
@@ -107,7 +125,9 @@ MRR 1.000 nDCG@10 0.8922 (0 wins/2 losses/46 ties; other seeds
 -0.0043..+0.0015). Synthetic, not a real-corpus claim, but it
 falsifies "idf always wins": outside the biased fixture idf is
 neutral-to-slightly-worse, so it stays opt-in and the default
-stays `current` pending a real corpus and maintainer decision.
+stays `current` pending a real corpus and maintainer decision. Decision
+record, blockage evidence and pre-registered promotion
+criteria: `docs/RANKING_IDF_DECISION.md`.
 
 Pre-search sanitization: bare long hex (>=32 chars, incl.
 colon/dash-grouped and 0x-prefixed) is now redacted unless an
