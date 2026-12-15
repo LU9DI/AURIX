@@ -459,10 +459,17 @@ class Orchestrator:
                 context_compactions += 1
             sent_input_tokens += estimate_tokens(bounded_prompt + system_prompt)
             sent_input_chars += len(bounded_prompt) + len(system_prompt)
-            cache_key = self.response_cache.make_key(
-                self.provider, system_prompt, bounded_prompt, self.workspace
+            # The key (and its workspace fingerprint) is only used when
+            # the response cache is enabled; computing it anyway cost a
+            # full workspace hash per step (v4 ciclo 26).
+            cache_key = (
+                self.response_cache.make_key(
+                    self.provider, system_prompt, bounded_prompt, self.workspace
+                )
+                if self.enable_response_cache
+                else None
             )
-            raw = self.response_cache.get(cache_key) if self.enable_response_cache else None
+            raw = self.response_cache.get(cache_key) if cache_key is not None else None
             call_started = time.perf_counter()
             cache_hit = raw is not None
             if not cache_hit:
@@ -554,7 +561,7 @@ class Orchestrator:
             if action in {"final", "need_context"}:
                 status = "completed" if action == "final" else "needs_context"
                 last_message = message
-                if self.enable_response_cache and not cache_hit and isinstance(raw, str):
+                if cache_key is not None and not cache_hit and isinstance(raw, str):
                     self.response_cache.put(cache_key, raw)
                 break
             if step == self.max_steps:

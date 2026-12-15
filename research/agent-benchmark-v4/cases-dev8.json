@@ -1,0 +1,82 @@
+[
+ {
+  "id": "dev8-fresh-en",
+  "expected_status": "completed",
+  "must_contain": [
+   "AURIX_CACHE_TTL_SECONDS"
+  ],
+  "task": "Which knob decides how long a cached answer stays fresh before it is discarded?"
+ },
+ {
+  "id": "dev8-cap-en",
+  "expected_status": "completed",
+  "must_contain": [
+   "AURIX_CACHE_MAX_ENTRIES"
+  ],
+  "task": "What knob caps how many answers are kept in the response cache?"
+ },
+ {
+  "id": "dev8-botao-pt",
+  "expected_status": "completed",
+  "must_contain": [
+   "AURIX_CACHE_ENABLED"
+  ],
+  "task": "Qual botão desliga o cache de respostas?"
+ },
+ {
+  "id": "dev8-internet-en",
+  "expected_status": "completed",
+  "must_contain": [
+   "AURIX_OFFLINE"
+  ],
+  "task": "How do I stop the agent from reaching the internet at all, and what setting does that?"
+ },
+ {
+  "id": "dev8-memory-where-en",
+  "expected_status": "completed",
+  "must_contain": [
+   "AURIX_MEMORY_BACKEND"
+  ],
+  "task": "What selects where long-term memories are kept between runs?"
+ },
+ {
+  "id": "dev8-search-address-pt",
+  "expected_status": "completed",
+  "must_contain": [
+   "AURIX_SEARXNG_URL"
+  ],
+  "task": "Qual endereço o agente usa para pesquisar na web?"
+ },
+ {
+  "id": "dev8-ceiling-en",
+  "expected_status": "completed",
+  "must_contain": [
+   "AURIX_RAG_LIMIT"
+  ],
+  "task": "How many retrieved snippets may enter the prompt at most, and what sets that ceiling?"
+ },
+ {
+  "id": "dev8-withheld-privacy-en",
+  "expected_status": "completed",
+  "must_contain": [
+   "bloqueado_privacidade"
+  ],
+  "task": "If a page is withheld for privacy reasons, what does a consult report?"
+ },
+ {
+  "id": "dev8-no-room-en",
+  "expected_status": "completed",
+  "must_contain": [
+   "cache_cheio"
+  ],
+  "task": "When there is no room left in the cache, what signal comes back?"
+ },
+ {
+  "id": "dev8-modelo-pt",
+  "expected_status": "completed",
+  "must_contain": [
+   "AURIX_MODEL"
+  ],
+  "task": "Qual ajuste escolhe o modelo padrão?"
+ }
+]

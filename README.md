@@ -353,7 +353,7 @@ Goal: earn **without necessarily charging the end user**. Recorded priority orde
 2. **Corporate B2B** — companies pay (support with SLA, deployment, integration, customization, training, consulting, dual licensing as an alternative to the probable AGPL terms, trademark/certification programs); the end user does not.
 3. **Contextual search without tracking** — search context only, never user profiling/tracking.
 
-Rules: premium domains only for short contested names, without taking away the common free domain; Pro AI/PIR as an added layer without degrading the free tier; optional paid infrastructure (managed hosting, relay/sync nodes, storage, bandwidth) charged to operators/companies who choose it, never required for local/offline use; ecosystem revenue share, sponsorships and grants remain possible. Nothing here is implemented and no charge is active now.
+Rules: premium domains only for short contested names, without taking away the common free domain; Pro AI/PIR as an added layer without degrading the free tier; optional paid infrastructure (managed hosting, relay/sync nodes, storage, bandwidth) charged to operators/companies who choose it, never required for local/offline use; ecosystem revenue share, sponsorships and grants remain possible. **Donations are allowed, preferably anonymous**: voluntary donations may support the project, with donor privacy by default — no public donor list, no tracking or profiling of donors, and donating never becomes a requirement or a charge for using the software. Nothing here is implemented and no charge is active now.
 
 ## Run a repeatable smoke benchmark
 

@@ -167,3 +167,57 @@ def test_rank_hits_prefers_term_coverage():
     ]
     ranked = _rank_hits(hits, ["ollama", "default_url"])
     assert ranked[0]["path"] == "src/cfg.py"
+
+
+def test_candidate_terms_env_and_clause_order():
+    from aurix.providers.structured import _candidate_terms, _ordered_terms
+    assert "getenv" in _candidate_terms(
+        "Which environment variable selects the provider?")
+    ordered = _ordered_terms(
+        "Which variable forces offline mode and which provider is "
+        "deterministic CPU-only?")
+    assert ordered.index("offline") < ordered.index("deterministic")
+
+
+def test_read_window_joined_pair():
+    import json as _json
+    from aurix.providers.structured import _parse_read_window
+    payload = _json.dumps({"path": "a.py", "start_line": 1, "content":
+                           '1: x = "mention is not a "\n2: "definition"'})
+    texts = [h["text"] for h in _parse_read_window(payload)]
+    assert any("not a" in t and "definition" in t for t in texts)
+
+
+def test_pt_paraphrase_concepts_reach_code_vocabulary():
+    from aurix.providers.structured import _candidate_terms
+    terms = _candidate_terms(
+        "Qual variável define por quantos segundos o cache continua válido?")
+    assert "getenv" in terms[:5] and "ttl" in terms[:6]
+    terms = _candidate_terms("Que ajuste do ambiente limita os itens do cache?")
+    assert "getenv" in terms[:5] and "entries" in terms[:6]
+    terms = _candidate_terms("Qual provedor determinístico roda só em CPU?")
+    assert "provider" in terms[:6] and "deterministic" in terms[:6]
+
+
+def test_indirect_config_and_synonyms_reach_code_vocabulary():
+    from aurix.providers.structured import _candidate_terms
+    terms = _candidate_terms("How can cached responses be turned off?")
+    assert "getenv" in terms[:5] and "cache" in terms[:6]
+    terms = _candidate_terms("Material has been withdrawn by the operator")
+    assert "retired" in terms[:6]
+    terms = _candidate_terms("How long does a cached entry live before it expires?")
+    assert "ttl" in terms[:6]
+
+
+def test_adaptive_literal_stem_search_beats_truncation(tmp_path):
+    # Generic term saturates the 60-hit window before the literal.
+    (tmp_path / "a.py").write_text(
+        "\n".join(f"# retired mention {i}" for i in range(80)) + "\n",
+        encoding="utf-8")
+    (tmp_path / "z.py").write_text(
+        'STATUS = "bloqueado_revogado"\n', encoding="utf-8")
+    result = Orchestrator(
+        StructuredProvider(), workspace=tmp_path, max_steps=8).run(
+        "What status does the host return when consulted content is retired?")
+    assert result.status == "completed"
+    assert "bloqueado_revogado" in result.message

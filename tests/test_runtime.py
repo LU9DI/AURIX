@@ -72,3 +72,22 @@ def test_cache_fingerprint_detects_same_size_content_change_with_preserved_mtime
 
     assert target.stat().st_size == len("value = 1\\n")
     assert before != after
+
+
+def test_workspace_fingerprint_prunes_ignored_and_tracks_content(tmp_path):
+    from aurix.runtime import ResponseCache
+
+    (tmp_path / "a-b.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "b.txt").write_text("y", encoding="utf-8")
+    before = ResponseCache.workspace_fingerprint(tmp_path)
+    # Ignored trees are pruned, not hashed: churn inside .git is invisible.
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "object").write_text("churn", encoding="utf-8")
+    assert ResponseCache.workspace_fingerprint(tmp_path) == before
+    (tmp_path / "a" / "b.txt").write_text("changed", encoding="utf-8")
+    assert ResponseCache.workspace_fingerprint(tmp_path) != before
+    # Missing workspace and plain file fingerprint as empty, as before.
+    assert ResponseCache.workspace_fingerprint(tmp_path / "nope") == (
+        ResponseCache.workspace_fingerprint(tmp_path / "a-b.txt")
+    )

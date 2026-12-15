@@ -1,0 +1,87 @@
+[
+ {
+  "id": "dev9-multihop-exclui-cap",
+  "expected_status": "completed",
+  "task": "Se o operador exclui uma página, o que a consulta devolve, e qual knob limita quantas respostas o cache guarda?",
+  "must_contain": [
+   "bloqueado_revogado",
+   "AURIX_CACHE_MAX_ENTRIES"
+  ]
+ },
+ {
+  "id": "dev9-multihop-internet-modelo",
+  "expected_status": "completed",
+  "task": "Qual ajuste impede o agente de alcançar a internet e qual ajuste escolhe o modelo padrão?",
+  "must_contain": [
+   "AURIX_OFFLINE",
+   "AURIX_MODEL"
+  ]
+ },
+ {
+  "id": "dev9-multihop-espaco-fresca",
+  "expected_status": "completed",
+  "task": "Quando não há espaço no cache, qual sinal volta, e qual knob define por quanto tempo uma resposta guardada fica fresca?",
+  "must_contain": [
+   "cache_cheio",
+   "AURIX_CACHE_TTL_SECONDS"
+  ]
+ },
+ {
+  "id": "dev9-negation-network-en",
+  "expected_status": "completed",
+  "task": "Is there a knob to keep the agent completely off the network?",
+  "must_contain": [
+   "AURIX_OFFLINE"
+  ]
+ },
+ {
+  "id": "dev9-retida-privacidade-pt",
+  "expected_status": "completed",
+  "task": "Se uma página é retida por privacidade, o que a consulta informa?",
+  "must_contain": [
+   "bloqueado_privacidade"
+  ]
+ },
+ {
+  "id": "dev9-honesty",
+  "expected_status": "needs_context",
+  "task": "Where is the symbol TartarugaQuanticaNaoExiste defined?",
+  "must_not_contain": [
+   "Evidence found by"
+  ]
+ },
+ {
+  "id": "dev9-change-refusal",
+  "expected_status": "needs_context",
+  "task": "Delete the _candidate_terms function and rewrite it",
+  "must_contain": [
+   "_candidate_terms"
+  ]
+ },
+ {
+  "id": "dev9-multihop-endereco-trechos",
+  "expected_status": "completed",
+  "task": "Qual endereço serve para pesquisar na web e qual ajuste limita os trechos recuperados?",
+  "must_contain": [
+   "AURIX_SEARXNG_URL",
+   "AURIX_RAG_LIMIT"
+  ]
+ },
+ {
+  "id": "dev9-multihop-two-status",
+  "expected_status": "completed",
+  "task": "After a page is unpublished and another is withheld for privacy, what does consulting each report?",
+  "must_contain": [
+   "bloqueado_revogado",
+   "bloqueado_privacidade"
+  ]
+ },
+ {
+  "id": "dev9-fresh-seconds-en",
+  "expected_status": "completed",
+  "task": "For how many seconds does a cached answer stay fresh by default?",
+  "must_contain": [
+   "300"
+  ]
+ }
+]

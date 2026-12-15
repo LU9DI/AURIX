@@ -1,0 +1,12 @@
+[
+ {"id":"dev3-cache-ttl-default","expected_status":"completed","must_contain":["300"],"task":"What is the default cache TTL in seconds?"},
+ {"id":"dev3-cache-env-abbrev","expected_status":"completed","must_contain":["AURIX_CACHE_ENABLED"],"task":"Which env setting switches the response cache on or off?"},
+ {"id":"dev3-cache-knob-pt","expected_status":"completed","must_contain":["AURIX_CACHE_MAX_ENTRIES"],"task":"Qual configuração controla quantas entradas o cache guarda?"},
+ {"id":"dev3-cache-negation","expected_status":"completed","must_contain":["AURIX_CACHE_ENABLED"],"task":"Is there a setting to not use the cache at all?"},
+ {"id":"dev3-multihop-cache-retired","expected_status":"completed","must_contain":["AURIX_CACHE_TTL_SECONDS","bloqueado_revogado"],"task":"Which setting controls how long cache entries live and what status is returned for retired consult content?"},
+ {"id":"dev3-retired-remove-verb","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"After the operator removes content, what happens when a consult would return it?"},
+ {"id":"dev3-retired-return-code","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"What return code signals that consulted content was revoked?"},
+ {"id":"dev3-cache-entries-default","expected_status":"completed","must_contain":["128"],"task":"By default, how many entries can the response cache hold?"},
+ {"id":"dev3-offline-setting","expected_status":"completed","must_contain":["AURIX_OFFLINE"],"task":"Which setting blocks all non-loopback network access?"},
+ {"id":"dev3-retired-delete-verb-pt","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"Quando o operador apaga um conteúdo, qual status a consulta dele retorna?"}
+]
