@@ -408,6 +408,50 @@ class SemanticCache:
                 "learned_at": doc["learned_at"],
                 "flagged_count": flagged}
 
+    def list_docs(self, *, now: int, limit: int = 50,
+                  offset: int = 0,
+                  sanitizer: PrivacySanitizer | None = None
+                  ) -> dict[str, Any]:
+        """Biblioteca aprendida p/ o host renderizar/gerir.
+
+        Sem corpo (leitura enderecada continua open_cache):
+        cache_id/titulo/fonte/learned_at re-sanitizados na
+        leitura com o sanitizer atual, mesma regra do
+        open_cache sobre os tres campos -- credencial em
+        qualquer campo (inclusive partida) exclui o doc da
+        listagem sem eco, instrucao embutida so conta em
+        flagged_count. Expirado pelo TTL nao lista (mesma
+        frescura do open_doc); leitura nao muta docs/stats
+        nem poda. Ordem deterministica: learned_at desc,
+        id asc no empate; total = listaveis antes da pagina.
+        """
+        if type(now) is not int or not 0 <= now <= 2**40 \
+                or type(limit) is not int \
+                or not 1 <= limit <= 100 \
+                or type(offset) is not int or offset < 0:
+            raise ValueError(
+                "now/limit/offset must be ints, limit 1..100, "
+                "offset >=0")
+        san = sanitizer or PrivacySanitizer()
+        listed = []
+        for doc in self._docs.values():
+            if now - doc["learned_at"] > self.ttl:
+                continue
+            try:
+                title, _, source, flagged = _resanitize_fields(
+                    doc["title"], doc["body"], doc["source"], san)
+            except ValueError:
+                continue
+            listed.append({"cache_id": doc["id"], "title": title,
+                           "source": source,
+                           "learned_at": doc["learned_at"],
+                           "flagged_count": flagged})
+        listed.sort(key=lambda d: (-d["learned_at"],
+                                   d["cache_id"]))
+        return {"docs": listed[offset:offset + limit],
+                "total": len(listed), "offset": offset,
+                "limit": limit}
+
     def invalidate(self, doc_id: str) -> bool:
         """Remove um doc aprendido (ex.: conteudo errado/revogado).
 

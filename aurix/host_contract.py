@@ -103,6 +103,12 @@ _OPS: dict[str, set[str]] = {
     # re-sanitizada na leitura (termo privado novo do operador
     # nao vaza), expirado = not_found, sem mutar estado/egress.
     "open_cache": {"cache_id", "now"},
+    # Biblioteca aprendida p/ o host renderizar/gerir (ex.:
+    # AEGIS lista o que o Aurix sabe offline e invalida pelo
+    # cache_id): sem corpo, titulo/fonte re-sanitizados na
+    # leitura igual open_cache, expirado fora, credencial
+    # exclui sem eco; paginado e deterministico, sem egress.
+    "cache_list": {"now", "limit", "offset"},
 }
 _REQUIRED = {"search": {"query"}, "open": {"id"},
              "follow_link": {"index"}, "pin_tab": {"id"},
@@ -255,6 +261,17 @@ def contract_schema() -> dict[str, Any]:
             "only flagged_count returned, TTL-expired docs "
             "are not_found; it mutates no state/stats and "
             "never egresses; needs an attached OfflineBrain",
+            ("cache_list lists the learned library for the host "
+            "to render/manage (cache_id/title/source/learned_at/"
+            "flagged_count, never the body; open_cache reads "
+            "one doc, invalidate_cache removes by the listed "
+            "id), re-sanitized at read time like open_cache: "
+            "newly-private terms/PII redacted, credential-"
+            "bearing docs excluded without echo, TTL-expired "
+            "docs omitted; deterministic order (learned_at "
+            "desc, id asc), limit 1..100/offset pagination "
+            "with total, mutates no state/stats and never "
+            "egresses; needs an attached OfflineBrain"),
             "cache_stats reports outbound/outbound_dropped "
             "counts (egress audit) without the queries",
             "golden conformance sequence with exact reply "
@@ -651,6 +668,15 @@ class HostContract:
                     "body": doc["body"], "source": doc["source"],
                     "learned_at": doc["learned_at"],
                     "flagged_count": doc["flagged_count"]}
+        if op == "cache_list":
+            brain = self._require_brain()
+            now = req.get("now", int(time.time()))
+            if type(now) is not int or not 0 <= now <= 2**40:
+                raise ValueError("now must be an int in 0..2**40")
+            return brain.cache.list_docs(
+                now=now, limit=req.get("limit", 50),
+                offset=req.get("offset", 0),
+                sanitizer=brain.sanitizer)
         if op == "prefetch":
             added = surface.prefetch(limit=req.get("limit", 16))
             return {"added": added,
