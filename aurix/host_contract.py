@@ -54,7 +54,7 @@ _OPS: dict[str, set[str]] = {
     # nao liga/desliga bracos nem rede por este contrato: online
     # e configuracao do operador no OfflineBrain, e todo egress
     # continua passando pela sanitizacao pre-busca do cerebro.
-    "ask": {"query", "now"},
+    "ask": {"query", "now", "consented_query"},
     "feedback": {"doc_id", "query", "useful"},
     "cache_stats": set(),
     "invalidate_cache": {"doc_id", "source"},
@@ -80,6 +80,11 @@ _OPS: dict[str, set[str]] = {
     # pura, sem estado/brain/egress; instrucao embutida vira
     # marcador e so a contagem volta (linha flagada nao ecoa).
     "sanitize_content": {"text"},
+    # ask aceita consented_query opcional (o preview aprovado
+    # pelo usuario): se presente, precisa ser EXATAMENTE a
+    # consulta sanitizada atual -- divergencia/bloqueio recusa
+    # antes de braco/fila/cache, sem eco. Sem o campo, ask
+    # segue como antes (compatibilidade).
     # Preview pre-egress: host mostra ao usuario exatamente o
     # que sairia (ja redigido) ANTES do ask, p/ consentimento
     # informado. Puro: nao enfileira, nao audita outbound, nao
@@ -168,6 +173,11 @@ def contract_schema() -> dict[str, Any]:
             "pending, outbound audit or arm/network access; "
             "blocked queries return query=None and the secret "
             "is never echoed; needs an attached OfflineBrain",
+            "ask with consented_query is consent-bound: it "
+            "must equal the current sanitized query exactly, "
+            "else the ask is refused before any arm, queue or "
+            "cache change and nothing is echoed; omitting it "
+            "keeps the previous ask behaviour",
             "cache_stats reports outbound/outbound_dropped "
             "counts (egress audit) without the queries",
         ],
@@ -284,6 +294,24 @@ class HostContract:
                 raise ValueError("query must be text <=2000")
             if type(now) is not int or not 0 <= now <= 2**40:
                 raise ValueError("now must be an int in 0..2**40")
+            if "consented_query" in req:
+                consented = req["consented_query"]
+                if not isinstance(consented, str) \
+                        or len(consented) > 2000:
+                    raise ValueError(
+                        "consented_query must be text <=2000")
+                # Consentimento vinculado: o que o usuario viu
+                # no preview e aprovou e o teto do que pode
+                # sair/enfileirar. Sanitizer/termos mudaram ou
+                # host trocou a consulta apos o preview ->
+                # recusa total, antes de braco/fila/cache.
+                verdict = brain.sanitizer.sanitize(req["query"])
+                if not verdict["allowed"] or not hmac.compare_digest(
+                        verdict["query"].encode(),
+                        consented.encode()):
+                    raise ValueError(
+                        "consented_query does not match the "
+                        "sanitized query; nothing sent or queued")
             return brain.ask(req["query"], now=now)
         if op == "feedback":
             brain = self._require_brain()
