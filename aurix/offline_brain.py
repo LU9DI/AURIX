@@ -83,8 +83,11 @@ _PATTERNS: list[tuple[str, re.Pattern[str], bool]] = [
     # local de email e o bloqueio nunca dispara (usuario vaza).
     ("url_credencial", re.compile(r"https?://[^\s/@]+:[^\s/@]+@\S+"),
      True),
+    # Local/dominio com pontos espacados ("joao . silva @
+    # exemplo . com") redige inteiro: fragmento nao persiste.
     ("email", re.compile(
-        r"[\w.+-]+\s*@\s*[\w-]+\s*\.\s*[\w.-]+"), False),
+        r"[\w+-]+(?:\s*\.\s*[\w+-]+)*\s*@\s*[\w-]+"
+        r"(?:\s*\.\s*[\w-]+)+"), False),
     ("cpf", re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"), False),
     ("cnpj", re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b"),
      False),
@@ -137,40 +140,53 @@ class PrivacySanitizer:
     def __init__(self, private_terms: list[str] | None = None) -> None:
         self.private_terms = [t for t in (private_terms or []) if t]
 
-    def sanitize(self, query: str) -> dict[str, Any]:
-        if not isinstance(query, str) or len(query) > 2000:
-            raise ValueError("query must be text <= 2000 chars")
+    def _clean(self, text: str) -> tuple[str, set[str], bool]:
         # Format chars (zero-width etc.) nao podem partir um segredo
         # p/ escapar dos padroes; removidos antes de qualquer match.
-        query = "".join(c for c in query
+        clean = "".join(c for c in text
                         if unicodedata.category(c) != "Cf")
-        clean, found, blocked = query, [], False
+        found, blocked = set(), False
         for term in self.private_terms:
             if re.search(re.escape(term), clean, re.IGNORECASE):
-                found.append("termo_privado")
+                found.add("termo_privado")
                 clean = re.sub(re.escape(term), "[redigido]", clean,
                                flags=re.IGNORECASE)
         for label, pattern, blocks in _PATTERNS:
             if pattern.search(clean):
-                found.append(label)
+                found.add(label)
                 blocked = blocked or blocks
                 clean = pattern.sub("[redigido]", clean)
         clean, hex_redacted = _redact_long_hex(clean)
         if hex_redacted:
-            found.append("hex_longo")
+            found.add("hex_longo")
+        return clean, found, blocked
+
+    def sanitize(self, query: str) -> dict[str, Any]:
+        if not isinstance(query, str) or len(query) > 2000:
+            raise ValueError("query must be text <= 2000 chars")
+        clean, found, blocked = self._clean(query)
         clean = re.sub(r"\s+", " ", clean).strip()
         if blocked or not _tokens(clean):
             return {"allowed": False, "query": None,
-                    "redactions": sorted(set(found)),
+                    "redactions": sorted(found),
                     "reason": "sensivel_bloqueado" if blocked
                     else "sem_conteudo_publico"}
         return {"allowed": True, "query": clean,
-                "redactions": sorted(set(found)), "reason": "ok"}
+                "redactions": sorted(found), "reason": "ok"}
 
-
-def _has_blocking_credential(text: str) -> bool:
-    return any(pattern.search(text) for _, pattern, blocks
-               in _PATTERNS if blocks)
+    def sanitize_content(self, text: str) -> str:
+        """Conteudo p/ aprender/persistir: mesma garantia da
+        consulta, sem colapsar o texto. PII/hex longo/termo
+        privado sao redigidos ANTES de persistir; credencial
+        recusa o conteudo inteiro (fail-closed, erro generico
+        sem ecoar o segredo)."""
+        if not isinstance(text, str) or len(text) > 20000:
+            raise ValueError("content must be text <= 20000 chars")
+        clean, _, blocked = self._clean(text)
+        if blocked:
+            raise ValueError(
+                "credential-like content never learned")
+        return clean
 
 
 # -- extrator limpo ----------------------------------------------------
@@ -244,9 +260,58 @@ class SemanticCache:
                        "feedback_negative": 0}
 
     def learn(self, *, title: str, body: str, source: str,
-              now: int) -> str:
-        if _has_blocking_credential(title + " " + body + " " + source):
-            raise ValueError("credential-like content never learned")
+              now: int,
+              sanitizer: PrivacySanitizer | None = None) -> str:
+        """Aprende so a forma sanitizada: titulo/corpo/fonte passam
+        pelo mesmo sanitizador da consulta/feedback ANTES de
+        tokenizar/persistir (PII/hex/termo privado redigidos;
+        credencial -- inclusive partida por zero-width ou entre
+        campos -- recusa tudo, sem ecoar segredo e sem tocar
+        docs/stats). ``sanitizer`` impoe os termos privados do
+        usuario; sem ele, o padrao. Limites = os do snapshot,
+        p/ tudo que aprende poder ser restaurado."""
+        if not all(isinstance(v, str)
+                   for v in (title, body, source)) \
+                or len(title) > 500 or len(body) > 20000 \
+                or len(source) > 200 \
+                or type(now) is not int or not 0 <= now <= 2**40:
+            raise ValueError("invalid content to learn")
+        san = sanitizer or PrivacySanitizer()
+        fields = [san._clean(v) for v in (title, body, source)]
+        # Segredo partido entre campos (ex.: "senha=" no titulo,
+        # valor no corpo; email cruzando a fronteira) nao escapa:
+        # a juncao nao pode revelar deteccao nova nem consumir a
+        # fronteira numa redacao.
+        joined_raw = f"{title}\n{body}\n{source}"
+        joined, joined_found, joined_blocked = san._clean(joined_raw)
+        if joined_blocked or any(blocked for _, _, blocked in fields) \
+                or joined_found - set().union(
+                    *(found for _, found, _ in fields)) \
+                or joined.count("\n") != joined_raw.count("\n"):
+            raise ValueError(
+                "credential-like content never learned")
+        title, body, source = (clean for clean, _, _ in fields)
+        # Instrucao embutida tambem nao aprende: quem chama learn
+        # direto (sem extract_clean) ou importa snapshot nao pode
+        # plantar ordem p/ o modelo/host reler depois. Mesma
+        # remocao do sanitize_content, por campo; ordem partida
+        # na fronteira entre campos (hifen) recusa tudo.
+        from aurix.instruction_guard import sanitize_page_content
+        guarded = [sanitize_page_content(v)
+                   for v in (title, body, source)]
+        joined_guard = sanitize_page_content(
+            f"{title}\n{body}\n{source}")
+        if len(joined_guard["flagged"]) > sum(
+                len(g["flagged"]) for g in guarded):
+            raise ValueError(
+                "embedded instruction split across fields")
+        # No cache a linha flagada sai inteira (sem placeholder:
+        # ele diluiria o TF-IDF e viraria token aprendido).
+        title, body, source = (
+            "\n".join(line for line in g["content"].splitlines()
+                      if not line.startswith(
+                          "[instrucao embutida na pagina ignorada:"))
+            for g in guarded)
         doc_id = hashlib.sha256(
             f"{source}\x00{title}\x00{body}".encode()).hexdigest()[:16]
         if doc_id not in self._docs \
@@ -413,7 +478,9 @@ class SemanticCache:
                                          key=lambda d: d["id"])]}
 
     @classmethod
-    def import_state(cls, raw: Any) -> "SemanticCache":
+    def import_state(cls, raw: Any,
+                     sanitizer: PrivacySanitizer | None = None
+                     ) -> "SemanticCache":
         """Estrito: id recalculado confere, sem credencial, sem dup."""
         if not isinstance(raw, dict) or set(raw) not in (
                 {"threshold", "ttl_seconds", "docs"},
@@ -461,9 +528,12 @@ class SemanticCache:
                     or type(demoted) is not int \
                     or not 0 <= demoted <= 3:
                 raise ValueError("invalid cache feedback state")
+            # learn re-sanitiza: snapshot com PII/credencial/
+            # termo privado nao volta (id nao confere ou recusa).
             doc_id = cache.learn(title=doc["title"], body=doc["body"],
                                  source=doc["source"],
-                                 now=doc["learned_at"])
+                                 now=doc["learned_at"],
+                                 sanitizer=sanitizer)
             cache._docs[doc_id]["alias"] = Counter(alias)
             cache._docs[doc_id]["demoted"] = demoted
             if doc_id != doc["id"] or len(cache._docs) != \
@@ -600,7 +670,8 @@ class OfflineBrain:
                     try:
                         doc_id = self.cache.learn(
                             title=query[:120], body=clean,
-                            source=f"braco-local:{arm.name}", now=now)
+                            source=f"braco-local:{arm.name}", now=now,
+                            sanitizer=self.sanitizer)
                     except CacheCapacityError:
                         return {"status": "cache_cheio",
                                 "origin": "local", "answer": None,
@@ -609,11 +680,14 @@ class OfflineBrain:
                         return {"status": "bloqueado_privacidade",
                                 "origin": "local", "answer": None,
                                 "outbound": False}
+                    # Resposta usa a forma sanitizada que persistiu,
+                    # nunca o texto cru do braco/consulta.
+                    stored = self.cache._docs[doc_id]
                     return self._answer(
                         query, self.cache.search(query, now=now)
-                        or [{"id": doc_id, "title": query,
-                             "body": clean,
-                             "source": f"braco-local:{arm.name}"}],
+                        or [{"id": doc_id, "title": stored["title"],
+                             "body": stored["body"],
+                             "source": stored["source"]}],
                         "braco_local", outbound=False)
         if not self.online:
             # Sanitiza ANTES de enfileirar: pending persiste em
@@ -673,7 +747,8 @@ class OfflineBrain:
         try:
             doc_id = self.cache.learn(
                 title=title, body=extracted["text"],
-                source=f"braco-{arm.kind}:{arm.name}", now=now)
+                source=f"braco-{arm.kind}:{arm.name}", now=now,
+                sanitizer=self.sanitizer)
         except CacheCapacityError:
             # Pendente (se havia) fica retida p/ retry; nao finge ok.
             return {"status": "cache_cheio", "origin": arm.kind,
@@ -682,12 +757,15 @@ class OfflineBrain:
             return {"status": "bloqueado_privacidade",
                     "origin": arm.kind, "answer": None,
                     "outbound": True}
+        # Indice recebe a forma sanitizada que persistiu no
+        # cache, nunca o texto cru do braco.
+        stored = self.cache._docs[doc_id]
         if self.index is not None:
             self._learned_seq += 1
             try:
                 self.index.register(
                     "aprendido", f"doc-{self._learned_seq}",
-                    title=title, body=extracted["text"][:20000],
+                    title=stored["title"], body=stored["body"],
                     links=[])
             except ValueError:
                 pass
@@ -695,9 +773,8 @@ class OfflineBrain:
             if queued in self.pending:
                 self.pending.remove(queued)
         hits = self.cache.search(verdict["query"], now=now) or [
-            {"id": doc_id, "title": title,
-             "body": extracted["text"],
-             "source": f"braco-{arm.kind}:{arm.name}"}]
+            {"id": doc_id, "title": stored["title"],
+             "body": stored["body"], "source": stored["source"]}]
         return self._answer(query, hits, f"braco_{arm.kind}",
                             outbound=True,
                             redactions=verdict["redactions"],
@@ -771,7 +848,8 @@ class OfflineBrain:
                         separators=(",", ":")).encode()).hexdigest()):
             raise ValueError("invalid or tampered brain snapshot")
         brain = cls(index=index,
-                    cache=SemanticCache.import_state(state["cache"]),
+                    cache=SemanticCache.import_state(
+                        state["cache"], sanitizer=sanitizer),
                     arms=arms, sanitizer=sanitizer, model=model,
                     online=False,
                     pending_capacity=state.get("pending_capacity", 1000),
