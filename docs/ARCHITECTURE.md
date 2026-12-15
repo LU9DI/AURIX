@@ -98,7 +98,16 @@ fixture biased toward rare terms (relevant doc has the rare term
 in its title, distractor repeats common terms): current top1
 0/10 MRR 0.500, idf top1 10/10 MRR 1.000. Same result set either
 way. This justifies keeping the experiment, not flipping the
-default without a real-corpus measurement.
+default without a real-corpus measurement. Held-out check
+(2026-12-15, `aurix/evaluation/ranking.py`): deterministic
+labelled synthetic corpus (360 docs, 12 topics, graded qrels from
+the generating topic/subtopic, 48 specific+broad queries) --
+current top1 48/48 MRR 1.000 nDCG@10 0.8938; idf top1 48/48
+MRR 1.000 nDCG@10 0.8922 (0 wins/2 losses/46 ties; other seeds
+-0.0043..+0.0015). Synthetic, not a real-corpus claim, but it
+falsifies "idf always wins": outside the biased fixture idf is
+neutral-to-slightly-worse, so it stays opt-in and the default
+stays `current` pending a real corpus and maintainer decision.
 
 Pre-search sanitization: bare long hex (>=32 chars, incl.
 colon/dash-grouped and 0x-prefixed) is now redacted unless an
