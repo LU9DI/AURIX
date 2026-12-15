@@ -4,6 +4,24 @@
 
 > Status: v0.85.0, active development (pre-1.0). REA CLI investigation commands are allowlisted. Autonomous changes should still be reviewed by a human before merging.
 
+## Vision
+
+AURIX is being built as its own internet: one continuous surface that
+contains, indexes and navigates the content available on the internet,
+with tabs/apps only if the user wants them, and AEGIS as one integrated
+surface/host embedding it — not its container or scope. The brain works
+offline over everything already local (search, navigation, local agents,
+a cache that learns from measured outcomes); the arms go online only
+under the user's standing authority, with privacy sanitization before
+any search or egress, talking to other AIs and moving across apps inside
+authorized scopes. Content can also arrive with no continuous connection
+or return channel (ACL/DTN store-carry-forward, one-way gateway, data
+mule). This is the direction, not a current claim: today the prototype
+serves locally registered content fully offline, refuses external URLs
+fail-closed, and brand-new content must still arrive at some point via a
+connection, peer exchange or file transfer. Full record, guardrails and
+honest limits: [Vision: offline-first peer layer](#vision-offline-first-peer-layer-no-central-api).
+
 ## Goal
 
 Think big: AURIX does not need to beat the best coding agents

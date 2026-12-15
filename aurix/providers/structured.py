@@ -1032,7 +1032,8 @@ class StructuredProvider:
             for hit in sorted(ranked, key=lambda h: -len(str(h.get("text", "")))):
                 key = (str(hit["path"]), hit.get("line"))
                 if key not in seen_keys:
-                    seen_keys.add(key); collapsed.append(hit)
+                    seen_keys.add(key)
+                    collapsed.append(hit)
             ranked = [h for h in ranked if h in collapsed]
             def coverage(hit):
                 hay = (str(hit["path"]) + " "
@@ -1178,13 +1179,12 @@ class StructuredProvider:
             for hit in sorted(ranked, key=lambda h: -len(str(h.get("text", "")))):
                 key = (str(hit["path"]), hit.get("line"))
                 if key not in seen_keys:
-                    seen_keys.add(key); collapsed.append(hit)
+                    seen_keys.add(key)
+                    collapsed.append(hit)
             ranked = [h for h in ranked if h in collapsed]
             # Multi-hop: guarantee the best hit per searched term is cited,
             # then fill with the overall ranking.
             ordered: list[dict[str, object]] = []
-            term_counts = {t: sum(1 for h in ranked if h.get("_term") == t)
-                           for t in searched}
             # Asked literal first: a status/env literal present in hits
             # must not be crowded out by generic-term citations.
             for status_stem in _status_stems(task):
