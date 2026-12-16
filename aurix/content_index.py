@@ -45,6 +45,28 @@ def _tokens(text: str) -> list[str]:
     return _TOKEN_RE.findall(folded.lower())
 
 
+def _edit_distance_capped(a: str, b: str,
+                          max_distance: int) -> int | None:
+    """Levenshtein distance, or None once it exceeds the cap."""
+    if a == b:
+        return 0
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, start=1):
+        current = [i]
+        row_min = i
+        for j, cb in enumerate(b, start=1):
+            current.append(min(
+                previous[j] + 1,
+                current[j - 1] + 1,
+                previous[j - 1] + (ca != cb)))
+            row_min = min(row_min, current[-1])
+        if row_min > max_distance:
+            return None
+        previous = current
+    distance = previous[-1]
+    return distance if distance <= max_distance else None
+
+
 def _validate(source: Any, content_id: Any, title: Any, body: Any,
               links: Any) -> dict[str, Any]:
     if not isinstance(source, str) or not _ID_RE.fullmatch(source):
@@ -193,6 +215,55 @@ class ContentIndex:
             "present_count": len(present),
             "oov_count": len(oov),
         }
+
+    def suggest_terms(self, query: str, *,
+                      limit: int = 3) -> dict[str, list[dict[str, Any]]]:
+        """Did-you-mean for OOV terms, from the real vocabulary only.
+
+        All-OOV queries are the measured residual bottleneck
+        (14/200 holdout, 11/123 reserved; docs/BEIR_NFCORPUS_
+        HOLDOUT.md) and ``search`` honestly returns ``[]`` for
+        them. This helper does not change search or invent
+        relevance: for each out-of-vocabulary term it lists the
+        closest terms that actually exist in the index (bounded
+        Levenshtein distance 1 for terms up to 4 chars, else 2),
+        so a caller may show or apply a correction explicitly.
+        Present terms are omitted; an OOV term with no close
+        vocabulary term maps to ``[]``. Order is deterministic:
+        distance, then document frequency (descending), then
+        term. Bounded work: at most 20 unique query terms, terms
+        over 64 chars get no suggestions, and candidates are
+        pruned by length before any distance computation.
+        """
+        if not isinstance(query, str):
+            raise ValueError("query must be text")
+        if type(limit) is not int or not 1 <= limit <= 10:
+            raise ValueError("limit must be an int in 1..10")
+        terms = list(dict.fromkeys(_tokens(query)))
+        if len(terms) > 20:
+            raise ValueError("query must have at most 20 unique terms")
+        suggestions: dict[str, list[dict[str, Any]]] = {}
+        for term in terms:
+            if self._postings.get(term):
+                continue
+            if len(term) > 64:
+                suggestions[term] = []
+                continue
+            max_distance = 1 if len(term) <= 4 else 2
+            scored = []
+            for candidate, posting in self._postings.items():
+                if abs(len(candidate) - len(term)) > max_distance:
+                    continue
+                distance = _edit_distance_capped(
+                    term, candidate, max_distance)
+                if distance is not None:
+                    scored.append((distance, -len(posting), candidate))
+            scored.sort()
+            suggestions[term] = [
+                {"term": candidate, "distance": distance,
+                 "document_frequency": -neg_df}
+                for distance, neg_df, candidate in scored[:limit]]
+        return suggestions
 
     def search(self, query: str, *, limit: int = 20,
                ranking: str = "current",
