@@ -563,3 +563,31 @@ def test_retrieval_bm25_k1_b_tunable_opt_in_defaults_unchanged():
                    {"bm25": True, "bm25_k1": True}, {"bm25": True, "bm25_b": "x"}):
         with pytest.raises(ValueError, match="bm25"):
             retrieve_memories(store, "auth", scope="s", **kwargs)
+
+
+def test_retrieval_bm25_params_fail_closed_and_empty_corpus():
+    import math
+
+    from aurix.memory.retrieval import retrieve_memories
+
+    class CountingStore:
+        calls = 0
+
+        def search(self, query, *, scope=None, limit=10):
+            type(self).calls += 1
+            return [{"id": 1, "scope": "s", "content": "auth fix"}]
+
+    # Non-finite / non-numeric k1/b fail closed before any store search,
+    # with or without bm25=True (no silent NaN ranking, no coercion).
+    for kwargs in ({"bm25": True, "bm25_k1": math.nan},
+                   {"bm25": True, "bm25_b": math.inf},
+                   {"bm25": True, "bm25_k1": None},
+                   {"bm25_k1": math.nan}, {"bm25_b": -math.inf}):
+        with pytest.raises(ValueError, match="bm25"):
+            retrieve_memories(CountingStore(), "auth", scope="s", **kwargs)
+    assert CountingStore.calls == 0
+    # Empty / tokenless corpus: no division by zero, no invented results.
+    assert retrieve_memories(_StubStore([]), "auth", scope="s", bm25=True) == []
+    tokenless = _StubStore([{"id": 1, "scope": "s", "content": "a b !"},
+                            {"id": 2, "scope": "s", "content": ""}])
+    assert retrieve_memories(tokenless, "auth", scope="s", bm25=True) == []
