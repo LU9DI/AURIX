@@ -1,4 +1,4 @@
-"""Measured retrieval quality: precision/recall/MRR over labelled cases.
+"""Measured retrieval quality: precision/recall/F1/MRR/MAP/nDCG over labelled cases.
 
 Backlog origin: README Roadmap item 5 ("persistent memory and measured
 retrieval quality") and docs/ARCHITECTURE.md ("Add vector search only after
@@ -10,8 +10,41 @@ must beat the lexical baseline on numbers, not on assertion.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
+
+
+def _validate_cases(cases: Any) -> tuple[tuple[str, frozenset[int]], ...]:
+    """Snapshot labelled cases before any search runs.
+
+    Fail-closed upfront: a malformed later case must not let earlier
+    searches run, and a search mutating ``cases`` must not change what
+    later cases/variants are measured on.
+    """
+    if isinstance(cases, (str, bytes, Mapping)) or not isinstance(cases, Sequence):
+        raise ValueError("cases must contain 1-1000 labelled queries")
+    if not cases or len(cases) > 1000:
+        raise ValueError("cases must contain 1-1000 labelled queries")
+    snapshot = []
+    for case in cases:
+        if not isinstance(case, Mapping):
+            raise ValueError("each case must be a mapping with query/relevant")
+        query, relevant = case.get("query"), case.get("relevant")
+        if not isinstance(query, str) or not query.strip() or len(query) > 1000:
+            raise ValueError("each case requires a non-empty query up to 1000 chars")
+        if (
+            not isinstance(relevant, (list, tuple, set, frozenset))
+            or not relevant
+            or len(relevant) > 1000
+            or any(isinstance(i, bool) or not isinstance(i, int) or i < 1 for i in relevant)
+            or len(set(relevant)) != len(relevant)
+        ):
+            raise ValueError(
+                f"Case {query!r}: relevant must be 1-1000 unique positive integer ids"
+            )
+        snapshot.append((query, frozenset(relevant)))
+    return tuple(snapshot)
 
 
 def evaluate_retrieval(
@@ -24,47 +57,83 @@ def evaluate_retrieval(
 
     Each case: {"query": str, "relevant": [ids]}. Metrics per case and
     averaged: precision@k, recall@k, reciprocal rank of the first relevant
-    hit, and hit@k. Duplicate ids in a ranking count once, at first rank.
+    hit, hit@k, F1@k, and average precision@k (mean: MAP@k). F1@k is the
+    per-case harmonic mean of precision@k and recall@k (0 when no hits),
+    macro-averaged over cases -- not the harmonic mean of the averaged
+    precision/recall, so a case scoring 0 is not hidden by the others.
+    AP@k averages
+    precision at each hit rank over all relevant ids, so relevant ids
+    beyond k still penalise it, unlike nDCG@k's k-capped ideal.
+    Duplicate ids in a ranking count once, at first rank.
     """
     if not callable(search):
         raise ValueError("search must be callable")
     if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= 100:
         raise ValueError("k must be an integer between 1 and 100")
-    if not cases or len(cases) > 1000:
-        raise ValueError("cases must contain 1-1000 labelled queries")
+    snapshot = _validate_cases(cases)
     per_case: list[dict[str, Any]] = []
-    for case in cases:
-        query = case.get("query")
-        relevant = case.get("relevant")
-        if not isinstance(query, str) or not query.strip():
-            raise ValueError("each case requires a non-empty query")
-        if (
-            not isinstance(relevant, (list, tuple, set))
-            or not relevant
-            or any(isinstance(i, bool) or not isinstance(i, int) for i in relevant)
-        ):
-            raise ValueError(f"Case {query!r}: relevant must be non-empty integer ids")
-        relevant_set = set(relevant)
+    for query, relevant_set in snapshot:
         ranked: list[int] = []
-        for record_id in search(query, k):
-            if record_id not in ranked:
+        seen: set[int] = set()
+        # Bound raw consumption: a search returning an unbounded or
+        # malformed ranking must fail loudly, not hang or silently
+        # score non-integer ids (e.g. True == 1) as hits.
+        returned = search(query, k)
+        if isinstance(returned, (str, bytes)):
+            raise ValueError(f"Case {query!r}: search must return integer ids")
+        try:
+            iterator = iter(returned)
+        except TypeError:
+            raise ValueError(
+                f"Case {query!r}: search must return integer ids"
+            ) from None
+        for raw_count, record_id in enumerate(iterator, start=1):
+            if raw_count > 10_000:
+                raise ValueError(
+                    f"Case {query!r}: search returned over 10000 ids"
+                )
+            if isinstance(record_id, bool) or not isinstance(record_id, int) or record_id < 1:
+                raise ValueError(
+                    f"Case {query!r}: search must return integer ids"
+                )
+            if record_id not in seen:
+                seen.add(record_id)
                 ranked.append(record_id)
         top = ranked[:k]
         hits = [record_id for record_id in top if record_id in relevant_set]
+        precision = len(hits) / k
+        recall = len(hits) / len(relevant_set)
+        f1 = 2 * precision * recall / (precision + recall) if hits else 0.0
         first_rank = next(
             (rank for rank, record_id in enumerate(top, start=1)
              if record_id in relevant_set),
             None,
+        )
+        dcg = sum(
+            1.0 / math.log2(rank + 1)
+            for rank, record_id in enumerate(top, start=1)
+            if record_id in relevant_set
+        )
+        hit_ranks = [r for r, i in enumerate(top, 1) if i in relevant_set]
+        average_precision = (
+            sum(n / rank for n, rank in enumerate(hit_ranks, 1)) / len(relevant_set)
+        )
+        ideal = sum(
+            1.0 / math.log2(rank + 1)
+            for rank in range(1, min(k, len(relevant_set)) + 1)
         )
         per_case.append(
             {
                 "query": query,
                 "relevant": sorted(relevant_set),
                 "ranked": top,
-                "precision_at_k": len(hits) / k,
-                "recall_at_k": len(hits) / len(relevant_set),
+                "precision_at_k": precision,
+                "recall_at_k": recall,
+                "f1_at_k": f1,
                 "reciprocal_rank": 1.0 / first_rank if first_rank else 0.0,
                 "hit_at_k": bool(hits),
+                "ndcg_at_k": dcg / ideal if ideal else 0.0,
+                "average_precision_at_k": average_precision,
             }
         )
     count = len(per_case)
@@ -73,19 +142,124 @@ def evaluate_retrieval(
         "cases": count,
         "precision_at_k": round(sum(c["precision_at_k"] for c in per_case) / count, 4),
         "recall_at_k": round(sum(c["recall_at_k"] for c in per_case) / count, 4),
+        "f1_at_k": round(sum(c["f1_at_k"] for c in per_case) / count, 4),
         "mrr": round(sum(c["reciprocal_rank"] for c in per_case) / count, 4),
         "hit_rate_at_k": round(sum(c["hit_at_k"] for c in per_case) / count, 4),
+        "ndcg_at_k": round(sum(c["ndcg_at_k"] for c in per_case) / count, 4),
+        "map_at_k": round(
+            sum(c["average_precision_at_k"] for c in per_case) / count, 4
+        ),
         "per_case": [
             {
                 **case,
                 "precision_at_k": round(case["precision_at_k"], 4),
                 "recall_at_k": round(case["recall_at_k"], 4),
+                "f1_at_k": round(case["f1_at_k"], 4),
                 "reciprocal_rank": round(case["reciprocal_rank"], 4),
+                "ndcg_at_k": round(case["ndcg_at_k"], 4),
+                "average_precision_at_k": round(case["average_precision_at_k"], 4),
             }
             for case in per_case
         ],
         "limitations": [
             "Labelled cases are only as representative as their author; "
             "small synthetic sets measure the harness, not production quality.",
+        ],
+    }
+
+
+_METRICS = (
+    "precision_at_k", "recall_at_k", "f1_at_k", "mrr", "hit_rate_at_k",
+    "ndcg_at_k", "map_at_k",
+)
+# Aggregate metric -> per-case key in evaluate_retrieval reports.
+_PER_CASE_KEY = {
+    "mrr": "reciprocal_rank",
+    "hit_rate_at_k": "hit_at_k",
+    "map_at_k": "average_precision_at_k",
+}
+
+
+def _per_case_outcomes(report: dict, base: dict) -> dict[str, dict[str, int]]:
+    """Win/loss/tie counts per metric vs baseline, case by case.
+
+    A positive mean delta can hide regressions on most cases (one big
+    win outweighing many small losses); promotion decisions need both.
+    Compared on the reported (rounded) per-case values, so ties match
+    what a reader sees in ``per_case``.
+    """
+    outcomes = {}
+    for metric in _METRICS:
+        key = _PER_CASE_KEY.get(metric, metric)
+        wins = losses = ties = 0
+        for case, base_case in zip(report["per_case"], base["per_case"], strict=True):
+            diff = float(case[key]) - float(base_case[key])
+            if diff > 0:
+                wins += 1
+            elif diff < 0:
+                losses += 1
+            else:
+                ties += 1
+        outcomes[metric] = {"wins": wins, "losses": losses, "ties": ties}
+    return outcomes
+
+
+def compare_rankings(
+    variants: Mapping[str, Callable[[str, int], Sequence[int]]],
+    cases: Sequence[Mapping[str, Any]],
+    *,
+    k: int = 5,
+    baseline: str | None = None,
+) -> dict[str, Any]:
+    """Measure named ranking variants on the same labelled cases.
+
+    Prerequisite for promoting any opt-in ranking (e.g. BM25) to default:
+    variants run through the identical ``evaluate_retrieval`` harness and
+    deltas are reported against ``baseline`` (first variant by default).
+    This only measures; it never changes a default. A win on synthetic
+    cases is not evidence for promotion -- that needs a real labelled
+    corpus from the maintainer, stated in ``limitations``.
+    """
+    if not isinstance(variants, Mapping) or not 2 <= len(variants) <= 10:
+        raise ValueError("variants must map 2-10 names to search callables")
+    for name, search in variants.items():
+        if not isinstance(name, str) or not name.strip() or len(name) > 64:
+            raise ValueError("variant names must be non-empty strings up to 64 chars")
+        if not callable(search):
+            raise ValueError(f"variant {name!r}: search must be callable")
+    # Snapshot (name, callable) pairs before any search runs: a variant
+    # mutating the caller's mapping must not replace/delete a later
+    # variant, or the comparison measures callables never validated.
+    frozen_variants = tuple(variants.items())
+    names = [name for name, _ in frozen_variants]
+    if baseline is None:
+        baseline = names[0]
+    elif not isinstance(baseline, str) or baseline not in names:
+        raise ValueError("baseline must name one of the variants")
+    frozen = [{"query": q, "relevant": sorted(r)} for q, r in _validate_cases(cases)]
+    reports = {
+        name: evaluate_retrieval(search, frozen, k=k)
+        for name, search in frozen_variants
+    }
+    base = reports[baseline]
+    return {
+        "k": k,
+        "cases": base["cases"],
+        "baseline": baseline,
+        "variants": {
+            name: {
+                **{metric: reports[name][metric] for metric in _METRICS},
+                "delta_vs_baseline": {
+                    metric: round(reports[name][metric] - base[metric], 4)
+                    for metric in _METRICS
+                },
+                "per_case_vs_baseline": _per_case_outcomes(reports[name], base),
+            }
+            for name in names
+        },
+        "limitations": [
+            *base["limitations"],
+            "Deltas on synthetic cases do not justify changing the default "
+            "ranking; promotion requires a real labelled corpus.",
         ],
     }

@@ -283,3 +283,456 @@ def test_candidate_limit_beyond_100_reaches_oldest_records(tmp_path):
         memory, "xylophone quasar", scope="repo:demo", candidate_limit=500
     )
     assert [r["id"] for r in wide] == [oldest_id]
+
+
+def test_retrieval_evaluation_duplicates_count_once():
+    from aurix.memory.retrieval import evaluate_retrieval
+
+    metrics = evaluate_retrieval([{"id": 1}, {"id": 1}, {"id": 1}], {1}, k=3)
+    assert metrics["recall_at_3"] == 1.0
+    assert metrics["relevant_found"] == 1
+    assert metrics["precision_at_3"] == round(1 / 3, 4)
+    # Dedup before top-k, matching the evaluation harness: id 2 is rank 2.
+    metrics = evaluate_retrieval([{"id": 1}, {"id": 1}, {"id": 2}], {2}, k=2)
+    assert metrics["recall_at_2"] == 1.0
+    assert metrics["reciprocal_rank"] == 0.5
+    for results, relevant, k in (
+        ([{"id": True}], {1}, 1),
+        ([{"id": 1}], {True}, 1),
+        (["x"], {1}, 1),
+        (None, {1}, 1),
+        ([{"id": 1}], "1", 1),
+        ([{"id": 1}], {1}, 2.5),
+        ([{"id": 1}], {1}, True),
+    ):
+        with pytest.raises(ValueError):
+            evaluate_retrieval(results, relevant, k=k)
+
+
+class _StubStore:
+    def __init__(self, records):
+        self.records = records
+
+    def search(self, query, *, scope=None, limit=10):
+        return self.records
+
+
+def test_retrieval_dedupes_duplicate_ids_keeping_best():
+    from aurix.memory.retrieval import retrieve_memories
+
+    store = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth only"},
+        {"id": 1, "scope": "s", "content": "auth regression"},
+        {"id": 2, "scope": "s", "content": "auth other"},
+    ])
+    results = retrieve_memories(store, "auth regression", scope="s", limit=2)
+    # Best occurrence of id 1 wins; the duplicate frees its limit slot for id 2.
+    assert [r["id"] for r in results] == [1, 2]
+    assert results[0]["content"] == "auth regression"
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        "nope",
+        None,
+        [{"id": 1, "content": "auth"}, 42],
+        [{"id": True, "content": "auth"}],
+        [{"content": "auth"}],
+        [{"id": 1, "content": 123}],
+        [{"id": 1}],
+        [{"id": 1, "scope": "other", "content": "auth"}],
+    ],
+)
+def test_retrieval_rejects_malformed_store_output(records):
+    from aurix.memory.retrieval import retrieve_memories
+
+    with pytest.raises(ValueError):
+        retrieve_memories(_StubStore(records), "auth", scope="s")
+
+
+def test_retrieval_rejects_store_output_over_candidate_limit():
+    from aurix.memory.retrieval import retrieve_memories
+
+    store = _StubStore([{"id": i, "content": "auth"} for i in range(3)])
+    with pytest.raises(ValueError, match="candidate_limit"):
+        retrieve_memories(store, "auth", scope="s", limit=1, candidate_limit=2)
+
+
+def test_retrieval_rejects_malformed_parameters_before_search():
+    from aurix.memory.retrieval import retrieve_memories
+
+    class CountingStore:
+        calls = 0
+
+        def search(self, query, *, scope=None, limit=10):
+            type(self).calls += 1
+            return [{"id": 1, "scope": "s", "content": "auth regression"}]
+
+    store = CountingStore()
+    bad_kwargs = [
+        {"limit": True}, {"limit": "1"}, {"limit": 1.9}, {"limit": None},
+        {"candidate_limit": "10"}, {"candidate_limit": float("inf")},
+        {"max_content_chars": 100.0}, {"lexical_weight": "0.5"},
+        {"lexical_weight": True}, {"min_score": "0"}, {"min_score": None},
+        {"pt_en_expansion": "false"}, {"pt_en_expansion": 1},
+        {"embedder": object()}, {"embedder": type("E", (), {"embed": 1})()},
+        {"embed_chunk_chars": "100"},
+    ]
+    for kwargs in bad_kwargs:
+        with pytest.raises(ValueError):
+            retrieve_memories(store, "auth", scope="s", **kwargs)
+    for bad_store, bad_query in [(None, "auth"), (object(), "auth"), (store, None), (store, 123)]:
+        with pytest.raises(ValueError):
+            retrieve_memories(bad_store, bad_query, scope="s")
+    assert CountingStore.calls == 0  # fail closed: store never touched
+    # Historical clamping / int-as-float behaviour is preserved.
+    assert retrieve_memories(store, "auth", scope="s", limit=0, lexical_weight=1, min_score=0)
+    assert retrieve_memories(store, "auth", scope="s", limit=999)[0]["id"] == 1
+
+
+def test_retrieval_accepts_falsy_embedder():
+    from aurix.memory.retrieval import retrieve_memories
+
+    class FalsyEmbedder:
+        def __bool__(self):
+            return False
+
+        def embed(self, text):
+            return [1.0, 0.0]
+
+    store = _StubStore([{"id": 1, "scope": "s", "content": "auth regression"}])
+    results = retrieve_memories(store, "auth", scope="s", embedder=FalsyEmbedder())
+    assert results[0]["retrieval_mode"] == "hybrid"
+
+
+@pytest.mark.parametrize(
+    "bad_vector",
+    [
+        "12", b"12", bytearray(b"12"), memoryview(b"12"), {"a": 1.0}, {1.0, 0.0},
+        [True, 0.0], ["1.0", 0.0], [None, 0.0], [10**400, 0], 1.0, None,
+    ],
+)
+def test_hybrid_retrieval_rejects_coerced_embeddings_fail_closed(bad_vector):
+    # Regression: float() coerced "12"->(1,2), True->1.0, "1.0"->1.0, so a
+    # malformed embedder ranked on invented numbers instead of failing.
+    from aurix.memory.retrieval import retrieve_memories
+
+    class BadQueryEmbedder:
+        def embed(self, text):
+            return bad_vector
+
+    class BadDocumentEmbedder:
+        def embed(self, text):
+            return [1.0, 0.0] if text == "auth" else bad_vector
+
+    store = _StubStore([{"id": 1, "scope": "s", "content": "auth regression"}])
+    for embedder in (BadQueryEmbedder(), BadDocumentEmbedder()):
+        with pytest.raises(ValueError, match="embedding"):
+            retrieve_memories(store, "auth", scope="s", embedder=embedder)
+    # Genuine numeric sequences (ints included) keep working unchanged.
+    class IntEmbedder:
+        def embed(self, text):
+            return (1, 0)
+
+    assert retrieve_memories(store, "auth", scope="s", embedder=IntEmbedder())
+
+
+def test_hybrid_retrieval_bounds_embedding_dimensions_fail_closed():
+    # Regression: tuple(value) materialised a huge/infinite embedder
+    # iterable unbounded (hang/OOM) before validation; cap is 8192 dims,
+    # as in the hash embedder, and consumption must stop at the cap.
+    from aurix.memory.retrieval import retrieve_memories
+
+    consumed = 0
+
+    def endless():
+        nonlocal consumed
+        while True:
+            consumed += 1
+            yield 1.0
+
+    class EndlessEmbedder:
+        def embed(self, text):
+            return endless()
+
+    store = _StubStore([{"id": 1, "scope": "s", "content": "auth regression"}])
+    with pytest.raises(ValueError, match="8192"):
+        retrieve_memories(store, "auth", scope="s", embedder=EndlessEmbedder())
+    assert consumed <= 8193
+
+    class MaxEmbedder:
+        def embed(self, text):
+            return [1.0] + [0.0] * 8191
+
+    assert retrieve_memories(store, "auth", scope="s", embedder=MaxEmbedder())
+
+
+def test_hybrid_cosine_is_overflow_safe_for_huge_finite_embeddings():
+    # Regression: squaring ~1e308 components overflowed the norm to inf,
+    # similarity became NaN and the clamp reported semantic_score 1.0
+    # (perfect) even for an orthogonal document.
+    from aurix.memory.retrieval import retrieve_memories
+
+    class HugeEmbedder:
+        def embed(self, text):
+            return [1e308, 0.0] if text == "auth" else [0.0, 1e308]
+
+    store = _StubStore([{"id": 1, "scope": "s", "content": "auth regression"}])
+    results = retrieve_memories(store, "auth", scope="s", embedder=HugeEmbedder())
+    assert results[0]["semantic_score"] == 0.5  # orthogonal -> mapped cosine 0
+
+    class HugeSameEmbedder:
+        def embed(self, text):
+            return [1e308, 1e308]
+
+    results = retrieve_memories(store, "auth", scope="s", embedder=HugeSameEmbedder())
+    assert results[0]["semantic_score"] == 1.0
+
+
+@pytest.mark.parametrize("bad_scope", ["", "   ", 123, True, b"repo:one"])
+def test_memory_store_rejects_malformed_scope_fail_closed(tmp_path, bad_scope):
+    # Regression: search(scope="") was falsy-checked and returned every
+    # scope; malformed scope must raise before any read or deletion.
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    record_id = memory.add("repo:one", "alpha memory")
+    memory.add("repo:two", "alpha secret")
+    with pytest.raises(ValueError, match="scope"):
+        memory.search("alpha", scope=bad_scope)
+    with pytest.raises(ValueError, match="scope"):
+        memory.delete(record_id, scope=bad_scope)
+    with pytest.raises(ValueError, match="scope"):
+        memory.purge_expired(scope=bad_scope)
+    with pytest.raises(ValueError, match="scope"):
+        memory.clear(scope=bad_scope)
+    assert len(memory.search("alpha")) == 2  # nothing read widened/deleted
+
+
+@pytest.mark.parametrize("bad_query,bad_limit", [(123, 10), (None, 10), ("alpha", "1"),
+                                                 ("alpha", True), ("alpha", 1.9), ("alpha", None)])
+def test_memory_search_rejects_malformed_query_and_limit(tmp_path, bad_query, bad_limit):
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    memory.add("repo:one", "alpha memory")
+    with pytest.raises(ValueError):
+        memory.search(bad_query, limit=bad_limit)
+    # Historical clamping of valid ints is preserved.
+    assert len(memory.search("alpha", limit=0)) == 1
+    assert len(memory.search("alpha", limit=10_000)) == 1
+
+
+def test_postgres_store_validates_before_connecting():
+    # No DB needed: malformed params raise ValueError, never reach _connect.
+    from aurix.memory.postgres import PostgresMemory
+
+    store = PostgresMemory.__new__(PostgresMemory)
+    for call in (
+        lambda: store.search("alpha", scope=""),
+        lambda: store.search(123),
+        lambda: store.search("alpha", limit="1"),
+        lambda: store.delete(1, scope=""),
+        lambda: store.purge_expired(scope=123),
+        lambda: store.clear(scope="   "),
+    ):
+        with pytest.raises(ValueError):
+            call()
+
+
+@pytest.mark.parametrize("bad_metadata", [
+    {"x": float("nan")}, {"x": float("inf")}, {"x": [{"y": float("-inf")}]},
+    {1: "a"}, {True: "a"}, {"x": b"a"}, {"x": {1, 2}}, {"x": object()},
+])
+def test_memory_add_rejects_non_json_metadata_fail_closed(tmp_path, bad_metadata):
+    # Regression: NaN/Infinity were stored by SQLite as invalid JSON tokens
+    # (Postgres jsonb rejects them), non-string keys were silently coerced,
+    # and bytes/set crashed with TypeError after validation passed.
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    with pytest.raises(ValueError, match="metadata"):
+        memory.add("repo:one", "alpha memory", bad_metadata)
+    assert memory.search("alpha") == []  # nothing persisted
+    cyclic = {}
+    cyclic["self"] = cyclic
+    with pytest.raises(ValueError, match="metadata"):
+        memory.add("repo:one", "alpha memory", cyclic)
+
+
+def test_memory_add_preserves_valid_json_metadata(tmp_path):
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    metadata = {"kind": "fact", "confidence": 1, "tags": ("a", "b"),
+                "nested": {"n": 2, "ok": True, "none": None}}
+    memory.add("repo:one", "alpha memory", metadata)
+    stored = memory.search("alpha")[0]["metadata"]
+    assert stored == {"kind": "fact", "confidence": 1.0, "tags": ["a", "b"],
+                      "nested": {"n": 2, "ok": True, "none": None}}
+
+
+def test_retrieval_bm25_opt_in_ranks_rare_term_and_length():
+    from aurix.memory.retrieval import retrieve_memories
+
+    # "common" in most records (low IDF), "rare" in one; ids 1-2 each match
+    # one query term, so coverage scoring ties and recency puts id 2 first.
+    store = _StubStore([
+        {"id": 1, "scope": "s", "content": "rare finding noted"},
+        {"id": 2, "scope": "s", "content": "common filler words here"},
+        {"id": 3, "scope": "s", "content": "common other stuff entirely"},
+        {"id": 4, "scope": "s", "content": "common more unrelated text"},
+    ])
+    default = retrieve_memories(store, "rare common", scope="s")
+    assert default[0]["id"] == 4  # tie broken by recency and "bm25_score" not in default[0]
+    ranked = retrieve_memories(store, "rare common", scope="s", bm25=True)
+    assert ranked[0]["id"] == 1  # rare term outweighs common-only match
+    assert ranked[0]["bm25_score"] > ranked[1]["bm25_score"] > 0
+    assert all(0 < r["lexical_score"] <= 1.25 for r in ranked)
+    # Length normalisation: same tf, shorter record scores higher.
+    store2 = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth " + "filler " * 40},
+        {"id": 2, "scope": "s", "content": "auth fix"},
+        {"id": 3, "scope": "s", "content": "unrelated record text"},
+    ])
+    assert retrieve_memories(store2, "auth", scope="s", bm25=True)[0]["id"] == 2
+    # TF saturates: 20x repetition scores < 3x a single mention, not 20x.
+    store3 = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth " * 20},
+        {"id": 2, "scope": "s", "content": "auth " + "filler " * 19},
+        {"id": 3, "scope": "s", "content": "unrelated record text here"},
+    ])
+    r = {x["id"]: x for x in retrieve_memories(store3, "auth", scope="s", bm25=True)}
+    assert r[2]["bm25_score"] < r[1]["bm25_score"] < 3 * r[2]["bm25_score"]
+
+
+def test_retrieval_bm25_rejects_non_bool_before_search():
+    from aurix.memory.retrieval import retrieve_memories
+
+    class CountingStore:
+        calls = 0
+
+        def search(self, query, *, scope=None, limit=10):
+            type(self).calls += 1
+            return [{"id": 1, "scope": "s", "content": "auth"}]
+
+    for bad in ("true", 1, None):
+        with pytest.raises(ValueError, match="bm25 must be a boolean"):
+            retrieve_memories(CountingStore(), "auth", scope="s", bm25=bad)
+    assert CountingStore.calls == 0
+
+
+def test_retrieval_bm25_k1_b_tunable_opt_in_defaults_unchanged():
+    from aurix.memory.retrieval import retrieve_memories
+
+    store = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth " + "filler " * 40},
+        {"id": 2, "scope": "s", "content": "auth fix"},
+        {"id": 3, "scope": "s", "content": "unrelated record text"},
+    ])
+    base = retrieve_memories(store, "auth", scope="s", bm25=True)
+    explicit = retrieve_memories(store, "auth", scope="s", bm25=True,
+                                 bm25_k1=1.5, bm25_b=0.75)
+    assert [(r["id"], r["bm25_score"]) for r in base] == \
+        [(r["id"], r["bm25_score"]) for r in explicit]
+    # b=0 disables length normalisation: equal tf -> equal raw score.
+    no_len = {r["id"]: r["bm25_score"] for r in retrieve_memories(
+        store, "auth", scope="s", bm25=True, bm25_b=0.0)}
+    assert no_len[1] == no_len[2] > 0
+    # k1=0: tf beyond first mention adds nothing (score == idf).
+    store_tf = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth auth auth"},
+        {"id": 2, "scope": "s", "content": "auth other words"},
+        {"id": 3, "scope": "s", "content": "unrelated record text"},
+    ])
+    flat = {r["id"]: r["bm25_score"] for r in retrieve_memories(
+        store_tf, "auth", scope="s", bm25=True, bm25_k1=0.0, bm25_b=0.0)}
+    assert flat[1] == flat[2] > 0
+    # Non-default params without bm25, and out-of-range, fail before search.
+    for kwargs in ({"bm25_k1": 1.0}, {"bm25_b": 0.5},
+                   {"bm25": True, "bm25_k1": 3.1}, {"bm25": True, "bm25_b": -0.1},
+                   {"bm25": True, "bm25_k1": True}, {"bm25": True, "bm25_b": "x"}):
+        with pytest.raises(ValueError, match="bm25"):
+            retrieve_memories(store, "auth", scope="s", **kwargs)
+
+
+def test_retrieval_bm25_params_fail_closed_and_empty_corpus():
+    import math
+
+    from aurix.memory.retrieval import retrieve_memories
+
+    class CountingStore:
+        calls = 0
+
+        def search(self, query, *, scope=None, limit=10):
+            type(self).calls += 1
+            return [{"id": 1, "scope": "s", "content": "auth fix"}]
+
+    # Non-finite / non-numeric k1/b fail closed before any store search,
+    # with or without bm25=True (no silent NaN ranking, no coercion).
+    for kwargs in ({"bm25": True, "bm25_k1": math.nan},
+                   {"bm25": True, "bm25_b": math.inf},
+                   {"bm25": True, "bm25_k1": None},
+                   {"bm25_k1": math.nan}, {"bm25_b": -math.inf}):
+        with pytest.raises(ValueError, match="bm25"):
+            retrieve_memories(CountingStore(), "auth", scope="s", **kwargs)
+    assert CountingStore.calls == 0
+    # Empty / tokenless corpus: no division by zero, no invented results.
+    assert retrieve_memories(_StubStore([]), "auth", scope="s", bm25=True) == []
+    tokenless = _StubStore([{"id": 1, "scope": "s", "content": "a b !"},
+                            {"id": 2, "scope": "s", "content": ""}])
+    assert retrieve_memories(tokenless, "auth", scope="s", bm25=True) == []
+
+
+def test_retrieval_bounds_query_and_candidate_content_fail_closed():
+    # Regression: dims/candidates were capped but text was not, so an
+    # unbounded query or 500 huge candidate records were tokenised (and
+    # embedded) whole before any limit applied -- hang/OOM, not bounded.
+    from aurix.memory.retrieval import retrieve_memories
+
+    class CountingStore:
+        calls = 0
+
+        def search(self, query, *, scope=None, limit=10):
+            type(self).calls += 1
+            return [{"id": 1, "scope": "s", "content": "auth fix"}]
+
+    with pytest.raises(ValueError, match="10000"):
+        retrieve_memories(CountingStore(), "auth " * 2001, scope="s")
+    assert CountingStore.calls == 0  # oversized query: store never touched
+    # Boundary query (exactly 10000 chars) and normal ranking unchanged.
+    assert retrieve_memories(CountingStore(), "auth " * 2000, scope="s")
+    huge = _StubStore([{"id": 1, "scope": "s", "content": "auth " * 200_001}])
+    with pytest.raises(ValueError, match="1000000"):
+        retrieve_memories(huge, "auth", scope="s")
+    # Aggregate cap: each record under 1M, total over 10M.
+    many = _StubStore([
+        {"id": i, "scope": "s", "content": "auth " * 190_000} for i in range(11)
+    ])
+    with pytest.raises(ValueError, match="10000000"):
+        retrieve_memories(many, "auth", scope="s", candidate_limit=50)
+
+
+def test_retrieval_bm25_df_tf_exact_and_bounded_at_scale():
+    # Regression: df used list membership and tf list.count, i.e.
+    # O(query_tokens x candidates x doc_tokens) inside the text caps.
+    # Set/Counter lookups must give byte-identical scores (repeated terms
+    # included) and stay correct for a wide query over many long docs.
+    import math
+
+    from aurix.memory.retrieval import retrieve_memories
+
+    store = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth auth auth beta"},
+        {"id": 2, "scope": "s", "content": "auth beta beta"},
+        {"id": 3, "scope": "s", "content": "gamma delta"},
+    ])
+    ranked = {r["id"]: r for r in retrieve_memories(store, "auth beta", scope="s", bm25=True)}
+    idf = math.log(1.6)  # df=2 of 3 for both terms
+    expected1 = idf * (7.5 / 4.875 + 2.5 / 2.875)  # avgdl=3, norm=1.25
+    assert ranked[1]["bm25_score"] == round(expected1, 4)
+    assert ranked[2]["bm25_score"] > ranked[1]["bm25_score"] > 0  # length norm
+    assert 3 not in ranked
+
+    docs = [
+        {"id": i, "scope": "s",
+         "content": " ".join(f"filler{j}" for j in range(1000)) + (" needle" if i == 7 else "")}
+        for i in range(100)
+    ]
+    wide_query = " ".join(f"absent{j}" for j in range(500)) + " needle"
+    top = retrieve_memories(_StubStore(docs), wide_query, scope="s",
+                            bm25=True, candidate_limit=100)
+    assert [r["id"] for r in top] == [7]
