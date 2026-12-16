@@ -18,7 +18,9 @@ Manifest shape (JSON, exact keys everywhere, no extras)::
                     "license": "<SPDX id from the allowlist>",
                     "retrieved": "YYYY-MM-DD",
                     "held_out": true,
-                    "qrels_independent": true},
+                    "qrels_independent": true,
+                    "consent_basis": "public-license"  # optional
+                   },
      "sha256": "<digest of canonical entries+queries>",
      "entries": [{"source", "id", "title", "body", "links"}...],
      "queries": [{"query": "...", "qrels": {"<entry id>": 0..2}}...]}
@@ -34,6 +36,24 @@ qrels (and ``evaluate``) key relevance by id alone. Grades are
 loaded as declared (0..2); binary-relevance datasets keep grade 1
 and the grade-2 metrics in ``evaluate`` then read as zero -- the
 loader does not remap judgments to flatter a ranking.
+
+Intake hardening (2026-12-16): provenance may declare a
+``consent_basis`` -- ``public-license`` (default; SPDX allowlist
++ https source), ``maintainer-owned`` or ``explicit-consent``
+(each pinned to its ``LicenseRef-*`` licence id, source may be
+``local:maintainer-supplied`` instead of a URL). Any mismatched
+combination refuses the corpus: a private corpus cannot pose as
+publicly licensed, nor a public one hide behind consent. Entry
+and query text is privacy-scanned (e-mail, formatted CPF,
+credential-shaped strings); a hit refuses the whole corpus
+without echoing the matched value -- redact before intake, the
+loader never silently rewrites evidence. ``split_queries``
+derives a deterministic dev/held-out split from the normalised
+query text so the held-out side is reproducible and duplicate
+queries cannot leak across sides. ``promotion_gate`` is the
+pre-registered BM25-vs-current decision gate, including minimum
+corpus size, so a handful of queries cannot "pass" promotion
+criteria by noise. None of this promotes anything.
 """
 
 from __future__ import annotations
@@ -60,6 +80,14 @@ _LICENSE_ALLOWLIST = {
     "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-4.0",
     "CC-BY-SA-4.0", "CC0-1.0", "MIT", "ODbL-1.0",
 }
+# Consent bases for a corpus that is not a public dataset. Each is
+# pinned to one licence id so the basis cannot be mixed with a
+# public SPDX id (or vice versa) to blur provenance.
+_CONSENT_LICENSES = {
+    "maintainer-owned": "LicenseRef-Maintainer-Owned",
+    "explicit-consent": "LicenseRef-Explicit-Consent",
+}
+_LOCAL_SOURCE = "local:maintainer-supplied"
 _CREDENTIAL_KEYS = {
     "api_key", "apikey", "password", "passwd", "token", "secret",
     "authorization", "cookie", "cookies", "credential", "credentials",
@@ -69,6 +97,29 @@ _TOP_KEYS = {"version", "kind", "provenance", "sha256",
 _PROVENANCE_KEYS = {"source", "source_url", "license", "retrieved",
                     "held_out", "qrels_independent"}
 _ENTRY_KEYS = {"source", "id", "title", "body", "links"}
+
+# Privacy scan: shapes that must never ride into a ranking corpus.
+# Deliberately narrow (formatted CPF, not any 11 digits; token
+# prefixes with a long tail) so ordinary text is not refused, and
+# the refusal names only the pattern kind and location -- never
+# the matched value, which would copy the secret into logs.
+_PRIVACY_PATTERNS = (
+    ("email", re.compile(
+        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
+    ("cpf", re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")),
+    ("credential", re.compile(
+        r"(?:sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}"
+        r"|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}"
+        r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+        r"|Bearer\s+[A-Za-z0-9._-]{16,}"
+        r"|https://[^/\s:@]+:[^/\s:@]+@)")),
+)
+
+# Pre-registered promotion gate minimums (docs/RANKING_IDF_DECISION
+# criteria 1-3 plus size): below these, a delta is anecdote, not
+# evidence, whatever its sign.
+MIN_GATE_QUERIES = 50
+MIN_GATE_DOCUMENTS = 200
 
 
 def corpus_digest(entries: Any, queries: Any) -> str:
@@ -86,21 +137,36 @@ def corpus_digest(entries: Any, queries: Any) -> str:
 
 
 def _check_provenance(raw: Any) -> dict[str, Any]:
-    if not isinstance(raw, dict) or set(raw) != _PROVENANCE_KEYS:
+    if not isinstance(raw, dict) or not (
+            set(raw) == _PROVENANCE_KEYS
+            or set(raw) == _PROVENANCE_KEYS | {"consent_basis"}):
         raise ValueError("corpus provenance has unknown/missing fields")
     source = raw["source"]
     if not isinstance(source, str) or not 1 <= len(source.strip()) <= 200:
         raise ValueError("corpus provenance source must be named")
+    basis = raw.get("consent_basis", "public-license")
     url = raw["source_url"]
-    parsed = urlparse(url) if isinstance(url, str) else None
-    if parsed is None or parsed.scheme != "https" or not parsed.hostname \
-            or parsed.username or parsed.password or len(url) > 500:
-        raise ValueError(
-            "corpus source_url must be a credential-free https URL")
-    if raw["license"] not in _LICENSE_ALLOWLIST:
-        raise ValueError(
-            "corpus license is not in the allowlist; refusing "
-            "(maintainer must verify/extend deliberately)")
+    if basis == "public-license":
+        if raw["license"] not in _LICENSE_ALLOWLIST:
+            raise ValueError(
+                "corpus license is not in the allowlist; refusing "
+                "(maintainer must verify/extend deliberately)")
+    elif basis in _CONSENT_LICENSES:
+        if raw["license"] != _CONSENT_LICENSES[basis]:
+            raise ValueError(
+                "corpus consent_basis/license mismatch; refusing "
+                "(private consent must declare its LicenseRef id)")
+    else:
+        raise ValueError("corpus consent_basis is not recognised")
+    if url == _LOCAL_SOURCE and basis != "public-license":
+        pass  # maintainer-supplied local corpus: no public URL
+    else:
+        parsed = urlparse(url) if isinstance(url, str) else None
+        if parsed is None or parsed.scheme != "https" \
+                or not parsed.hostname \
+                or parsed.username or parsed.password or len(url) > 500:
+            raise ValueError(
+                "corpus source_url must be a credential-free https URL")
     try:
         retrieved = datetime.date.fromisoformat(raw["retrieved"])
     except (TypeError, ValueError) as exc:
@@ -118,16 +184,28 @@ def _check_provenance(raw: Any) -> dict[str, Any]:
     return dict(raw)
 
 
+def _privacy_scan(text: Any, where: str) -> None:
+    if not isinstance(text, str):
+        return  # type validation elsewhere refuses non-text
+    for kind, pattern in _PRIVACY_PATTERNS:
+        if pattern.search(text):
+            raise ValueError(
+                f"corpus privacy scan refused: {kind} pattern in "
+                f"{where}; redact before intake "
+                "(matched value not echoed)")
+
+
 def _check_queries(raw: Any, entry_ids: set[str]) -> list[dict]:
     if not isinstance(raw, list) or not 1 <= len(raw) <= _MAX_QUERIES:
         raise ValueError("corpus queries must be a list of 1..5000")
     queries = []
-    for item in raw:
+    for pos, item in enumerate(raw):
         if not isinstance(item, dict) or set(item) != {"query", "qrels"}:
             raise ValueError("corpus query has unknown/missing fields")
         query, qrels = item["query"], item["qrels"]
         if not isinstance(query, str) or not 1 <= len(query.strip()) <= 500:
             raise ValueError("corpus query text must be 1..500 chars")
+        _privacy_scan(query, f"query {pos}")
         if not isinstance(qrels, dict) or not qrels:
             raise ValueError("corpus qrels must be a non-empty object")
         for doc_id, grade in qrels.items():
@@ -176,7 +254,7 @@ def load_real_corpus(path: Any) -> tuple[ContentIndex, list[dict],
             "(entries/queries do not match the manifest)")
     index = ContentIndex()
     seen_ids: set[str] = set()
-    for item in entries:
+    for pos, item in enumerate(entries):
         if not isinstance(item, dict):
             raise ValueError("invalid corpus entry; nothing loaded")
         if set(item) & _CREDENTIAL_KEYS:
@@ -188,6 +266,11 @@ def load_real_corpus(path: Any) -> tuple[ContentIndex, list[dict],
                 "corpus entry ids must be unique across sources "
                 "(qrels key relevance by id alone)")
         seen_ids.add(item["id"])
+        _privacy_scan(item["title"], f"entry {pos} title")
+        _privacy_scan(item["body"], f"entry {pos} body")
+        if isinstance(item["links"], list):
+            for link in item["links"]:
+                _privacy_scan(link, f"entry {pos} links")
         # register() re-validates ids/title/body/links and refuses
         # duplicates/over-limit; the staged index is discarded on
         # any refusal, so loading stays atomic.
@@ -195,6 +278,102 @@ def load_real_corpus(path: Any) -> tuple[ContentIndex, list[dict],
                        body=item["body"], links=item["links"])
     queries = _check_queries(data["queries"], seen_ids)
     return index, queries, provenance
+
+
+def split_queries(queries: Any, *, held_out_fraction: float = 0.3,
+                  salt: str = "aurix-corpus-v1") -> dict[str, Any]:
+    """Deterministic dev/held-out split of labelled queries.
+
+    Bucket = SHA-256(salt + normalised query text), so the split
+    is reproducible from the manifest alone, independent of input
+    order, and the same query text can never land on both sides.
+    Duplicate normalised queries refuse the split (they would
+    leak: tuning on the dev copy would tune on held-out). An
+    empty side also refuses -- change fraction/salt deliberately
+    and record it, never silently resample until it looks good.
+    Only the held-out side is promotion evidence; dev exists for
+    debugging the harness, not for adjusting the ranking.
+    """
+    if isinstance(held_out_fraction, bool) \
+            or not isinstance(held_out_fraction, (int, float)) \
+            or not 0.1 <= held_out_fraction <= 0.5:
+        raise ValueError("held_out_fraction must be within 0.1..0.5")
+    if not isinstance(salt, str) or not 1 <= len(salt) <= 64:
+        raise ValueError("split salt must be 1..64 chars")
+    if not isinstance(queries, list) \
+            or not 2 <= len(queries) <= _MAX_QUERIES:
+        raise ValueError("split needs a list of 2..5000 queries")
+    dev: list[dict] = []
+    held_out: list[dict] = []
+    seen: set[str] = set()
+    threshold = held_out_fraction * 1000
+    for item in queries:
+        if not isinstance(item, dict) \
+                or not isinstance(item.get("query"), str) \
+                or not item["query"].strip():
+            raise ValueError("split queries need non-empty query text")
+        normalised = " ".join(item["query"].lower().split())
+        if normalised in seen:
+            raise ValueError(
+                "duplicate query text would leak across the split; "
+                "deduplicate before intake")
+        seen.add(normalised)
+        bucket = int(hashlib.sha256(
+            f"{salt}\0{normalised}".encode()).hexdigest(), 16) % 1000
+        (held_out if bucket < threshold else dev).append(
+            {"query": item["query"], "qrels": dict(item.get("qrels")
+                                                   or {})})
+    if not dev or not held_out:
+        raise ValueError(
+            "split produced an empty side; refusing "
+            "(adjust fraction/salt deliberately and record it)")
+    return {"dev": dev, "held_out": held_out,
+            "held_out_fraction": held_out_fraction, "salt": salt}
+
+
+def promotion_gate(metrics: Any, *, documents: int, queries: int,
+                   candidate: str = "bm25") -> dict[str, Any]:
+    """Pre-registered candidate-vs-current promotion gate.
+
+    Registered before any real corpus exists (see
+    docs/RANKING_IDF_DECISION.md): at least MIN_GATE_QUERIES
+    held-out queries over at least MIN_GATE_DOCUMENTS documents,
+    nDCG@10 gain >= 0.01 with more per-query wins than losses,
+    MRR and top1 not worse than current - 0.005. ``gate_met`` is
+    evidence for the maintainer's explicit decision, never an
+    automatic promotion and never a default change.
+    """
+    if candidate not in ("bm25", "idf"):
+        raise ValueError("gate candidate must be 'bm25' or 'idf'")
+    if type(documents) is not int or documents < 1 \
+            or type(queries) is not int or queries < 1:
+        raise ValueError("gate needs positive document/query counts")
+    try:
+        cand, base = metrics[candidate], metrics["current"]
+        wins_losses = metrics[f"{candidate}_vs_current_ndcg10"]
+        delta = cand["ndcg10"] - base["ndcg10"]
+        criteria = {
+            "enough_held_out_queries": queries >= MIN_GATE_QUERIES,
+            "enough_documents": documents >= MIN_GATE_DOCUMENTS,
+            "ndcg10_gain_at_least_0.01": delta >= 0.01,
+            "more_wins_than_losses":
+                wins_losses["wins"] > wins_losses["losses"],
+            "mrr_not_worse_than_0.005":
+                cand["mrr"] >= base["mrr"] - 0.005,
+            "top1_not_worse_than_0.005":
+                cand["top1_grade2"] / queries
+                >= base["top1_grade2"] / queries - 0.005,
+        }
+    except (KeyError, TypeError, ZeroDivisionError) as exc:
+        raise ValueError("gate metrics are malformed") from exc
+    return {"candidate": candidate, "documents": documents,
+            "queries": queries,
+            "min_queries": MIN_GATE_QUERIES,
+            "min_documents": MIN_GATE_DOCUMENTS,
+            "ndcg10_delta_candidate_minus_current": round(delta, 4),
+            "criteria": criteria,
+            "gate_met": all(criteria.values()),
+            "promotion_decision": "maintainer (not automatic)"}
 
 
 def evaluate_real_corpus(path: Any) -> dict[str, Any]:
@@ -227,4 +406,7 @@ def evaluate_real_corpus(path: Any) -> dict[str, Any]:
             "ndcg10_delta_idf_minus_current": round(delta, 4),
             "pre_registered_criteria_2_3": criteria,
             "criteria_2_3_met": all(criteria.values()),
+            "bm25_promotion_gate": promotion_gate(
+                metrics, documents=len(index), queries=n,
+                candidate="bm25"),
             "promotion_decision": "maintainer (not automatic)"}
