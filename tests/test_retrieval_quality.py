@@ -157,3 +157,19 @@ def test_compare_rankings_same_snapshot_for_all_variants():
     with pytest.raises(ValueError, match="baseline"):
         compare_rankings({"a": lambda q, k: [], "b": lambda q, k: []},
                          [{"query": "q", "relevant": [1]}], baseline=[])
+
+
+def test_compare_rankings_variant_snapshot_immune_to_mutation():
+    from aurix.evaluation.retrieval_quality import compare_rankings
+    variants = {}
+    def mutating(q, k):
+        variants["other"] = lambda q, k: [2]
+        variants.pop("base", None)
+        return [1]
+    variants["base"] = mutating
+    variants["other"] = lambda q, k: [1]
+    report = compare_rankings(
+        variants, [{"query": "a", "relevant": [1]}], k=1)
+    # Original "other" is measured, not the replacement injected mid-run.
+    assert report["variants"]["other"]["mrr"] == 1.0
+    assert report["variants"]["other"]["delta_vs_baseline"]["mrr"] == 0.0

@@ -159,13 +159,20 @@ def compare_rankings(
             raise ValueError("variant names must be non-empty strings up to 64 chars")
         if not callable(search):
             raise ValueError(f"variant {name!r}: search must be callable")
-    names = list(variants)
+    # Snapshot (name, callable) pairs before any search runs: a variant
+    # mutating the caller's mapping must not replace/delete a later
+    # variant, or the comparison measures callables never validated.
+    frozen_variants = tuple(variants.items())
+    names = [name for name, _ in frozen_variants]
     if baseline is None:
         baseline = names[0]
-    elif not isinstance(baseline, str) or baseline not in variants:
+    elif not isinstance(baseline, str) or baseline not in names:
         raise ValueError("baseline must name one of the variants")
     frozen = [{"query": q, "relevant": sorted(r)} for q, r in _validate_cases(cases)]
-    reports = {name: evaluate_retrieval(variants[name], frozen, k=k) for name in names}
+    reports = {
+        name: evaluate_retrieval(search, frozen, k=k)
+        for name, search in frozen_variants
+    }
     base = reports[baseline]
     return {
         "k": k,
