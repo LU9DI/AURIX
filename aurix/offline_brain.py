@@ -920,7 +920,14 @@ class OfflineBrain:
                 self.cache.search(query, now=now,
                                   sanitizer=self.sanitizer)]
         if self.index is not None:
-            for hit in self.index.search(query, limit=5):
+            # Explicit AND: this hit/miss decides whether the brain
+            # answers locally or goes outbound. The relaxed active
+            # baseline (ContentIndex.search default) is candidate
+            # generation for navigation; a partial-term match must
+            # not suppress the outbound fetch, nor resurrect
+            # cache-invalidated learned content via its index copy.
+            for hit in self.index.search(query, limit=5,
+                                         candidates="and"):
                 entry = self.index.get(hit["source"], hit["id"])
                 if not entry:
                     continue
