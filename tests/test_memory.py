@@ -675,3 +675,32 @@ def test_retrieval_bm25_params_fail_closed_and_empty_corpus():
     tokenless = _StubStore([{"id": 1, "scope": "s", "content": "a b !"},
                             {"id": 2, "scope": "s", "content": ""}])
     assert retrieve_memories(tokenless, "auth", scope="s", bm25=True) == []
+
+
+def test_retrieval_bounds_query_and_candidate_content_fail_closed():
+    # Regression: dims/candidates were capped but text was not, so an
+    # unbounded query or 500 huge candidate records were tokenised (and
+    # embedded) whole before any limit applied -- hang/OOM, not bounded.
+    from aurix.memory.retrieval import retrieve_memories
+
+    class CountingStore:
+        calls = 0
+
+        def search(self, query, *, scope=None, limit=10):
+            type(self).calls += 1
+            return [{"id": 1, "scope": "s", "content": "auth fix"}]
+
+    with pytest.raises(ValueError, match="10000"):
+        retrieve_memories(CountingStore(), "auth " * 2001, scope="s")
+    assert CountingStore.calls == 0  # oversized query: store never touched
+    # Boundary query (exactly 10000 chars) and normal ranking unchanged.
+    assert retrieve_memories(CountingStore(), "auth " * 2000, scope="s")
+    huge = _StubStore([{"id": 1, "scope": "s", "content": "auth " * 200_001}])
+    with pytest.raises(ValueError, match="1000000"):
+        retrieve_memories(huge, "auth", scope="s")
+    # Aggregate cap: each record under 1M, total over 10M.
+    many = _StubStore([
+        {"id": i, "scope": "s", "content": "auth " * 190_000} for i in range(11)
+    ])
+    with pytest.raises(ValueError, match="10000000"):
+        retrieve_memories(many, "auth", scope="s", candidate_limit=50)

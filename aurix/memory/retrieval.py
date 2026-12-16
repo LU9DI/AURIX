@@ -192,6 +192,12 @@ def retrieve_memories(
         raise ValueError("memory store must provide a callable search")
     if not isinstance(query, str):
         raise ValueError("memory query must be a string")
+    # Bounded text, like the 8192-dim embedding cap: tokenising/phrase-
+    # joining an unbounded query (or candidate content below) defeats the
+    # bounded contract before any limit applies. Caps are generous vs
+    # max_content_chars (<=20k output) and labelled-case queries (<=1k).
+    if len(query) > 10_000:
+        raise ValueError("memory query must be at most 10000 characters")
     query_tokens = list(dict.fromkeys(_tokens(query)))
     if not query_tokens:
         raise ValueError("memory query must contain at least one token of 2+ characters")
@@ -235,6 +241,7 @@ def retrieve_memories(
         raise ValueError("memory store search must return a sequence of records")
     if len(candidates) > candidate_limit:
         raise ValueError("memory store search returned over candidate_limit records")
+    total_content_chars = 0
     for record in candidates:
         if not isinstance(record, Mapping):
             raise ValueError("each memory record must be a mapping")
@@ -243,6 +250,14 @@ def retrieve_memories(
             raise ValueError("each memory record id must be an integer or string")
         if not isinstance(record.get("content"), str):
             raise ValueError("each memory record content must be a string")
+        # Per-record and aggregate caps checked before tokenising/embedding
+        # any candidate: 500 candidates x unbounded content is a hang/OOM
+        # from a malformed backend, however small the output limit is.
+        if len(record["content"]) > 1_000_000:
+            raise ValueError("each memory record content must be at most 1000000 characters")
+        total_content_chars += len(record["content"])
+        if total_content_chars > 10_000_000:
+            raise ValueError("memory candidate content must total at most 10000000 characters")
         if "scope" in record and record["scope"] != scope:
             raise ValueError("memory store search returned a record outside the scope")
     query_set = set(query_tokens)
