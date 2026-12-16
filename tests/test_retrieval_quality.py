@@ -221,3 +221,35 @@ def test_map_at_k_hand_computed_and_in_compare():
         cases, k=3)
     assert compared["variants"]["other"]["map_at_k"] == 1.0
     assert compared["variants"]["other"]["delta_vs_baseline"]["map_at_k"] > 0
+
+
+def test_f1_at_k_macro_hand_computed_and_in_compare():
+    from aurix.evaluation.retrieval_quality import compare_rankings
+    rankings = {"q1": [1, 2, 3, 4], "q2": [9, 8, 7]}
+    report = evaluate_retrieval(
+        lambda q, k: rankings[q],
+        [{"query": "q1", "relevant": [2, 4, 5]},
+         {"query": "q2", "relevant": [7]}],
+        k=4,
+    )
+    # q1: P=1/2 R=2/3 -> F1=4/7; q2: P=1/4 R=1 -> F1=2/5. Macro mean.
+    assert report["per_case"][0]["f1_at_k"] == round(4 / 7, 4)
+    assert report["per_case"][1]["f1_at_k"] == round(2 / 5, 4)
+    assert report["f1_at_k"] == round((4 / 7 + 2 / 5) / 2, 4)
+    # Macro, not harmonic-of-means: one perfect + one zero case -> 0.5,
+    # while harmonic(mean P=0.5, mean R=0.5) would also be 0.5; use
+    # asymmetric case instead: P/R means 0.75/0.75 harmonic 0.75 != macro.
+    mixed = evaluate_retrieval(
+        lambda q, k: [1] if q == "a" else [9],
+        [{"query": "a", "relevant": [1]}, {"query": "b", "relevant": [2]}],
+        k=1,
+    )
+    assert mixed["f1_at_k"] == 0.5
+    assert evaluate_retrieval(
+        lambda q, k: [9], [{"query": "q", "relevant": [1]}], k=3
+    )["f1_at_k"] == 0.0
+    compared = compare_rankings(
+        {"base": lambda q, k: [9, 1], "other": lambda q, k: [1, 2]},
+        [{"query": "q", "relevant": [1, 2]}], k=2)
+    assert compared["variants"]["other"]["f1_at_k"] == 1.0
+    assert compared["variants"]["other"]["delta_vs_baseline"]["f1_at_k"] > 0

@@ -1,4 +1,4 @@
-"""Measured retrieval quality: precision/recall/MRR/MAP/nDCG over labelled cases.
+"""Measured retrieval quality: precision/recall/F1/MRR/MAP/nDCG over labelled cases.
 
 Backlog origin: README Roadmap item 5 ("persistent memory and measured
 retrieval quality") and docs/ARCHITECTURE.md ("Add vector search only after
@@ -57,7 +57,11 @@ def evaluate_retrieval(
 
     Each case: {"query": str, "relevant": [ids]}. Metrics per case and
     averaged: precision@k, recall@k, reciprocal rank of the first relevant
-    hit, hit@k, and average precision@k (mean: MAP@k). AP@k averages
+    hit, hit@k, F1@k, and average precision@k (mean: MAP@k). F1@k is the
+    per-case harmonic mean of precision@k and recall@k (0 when no hits),
+    macro-averaged over cases -- not the harmonic mean of the averaged
+    precision/recall, so a case scoring 0 is not hidden by the others.
+    AP@k averages
     precision at each hit rank over all relevant ids, so relevant ids
     beyond k still penalise it, unlike nDCG@k's k-capped ideal.
     Duplicate ids in a ranking count once, at first rank.
@@ -97,6 +101,9 @@ def evaluate_retrieval(
                 ranked.append(record_id)
         top = ranked[:k]
         hits = [record_id for record_id in top if record_id in relevant_set]
+        precision = len(hits) / k
+        recall = len(hits) / len(relevant_set)
+        f1 = 2 * precision * recall / (precision + recall) if hits else 0.0
         first_rank = next(
             (rank for rank, record_id in enumerate(top, start=1)
              if record_id in relevant_set),
@@ -120,8 +127,9 @@ def evaluate_retrieval(
                 "query": query,
                 "relevant": sorted(relevant_set),
                 "ranked": top,
-                "precision_at_k": len(hits) / k,
-                "recall_at_k": len(hits) / len(relevant_set),
+                "precision_at_k": precision,
+                "recall_at_k": recall,
+                "f1_at_k": f1,
                 "reciprocal_rank": 1.0 / first_rank if first_rank else 0.0,
                 "hit_at_k": bool(hits),
                 "ndcg_at_k": dcg / ideal if ideal else 0.0,
@@ -134,6 +142,7 @@ def evaluate_retrieval(
         "cases": count,
         "precision_at_k": round(sum(c["precision_at_k"] for c in per_case) / count, 4),
         "recall_at_k": round(sum(c["recall_at_k"] for c in per_case) / count, 4),
+        "f1_at_k": round(sum(c["f1_at_k"] for c in per_case) / count, 4),
         "mrr": round(sum(c["reciprocal_rank"] for c in per_case) / count, 4),
         "hit_rate_at_k": round(sum(c["hit_at_k"] for c in per_case) / count, 4),
         "ndcg_at_k": round(sum(c["ndcg_at_k"] for c in per_case) / count, 4),
@@ -145,6 +154,7 @@ def evaluate_retrieval(
                 **case,
                 "precision_at_k": round(case["precision_at_k"], 4),
                 "recall_at_k": round(case["recall_at_k"], 4),
+                "f1_at_k": round(case["f1_at_k"], 4),
                 "reciprocal_rank": round(case["reciprocal_rank"], 4),
                 "ndcg_at_k": round(case["ndcg_at_k"], 4),
                 "average_precision_at_k": round(case["average_precision_at_k"], 4),
@@ -159,7 +169,8 @@ def evaluate_retrieval(
 
 
 _METRICS = (
-    "precision_at_k", "recall_at_k", "mrr", "hit_rate_at_k", "ndcg_at_k", "map_at_k",
+    "precision_at_k", "recall_at_k", "f1_at_k", "mrr", "hit_rate_at_k",
+    "ndcg_at_k", "map_at_k",
 )
 
 
