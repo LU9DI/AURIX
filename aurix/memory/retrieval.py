@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from itertools import islice
 from typing import Any, Protocol
@@ -272,6 +273,13 @@ def retrieve_memories(
     )
     ranked: list[tuple[float, int, dict[str, Any]]] = []
     all_tokens = [_tokens(record["content"]) for record in candidates]
+    # Sets/Counters once per candidate: df via list membership and tf via
+    # list.count are O(query_tokens x candidates x doc_tokens) — within the
+    # text caps (10k-char query, 500 candidates, 10M chars) that is billions
+    # of comparisons from a malformed backend/query. Same df/tf values,
+    # so scores and ranking are unchanged; only the cost is bounded.
+    all_sets = [set(tokens) for tokens in all_tokens]
+    all_counts = [Counter(tokens) for tokens in all_tokens] if bm25 else []
     bm25_idf: dict[str, float] = {}
     bm25_max = 0.0
     avgdl = 0.0
@@ -279,13 +287,13 @@ def retrieve_memories(
         avgdl = sum(len(t) for t in all_tokens) / len(all_tokens)
         for token in query_tokens:
             forms = (token, *equivalents.get(token, ()))
-            df = sum(1 for t in all_tokens if any(f in t for f in forms))
+            df = sum(1 for s in all_sets if any(f in s for f in forms))
             bm25_idf[token] = math.log(1.0 + (len(all_tokens) - df + 0.5) / (df + 0.5))
         bm25_max = sum(bm25_idf.values()) * (bm25_k1 + 1.0)  # tf -> infinity
 
-    for record, content_tokens in zip(candidates, all_tokens):
+    for index, (record, content_tokens) in enumerate(zip(candidates, all_tokens)):
         content = record["content"]
-        content_set = set(content_tokens)
+        content_set = all_sets[index]
         matched = [
             token for token in query_tokens
             if token in content_set
@@ -296,7 +304,7 @@ def retrieve_memories(
             if matched and avgdl > 0 and bm25_max > 0:
                 for token in matched:
                     forms = (token, *equivalents.get(token, ()))
-                    tf = sum(content_tokens.count(f) for f in forms)
+                    tf = sum(all_counts[index][f] for f in forms)
                     norm = 1.0 - bm25_b + bm25_b * len(content_tokens) / avgdl
                     bm25_raw += bm25_idf[token] * tf * (bm25_k1 + 1.0) / (tf + bm25_k1 * norm)
             lexical_score = bm25_raw / bm25_max if bm25_max > 0 else 0.0

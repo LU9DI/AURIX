@@ -704,3 +704,35 @@ def test_retrieval_bounds_query_and_candidate_content_fail_closed():
     ])
     with pytest.raises(ValueError, match="10000000"):
         retrieve_memories(many, "auth", scope="s", candidate_limit=50)
+
+
+def test_retrieval_bm25_df_tf_exact_and_bounded_at_scale():
+    # Regression: df used list membership and tf list.count, i.e.
+    # O(query_tokens x candidates x doc_tokens) inside the text caps.
+    # Set/Counter lookups must give byte-identical scores (repeated terms
+    # included) and stay correct for a wide query over many long docs.
+    import math
+
+    from aurix.memory.retrieval import retrieve_memories
+
+    store = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth auth auth beta"},
+        {"id": 2, "scope": "s", "content": "auth beta beta"},
+        {"id": 3, "scope": "s", "content": "gamma delta"},
+    ])
+    ranked = {r["id"]: r for r in retrieve_memories(store, "auth beta", scope="s", bm25=True)}
+    idf = math.log(1.6)  # df=2 of 3 for both terms
+    expected1 = idf * (7.5 / 4.875 + 2.5 / 2.875)  # avgdl=3, norm=1.25
+    assert ranked[1]["bm25_score"] == round(expected1, 4)
+    assert ranked[2]["bm25_score"] > ranked[1]["bm25_score"] > 0  # length norm
+    assert 3 not in ranked
+
+    docs = [
+        {"id": i, "scope": "s",
+         "content": " ".join(f"filler{j}" for j in range(1000)) + (" needle" if i == 7 else "")}
+        for i in range(100)
+    ]
+    wide_query = " ".join(f"absent{j}" for j in range(500)) + " needle"
+    top = retrieve_memories(_StubStore(docs), wide_query, scope="s",
+                            bm25=True, candidate_limit=100)
+    assert [r["id"] for r in top] == [7]
