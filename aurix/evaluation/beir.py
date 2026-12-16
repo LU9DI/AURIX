@@ -55,8 +55,10 @@ import unicodedata
 import zipfile
 from typing import Any
 
+from aurix.content_index import ContentIndex
 from aurix.evaluation.corpus_loader import corpus_digest, promotion_gate
-from aurix.evaluation.ranking import _metrics, evaluate
+from aurix.evaluation.ranking import (
+    _metrics, evaluate, relevance_threshold)
 from aurix.evaluation.retrieval_quality import paired_harness
 
 HOLDOUT_SALT = "aurix-nfcorpus-holdout-v1"
@@ -84,6 +86,38 @@ NFCORPUS = {
     "documents": 3633,
     "test_queries": 323,
 }
+
+# Cross-domain one-shot holdouts pre-registered 2026-12-16 in
+# docs/BEIR_FIQA_ARGUANA_HOLDOUT.md (NFCorpus is spent and must not
+# be reused). MD5s are the values BEIR publishes for the official
+# archives; licence record: BEIR/Hugging Face cards declare
+# CC BY-SA 4.0 for both, the BEIR paper lists FiQA-2018 as
+# "licence not reported" by its original authors and ArguAna
+# upstream as CC BY 4.0 -- local measurement only, consent_basis
+# public-license, data never redistributed from this repository.
+FIQA = {
+    "dataset": "fiqa",
+    "source": "BEIR FiQA-2018 (Maia et al. 2018, via BEIR)",
+    "source_url": ("https://public.ukp.informatik.tu-darmstadt.de"
+                   "/thakur/BEIR/datasets/fiqa.zip"),
+    "license": "CC-BY-SA-4.0 (card); original licence not reported",
+    "published_md5": "17918ed23cd04fb15047f73e6c3bd9d9",
+    "documents": 57638,
+    "test_queries": 648,
+}
+
+ARGUANA = {
+    "dataset": "arguana",
+    "source": "BEIR ArguAna (Wachsmuth et al. 2018, via BEIR)",
+    "source_url": ("https://public.ukp.informatik.tu-darmstadt.de"
+                   "/thakur/BEIR/datasets/arguana.zip"),
+    "license": "CC-BY-SA-4.0 (card); upstream CC-BY-4.0",
+    "published_md5": "8ad3e3c2a5867cdced806d6503f29b99",
+    "documents": 8674,
+    "test_queries": 1406,
+}
+
+BEIR_SPECS = {"nfcorpus": NFCORPUS, "fiqa": FIQA, "arguana": ARGUANA}
 
 
 def _tokens(text: str) -> list[str]:
@@ -410,6 +444,100 @@ def beir_zip_to_manifest(zip_path: Any, *, retrieved: str,
     return manifest, report
 
 
+def load_beir_zip(zip_path: Any, *, spec: dict,
+                  split: str = "test") -> tuple[Any, list[dict], dict]:
+    """Verified BEIR archive -> (index, all judged queries, report).
+
+    For collections the manifest loader cannot carry (FiQA has
+    57,638 documents, over the default index bound and the 32 MB
+    manifest cap; ArguAna queries are full arguments, over the
+    500-char manifest query cap). The archive MD5 is verified
+    against the published value before anything is parsed, member
+    sizes are capped, duplicate corpus ids refuse the whole load,
+    and every document still passes ``ContentIndex.register``
+    validation (id shape, title/body bounds) into an index whose
+    capacity is explicitly opted in for this corpus size. No
+    subsampling: the full corpus is indexed, so numbers stay
+    comparable to the BEIR task instead of an inflated subset.
+
+    Selection is every judged query of the split, sorted by id,
+    behavioural duplicates counted and kept (the registered
+    denominator is the full judged set). Qrels pointing at a
+    document absent from the corpus (ArguAna ships 5) are kept
+    and counted: the judged document is simply unretrievable and
+    stays in the ideal ranking, exactly as BEIR evaluates it --
+    dropping the query or the judgment would rewrite the task.
+    Grades outside 0..2 and qrels for unknown queries refuse.
+    """
+    raw = pathlib.Path(zip_path).read_bytes()
+    if hashlib.md5(raw).hexdigest() != spec["published_md5"]:
+        raise ValueError(
+            "BEIR archive MD5 does not match the published value; "
+            "nothing loaded")
+    dataset = spec["dataset"]
+    with zipfile.ZipFile(pathlib.Path(zip_path)) as archive:
+        corpus_lines = _read_member(
+            archive, f"{dataset}/corpus.jsonl").splitlines()
+        query_lines = _read_member(
+            archive, f"{dataset}/queries.jsonl").splitlines()
+        qrel_lines = _read_member(
+            archive, f"{dataset}/qrels/{split}.tsv").splitlines()
+    docs: list[tuple[str, str, str]] = []
+    seen_ids: set[str] = set()
+    for line in corpus_lines:
+        if not line.strip():
+            continue
+        doc = json.loads(line)
+        doc_id = str(doc["_id"])
+        if doc_id in seen_ids:
+            raise ValueError("duplicate corpus id; nothing loaded")
+        seen_ids.add(doc_id)
+        docs.append((doc_id, doc.get("title") or "", doc["text"]))
+    query_text = {}
+    for line in query_lines:
+        if line.strip():
+            item = json.loads(line)
+            query_text[str(item["_id"])] = item["text"]
+    qrels: dict[str, dict[str, int]] = collections.defaultdict(dict)
+    absent_qrel_docs = 0
+    for line in qrel_lines[1:]:
+        if not line.strip():
+            continue
+        query_id, doc_id, score = line.split("\t")
+        grade = int(score)
+        if grade not in (0, 1, 2):
+            raise ValueError("qrel grade outside 0..2; refused")
+        if query_id not in query_text:
+            raise ValueError("qrel points at an unknown query")
+        if doc_id not in seen_ids:
+            absent_qrel_docs += 1
+        qrels[query_id][doc_id] = grade
+    index = ContentIndex(max_entries=max(10000, len(docs)))
+    for doc_id, title, body in docs:
+        index.register(f"beir-{dataset}", doc_id,
+                       title=title, body=body)
+    selected_ids = sorted(qrels)
+    queries = [{"id": qid, "query": query_text[qid],
+                "qrels": dict(sorted(qrels[qid].items()))}
+               for qid in selected_ids]
+    _deduped, duplicate_ids = dedup_queries(queries)
+    report = {
+        "dataset": dataset, "split": split,
+        "archive_md5": spec["published_md5"],
+        "archive_sha256": hashlib.sha256(raw).hexdigest(),
+        "archive_bytes": len(raw),
+        "documents": len(docs),
+        "queries_measured": len(queries),
+        "selected_digest": holdout_digest(selected_ids),
+        "behavioural_duplicate_query_ids": duplicate_ids,
+        "absent_qrel_documents": absent_qrel_docs,
+        "self_document_queries": sum(
+            1 for qid in selected_ids if qid in seen_ids),
+        "index_capacity": index.max_entries,
+    }
+    return index, queries, report
+
+
 def empty_cause(index: Any, query: str) -> str:
     """Why AND returns nothing (or ``nonempty``), via public search.
 
@@ -433,7 +561,8 @@ def empty_cause(index: Any, query: str) -> str:
     return "empty_no_cooccurrence"
 
 
-def relaxed_report(index: Any, queries: list[dict]) -> dict:
+def relaxed_report(index: Any, queries: list[dict], *,
+                   exclude_self: bool = False) -> dict:
     """Relaxed candidates vs AND, paired, explicit arms only.
 
     Candidate generation, not ranking: ``bm25`` + ``relaxed``
@@ -456,27 +585,43 @@ def relaxed_report(index: Any, queries: list[dict]) -> dict:
     """
     import time
 
+    # Binary qrels (FiQA/ArguAna) have no grade 2: MRR/top1 use
+    # grade>=1 there, grade>=2 on graded sets, derived from the
+    # qrels alone (ranking.relevance_threshold), never from output.
+    threshold = relevance_threshold(queries)
+
     def run(ranking: str, candidates: str):
-        per_query, rr, p10, top1, zeros, latencies = \
-            [], [], [], 0, 0, []
+        per_query, rr, p10, top1, top1_rel, zeros, latencies = \
+            [], [], [], 0, 0, 0, []
+        empty_flags: list[bool] = []
         for item in queries:
             start = time.perf_counter()
             ids = [hit["id"] for hit in index.search(
                 item["query"], limit=100, ranking=ranking,
                 candidates=candidates)]
+            if exclude_self:
+                # BEIR rule: a query that is itself in the corpus
+                # (ArguAna arguments, some FiQA ids) must not
+                # retrieve itself, in any arm, before metrics.
+                ids = [i for i in ids if i != item.get("id")]
             latencies.append((time.perf_counter() - start) * 1000)
-            row = _metrics(ids, item["qrels"])
+            empty_flags.append(not ids)
+            row = _metrics(ids, item["qrels"], threshold)
             per_query.append(row["ndcg10"])
             rr.append(row["rr"])
             p10.append(row["precision10"])
             top1 += row["top1_grade2"]
+            top1_rel += row["top1_relevant"]
             zeros += not ids
         latencies.sort()
         return {
             "ndcg10": round(statistics.mean(per_query), 4),
             "precision10": round(statistics.mean(p10), 4),
-            "mrr_grade2": round(statistics.mean(rr), 4),
-            "top1_grade2": top1,
+            "mrr": round(statistics.mean(rr), 4),
+            "mrr_grade2": round(statistics.mean(rr), 4)
+            if threshold == 2 else None,
+            "top1_grade2": top1 if threshold == 2 else None,
+            "top1_relevant": top1_rel,
             "zero_queries": zeros,
             "zero_share": round(zeros / len(queries), 4),
             "latency_median_ms": round(
@@ -485,17 +630,34 @@ def relaxed_report(index: Any, queries: list[dict]) -> dict:
                 latencies[min(len(latencies) - 1,
                               math.ceil(0.95 * len(latencies)) - 1)], 4),
             "_per_query": per_query,
+            "_empty": empty_flags,
         }
 
-    causes = [empty_cause(index, item["query"]) for item in queries]
     relaxed = run("bm25", "relaxed")
     active = run("current", "relaxed")
     bm25_and = run("bm25", "and")
     current_and = run("current", "and")
+    # Empty-cause strata from the post-exclusion AND result plus
+    # vocabulary presence -- equivalent to empty_cause() without
+    # a search per query term (ArguAna queries carry ~100 terms).
+    causes = []
+    for item, and_empty in zip(queries, current_and["_empty"]):
+        if not and_empty:
+            causes.append("nonempty")
+            continue
+        vocab = index.vocabulary_report(item["query"])
+        if vocab["status"] == "all_oov" or not vocab["term_count"]:
+            causes.append("empty_all_oov")
+        elif vocab["oov_count"]:
+            causes.append("empty_some_oov")
+        else:
+            causes.append("empty_no_cooccurrence")
     report = {
         "candidate": "bm25+relaxed (measured variant)",
         "active_baseline": "current+relaxed (promoted 2026-12-16)",
         "causes": dict(sorted(collections.Counter(causes).items())),
+        "relevance_threshold": threshold,
+        "exclude_self": exclude_self,
         "relaxed": {k: v for k, v in relaxed.items()
                     if not k.startswith("_")},
         "active": {k: v for k, v in active.items()
