@@ -34,6 +34,12 @@ _CREDENTIAL_KEYS = {
     "authorization", "cookie", "cookies", "credential", "credentials",
 }
 _MAX_ENTRIES = 10000
+# Hard ceiling for the explicit opt-in capacity below. The default
+# bound is unchanged; a caller that knowingly indexes a larger local
+# corpus (e.g. a public BEIR collection for one-shot measurement)
+# may raise its own instance up to this ceiling, never beyond, and
+# every import/load path of that instance honours the same bound.
+_MAX_ENTRIES_CEILING = 200000
 _MAX_TITLE, _MAX_BODY, _MAX_LINKS = 500, 200000, 200
 _ENTRY_KEYS = {"source", "id", "title", "body", "links"}
 
@@ -88,7 +94,13 @@ def _validate(source: Any, content_id: Any, title: Any, body: Any,
 class ContentIndex:
     """Bounded multi-source index; search is local and offline."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_entries: int = _MAX_ENTRIES) -> None:
+        if type(max_entries) is not int or not (
+                1 <= max_entries <= _MAX_ENTRIES_CEILING):
+            raise ValueError(
+                "max_entries must be an int in "
+                f"1..{_MAX_ENTRIES_CEILING}")
+        self._max_entries = max_entries
         self._entries: dict[tuple[str, str], dict[str, Any]] = {}
         # Inverted index: term -> {key: score}; _seq keeps stable order.
         self._postings: dict[str, dict[tuple[str, str], int]] = {}
@@ -110,7 +122,7 @@ class ContentIndex:
             self._postings.setdefault(term, {})[key] = score
 
     def _clone(self) -> "ContentIndex":
-        other = ContentIndex()
+        other = ContentIndex(max_entries=self._max_entries)
         for entry in self._entries.values():
             other.register(entry["source"], entry["id"],
                            title=entry["title"], body=entry["body"],
@@ -125,6 +137,11 @@ class ContentIndex:
     def __len__(self) -> int:
         return len(self._entries)
 
+    @property
+    def max_entries(self) -> int:
+        """This instance's entry bound (default 10000, opt-in)."""
+        return self._max_entries
+
     def sources(self) -> list[str]:
         return sorted({source for source, _ in self._entries})
 
@@ -134,7 +151,7 @@ class ContentIndex:
         key = (source, content_id)
         if key in self._entries:
             raise ValueError("duplicate content entry; refusing overwrite")
-        if len(self._entries) >= _MAX_ENTRIES:
+        if len(self._entries) >= self._max_entries:
             raise ValueError("content index limit reached")
         self._entries[key] = entry
         self._index_entry(entry)
@@ -464,7 +481,7 @@ class ContentIndex:
                                  "nothing imported")
             staged[key] = entry
         new = {k: v for k, v in staged.items() if k not in self._entries}
-        if len(self._entries) + len(new) > _MAX_ENTRIES:
+        if len(self._entries) + len(new) > self._max_entries:
             raise ValueError("content index limit reached; nothing imported")
         for entry in new.values():
             self._entries[(entry["source"], entry["id"])] = entry
@@ -607,9 +624,9 @@ class ContentIndex:
                 or data["version"] != 1 or data["kind"] != "aurix-index" \
                 or not isinstance(data["sha256"], str) \
                 or not isinstance(data["entries"], list) \
-                or len(data["entries"]) > _MAX_ENTRIES:
+                or len(data["entries"]) > self._max_entries:
             raise ValueError("invalid index file shape; nothing loaded")
-        staged = ContentIndex()
+        staged = ContentIndex(max_entries=self._max_entries)
         for item in data["entries"]:
             if not isinstance(item, dict):
                 raise ValueError("invalid index entry; nothing loaded")
