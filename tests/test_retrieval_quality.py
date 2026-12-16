@@ -193,3 +193,31 @@ def test_ndcg_at_k_rewards_earlier_and_more_hits():
         cases, k=3)
     assert report["variants"]["other"]["ndcg_at_k"] == 1.0
     assert report["variants"]["other"]["delta_vs_baseline"]["ndcg_at_k"] > 0
+
+
+def test_map_at_k_hand_computed_and_in_compare():
+    from aurix.evaluation.retrieval_quality import compare_rankings
+    rankings = {"q1": [9, 1, 8, 2], "q2": [3, 4]}
+    report = evaluate_retrieval(
+        lambda q, k: rankings[q],
+        [{"query": "q1", "relevant": [1, 2, 5]},
+         {"query": "q2", "relevant": [3]}],
+        k=4,
+    )
+    # q1 hits at ranks 2,4: AP=(1/2+2/4)/3=1/3 (relevant 5 beyond k penalises);
+    # q2 hit at rank 1: AP=1. MAP=(1/3+1)/2.
+    assert report["per_case"][0]["average_precision_at_k"] == round(1 / 3, 4)
+    assert report["per_case"][1]["average_precision_at_k"] == 1.0
+    assert report["map_at_k"] == round((1 / 3 + 1) / 2, 4)
+    # Earlier second hit beats later one even at equal P/R/MRR/hit.
+    cases = [{"query": "q", "relevant": [1, 2]}]
+    early = evaluate_retrieval(lambda q, k: [1, 2, 9], cases, k=3)
+    late = evaluate_retrieval(lambda q, k: [1, 9, 2], cases, k=3)
+    assert early["map_at_k"] == 1.0
+    assert late["map_at_k"] == round((1 + 2 / 3) / 2, 4)
+    assert evaluate_retrieval(lambda q, k: [9], cases, k=3)["map_at_k"] == 0.0
+    compared = compare_rankings(
+        {"base": lambda q, k: [1, 9, 2], "other": lambda q, k: [1, 2, 9]},
+        cases, k=3)
+    assert compared["variants"]["other"]["map_at_k"] == 1.0
+    assert compared["variants"]["other"]["delta_vs_baseline"]["map_at_k"] > 0
