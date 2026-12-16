@@ -106,6 +106,7 @@ def retrieve_memories(
     min_score: float = 0.0,
     embed_chunk_chars: int | None = None,
     pt_en_expansion: bool = False,
+    bm25: bool = False,
 ) -> list[dict[str, Any]]:
     """Rank recent scoped records using lexical overlap, optionally blended with embeddings.
 
@@ -139,6 +140,17 @@ def retrieve_memories(
     Default ``False`` keeps historical behaviour; measure before enabling
     (see ``research/retrieval-quality/run_realistic_pt_dict.py``).
 
+    ``bm25`` (opt-in) replaces the coverage-fraction lexical score with
+    BM25 (k1=1.5, b=0.75) over the bounded candidate set: rare terms weigh
+    more (IDF), term frequency saturates, and long records are length-
+    normalised. The raw score is divided by its theoretical maximum so
+    ``lexical_score`` keeps the historical [0, 1.25] scale (phrase bonus
+    included) and stays comparable for ``min_score``/hybrid blending; the
+    unnormalised value is reported as ``bm25_score``. IDF is computed over
+    candidates only, so scores shift with ``candidate_limit``/corpus —
+    default ``False`` keeps historical behaviour; enable only after
+    measuring on a real labelled corpus, not a synthetic one.
+
     A scope is a query filter, not an authorization boundary. Candidate search
     is bounded to recent records returned by the backend.
     """
@@ -168,6 +180,8 @@ def retrieve_memories(
         raise ValueError("embedder must provide a callable embed")
     if not isinstance(pt_en_expansion, bool):
         raise ValueError("pt_en_expansion must be a boolean")
+    if not isinstance(bm25, bool):
+        raise ValueError("bm25 must be a boolean")
     if embed_chunk_chars is not None:
         if embedder is None:
             raise ValueError("embed_chunk_chars requires an embedder")
@@ -206,17 +220,37 @@ def retrieve_memories(
         if pt_en_expansion else {}
     )
     ranked: list[tuple[float, int, dict[str, Any]]] = []
+    all_tokens = [_tokens(record["content"]) for record in candidates]
+    bm25_idf: dict[str, float] = {}
+    bm25_max = 0.0
+    avgdl = 0.0
+    if bm25 and all_tokens:
+        avgdl = sum(len(t) for t in all_tokens) / len(all_tokens)
+        for token in query_tokens:
+            forms = (token, *equivalents.get(token, ()))
+            df = sum(1 for t in all_tokens if any(f in t for f in forms))
+            bm25_idf[token] = math.log(1.0 + (len(all_tokens) - df + 0.5) / (df + 0.5))
+        bm25_max = sum(bm25_idf.values()) * 2.5  # (k1 + 1), tf -> infinity
 
-    for record in candidates:
+    for record, content_tokens in zip(candidates, all_tokens):
         content = record["content"]
-        content_tokens = _tokens(content)
         content_set = set(content_tokens)
         matched = [
             token for token in query_tokens
             if token in content_set
             or any(eq in content_set for eq in equivalents.get(token, ()))
         ]
-        lexical_score = len(set(matched)) / len(query_set)
+        bm25_raw = 0.0
+        if bm25:
+            if matched and avgdl > 0 and bm25_max > 0:
+                for token in matched:
+                    forms = (token, *equivalents.get(token, ()))
+                    tf = sum(content_tokens.count(f) for f in forms)
+                    norm = 1.0 - 0.75 + 0.75 * len(content_tokens) / avgdl
+                    bm25_raw += bm25_idf[token] * tf * 2.5 / (tf + 1.5 * norm)
+            lexical_score = bm25_raw / bm25_max if bm25_max > 0 else 0.0
+        else:
+            lexical_score = len(set(matched)) / len(query_set)
         normalized_content = " ".join(content_tokens)
         if matched and query_phrase in normalized_content:
             lexical_score += 0.25
@@ -230,6 +264,8 @@ def retrieve_memories(
             item["content_truncated"] = True
         item["matched_terms"] = matched
         item["lexical_score"] = round(lexical_score, 4)
+        if bm25:
+            item["bm25_score"] = round(bm25_raw, 4)
         if embedder is None:
             score = lexical_score
             item["retrieval_mode"] = "lexical"

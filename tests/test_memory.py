@@ -479,3 +479,53 @@ def test_memory_add_preserves_valid_json_metadata(tmp_path):
     stored = memory.search("alpha")[0]["metadata"]
     assert stored == {"kind": "fact", "confidence": 1.0, "tags": ["a", "b"],
                       "nested": {"n": 2, "ok": True, "none": None}}
+
+
+def test_retrieval_bm25_opt_in_ranks_rare_term_and_length():
+    from aurix.memory.retrieval import retrieve_memories
+
+    # "common" in most records (low IDF), "rare" in one; ids 1-2 each match
+    # one query term, so coverage scoring ties and recency puts id 2 first.
+    store = _StubStore([
+        {"id": 1, "scope": "s", "content": "rare finding noted"},
+        {"id": 2, "scope": "s", "content": "common filler words here"},
+        {"id": 3, "scope": "s", "content": "common other stuff entirely"},
+        {"id": 4, "scope": "s", "content": "common more unrelated text"},
+    ])
+    default = retrieve_memories(store, "rare common", scope="s")
+    assert default[0]["id"] == 4  # tie broken by recency and "bm25_score" not in default[0]
+    ranked = retrieve_memories(store, "rare common", scope="s", bm25=True)
+    assert ranked[0]["id"] == 1  # rare term outweighs common-only match
+    assert ranked[0]["bm25_score"] > ranked[1]["bm25_score"] > 0
+    assert all(0 < r["lexical_score"] <= 1.25 for r in ranked)
+    # Length normalisation: same tf, shorter record scores higher.
+    store2 = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth " + "filler " * 40},
+        {"id": 2, "scope": "s", "content": "auth fix"},
+        {"id": 3, "scope": "s", "content": "unrelated record text"},
+    ])
+    assert retrieve_memories(store2, "auth", scope="s", bm25=True)[0]["id"] == 2
+    # TF saturates: 20x repetition scores < 3x a single mention, not 20x.
+    store3 = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth " * 20},
+        {"id": 2, "scope": "s", "content": "auth " + "filler " * 19},
+        {"id": 3, "scope": "s", "content": "unrelated record text here"},
+    ])
+    r = {x["id"]: x for x in retrieve_memories(store3, "auth", scope="s", bm25=True)}
+    assert r[2]["bm25_score"] < r[1]["bm25_score"] < 3 * r[2]["bm25_score"]
+
+
+def test_retrieval_bm25_rejects_non_bool_before_search():
+    from aurix.memory.retrieval import retrieve_memories
+
+    class CountingStore:
+        calls = 0
+
+        def search(self, query, *, scope=None, limit=10):
+            type(self).calls += 1
+            return [{"id": 1, "scope": "s", "content": "auth"}]
+
+    for bad in ("true", 1, None):
+        with pytest.raises(ValueError, match="bm25 must be a boolean"):
+            retrieve_memories(CountingStore(), "auth", scope="s", bm25=bad)
+    assert CountingStore.calls == 0
