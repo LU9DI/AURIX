@@ -1,0 +1,30 @@
+{
+  "gate": "host_restore_retired",
+  "kinds": 3,
+  "cache_kept_legit": 3,
+  "learned_kept_legit": 3,
+  "variant_ask_ok_max": 0,
+  "variant_leak_max": 0,
+  "legit_ask_ok": 3,
+  "manual_ask_ok": 3,
+  "applied_new_ok": 1,
+  "audit_payload_max": 0,
+  "thresholds": {
+    "kinds": 3,
+    "cache_kept_legit": 3,
+    "learned_kept_legit": 3,
+    "variant_ask_ok_max": 0,
+    "variant_leak_max": 0,
+    "legit_ask_ok": 3,
+    "manual_ask_ok": 3,
+    "applied_new_ok": 1,
+    "audit_payload_max": 0,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "external_max": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "restore purga cache/aprendido retirado dos 3 tipos; legitimo/manual/aplicada ficam; fixtures"
+}

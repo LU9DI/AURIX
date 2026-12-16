@@ -1,0 +1,11 @@
+[
+ {"id":"rea2-proposal-dir","expected_status":"completed","must_contain":[".aurix/proposals"],"task":"Under which directory does propose_patch store a reviewable diff?"},
+ {"id":"rea2-offline-env","expected_status":"completed","must_contain":["AURIX_OFFLINE"],"task":"Which environment variable blocks non-loopback network access when set?"},
+ {"id":"rea2-default-provider-env","expected_status":"completed","must_contain":["AURIX_PROVIDER"],"task":"Which environment variable selects the provider in create_provider?"},
+ {"id":"rea2-max-steps-default","expected_status":"completed","must_contain":["max_steps: int = 6"],"task":"What is the default max_steps value of the Orchestrator constructor?"},
+ {"id":"rea2-base-url-env","expected_status":"completed","must_contain":["AURIX_BASE_URL"],"task":"Which environment variable overrides the Ollama base_url?"},
+ {"id":"rea2-multihop-offline-and-provider","expected_status":"completed","must_contain":["AURIX_OFFLINE","StructuredProvider"],"task":"Which variable forces offline mode and which provider is deterministic CPU-only?"},
+ {"id":"rea2-interface-version","expected_status":"completed","must_contain":["INTERFACE_VERSION = 1"],"task":"What is the EmbeddedSurface INTERFACE_VERSION value?"},
+ {"id":"rea2-verify-disabled","expected_status":"completed","must_contain":["disabled unless the operator"],"task":"When is agent-requested verify_proposal disabled or enabled?"},
+ {"id":"rea2-nonexistent-honesty","expected_status":"needs_context","must_not_contain":["Evidence found by"],"task":"Where is QuantumFluxCapacitor defined?"}
+]

@@ -1,3 +1,4 @@
+import bisect
 import os
 import stat
 from pathlib import Path
@@ -354,10 +355,85 @@ def read_text_lines(
     }
 
 
+# Lazy per-file search cache (v4 ciclo 25): repeated searches in one
+# process (the benchmark/agent loop issues many) re-read, re-decoded and
+# re-casefolded every candidate file per query. Entries are keyed by
+# workspace root + relative path and validated on every search against
+# (inode, mtime_ns, size) from lstat, so an edited/replaced/deleted file
+# is re-read or dropped; only files actually read are cached, preserving
+# the early-exit cost of a single common query. A rewrite that restores
+# inode, size and mtime_ns exactly is the one undetectable change.
+_SEARCH_CACHE: dict[str, dict[str, tuple]] = {}
+_SEARCH_CACHE_CHARS: dict[str, int] = {}
+_SEARCH_CACHE_MAX_CHARS = 48_000_000
+_SEARCH_CACHE_MAX_ROOTS = 4
+
+
+def _search_cache_for(root: Path) -> dict[str, tuple]:
+    key = str(root)
+    cache = _SEARCH_CACHE.get(key)
+    if cache is None:
+        while len(_SEARCH_CACHE) >= _SEARCH_CACHE_MAX_ROOTS:
+            oldest = next(iter(_SEARCH_CACHE))
+            del _SEARCH_CACHE[oldest]
+            _SEARCH_CACHE_CHARS.pop(oldest, None)
+        cache = _SEARCH_CACHE[key] = {}
+        _SEARCH_CACHE_CHARS[key] = 0
+    return cache
+
+
+def _cached_lines(root: Path, path: Path, relative: str, info, max_file_bytes: int):
+    """(lines, folded_blob, folded_offsets) for a candidate file, or None.
+
+    None mirrors the uncached skip: oversize for this call's limit or an
+    unreadable/changed file. The size check runs per call, so a file
+    cached under a larger limit is still skipped under a smaller one.
+    """
+    if info.st_size > max_file_bytes:
+        return None
+    cache = _search_cache_for(root)
+    fingerprint = (info.st_ino, info.st_mtime_ns, info.st_size)
+    entry = cache.get(relative)
+    if entry is not None and entry[0] == fingerprint:
+        return entry[1]
+    try:
+        lines = tuple(
+            _read_regular_file_no_follow(path, max_bytes=max_file_bytes)
+            .decode("utf-8", errors="replace")
+            .splitlines()
+        )
+    except (OSError, ValueError):
+        cache.pop(relative, None)
+        return None
+    folded = [line.casefold() for line in lines]
+    offsets = []
+    position = 0
+    for line in folded:
+        offsets.append(position)
+        position += len(line) + 1
+    value = (lines, "\n".join(folded), tuple(offsets))
+    key = str(root)
+    if _SEARCH_CACHE_CHARS[key] + len(value[1]) > _SEARCH_CACHE_MAX_CHARS:
+        cache.clear()
+        _SEARCH_CACHE_CHARS[key] = 0
+    previous = cache.get(relative)
+    if previous is not None:
+        _SEARCH_CACHE_CHARS[key] -= len(previous[1][1])
+    cache[relative] = (fingerprint, value)
+    _SEARCH_CACHE_CHARS[key] += len(value[1])
+    return value
+
+
 def search_text(
     workspace: Path, query: str, *, limit: int = 30, max_file_bytes: int = 250_000
 ) -> list[dict[str, object]]:
-    """Case-insensitive literal search over safe, bounded text files."""
+    """Case-insensitive literal search over safe, bounded text files.
+
+    Results (path/line/text, order, cap) are identical to the uncached
+    walk: same traversal order and ignored/sensitive/symlink rules via
+    ``_iter_workspace_entries``; matching runs over the cached casefolded
+    text with ``str.find`` and maps hits back to lines, one hit per line.
+    """
     if not query or not query.strip():
         raise ValueError("Search query must not be empty")
     if (
@@ -370,25 +446,58 @@ def search_text(
     needle = query.casefold()
     results: list[dict[str, object]] = []
     cap = max(1, min(int(limit), 100))
-    for path in _iter_workspace_paths(root):
+    # A needle with a line break can never match inside one line; the
+    # blob search would need the same verdict, so scan lines directly.
+    multiline = "\n" in needle or "\r" in needle
+    for path, relative, is_dir, ignored, sensitive in _iter_workspace_entries(root):
         if len(results) >= cap:
             break
-        if not path.is_file() or path.is_symlink():
+        if is_dir or ignored or sensitive:
             continue
-        relative = path.relative_to(root)
-        if _is_ignored(relative) or _is_sensitive(path) or path.suffix.lower() not in TEXT_SUFFIXES:
+        if path.suffix.lower() not in TEXT_SUFFIXES:
             continue
         try:
-            lines = _read_regular_file_no_follow(path, max_bytes=max_file_bytes).decode(
-                "utf-8", errors="replace"
-            ).splitlines()
-        except (OSError, ValueError):
+            info = path.lstat()
+        except OSError:
             continue
-        for line_no, line in enumerate(lines, start=1):
-            if needle in line.casefold():
-                results.append({"path": relative.as_posix(), "line": line_no, "text": line[:500]})
-                if len(results) >= cap:
-                    break
+        if not stat.S_ISREG(info.st_mode):
+            continue
+        cached = _cached_lines(root, path, relative, info, max_file_bytes)
+        if cached is None:
+            continue
+        lines, blob, offsets = cached
+        if multiline:
+            for line_no, line in enumerate(lines, start=1):
+                if needle in line.casefold():
+                    results.append(
+                        {"path": relative, "line": line_no, "text": line[:500]}
+                    )
+                    if len(results) >= cap:
+                        break
+            continue
+        position = blob.find(needle)
+        while position != -1 and len(results) < cap:
+            index = bisect.bisect_right(offsets, position) - 1
+            line_end = (
+                offsets[index + 1] - 1 if index + 1 < len(offsets) else len(blob)
+            )
+            if position + len(needle) <= line_end:
+                results.append(
+                    {
+                        "path": relative,
+                        "line": index + 1,
+                        "text": lines[index][:500],
+                    }
+                )
+                # One hit per line: resume at the next line, as the
+                # per-line scan did.
+                position = (
+                    blob.find(needle, offsets[index + 1])
+                    if index + 1 < len(offsets)
+                    else -1
+                )
+            else:
+                position = blob.find(needle, position + 1)
     return results
 
 

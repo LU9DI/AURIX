@@ -1,0 +1,108 @@
+[
+    {
+        "expected_status": "completed",
+        "id": "nav-def-matches-retired",
+        "must_contain": [
+            "aurix/host.py"
+        ],
+        "required_tools": [
+            "ast_index"
+        ],
+        "task": "Where is _matches_retired defined?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "nav-def-structured-provider",
+        "must_contain": [
+            "aurix/providers/structured.py"
+        ],
+        "required_tools": [
+            "ast_index"
+        ],
+        "task": "Where is StructuredProvider defined?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "nav-caller-oracle-comparison",
+        "must_contain": [
+            "oracle_run.py"
+        ],
+        "task": "Who calls run_oracle_comparison?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "nav-test-cache-purge",
+        "must_contain": [
+            "tests/test_host_cache_purge.py"
+        ],
+        "required_tools": [
+            "ast_index"
+        ],
+        "task": "Where is test_revoke_and_unpin_purge_exact_cache_copy defined?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "nav-default-model-file",
+        "must_contain": [
+            "aurix/providers/ollama.py"
+        ],
+        "task": "Which file defines the default Ollama model fallback `qwen2.5-coder:7b`?"
+    },
+    {
+        "expected_status": "needs_context",
+        "id": "nav-nonexistent-symbol-honesty",
+        "must_not_contain": [
+            "Evidence found by"
+        ],
+        "task": "Where is QuantumFluxCapacitor defined?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "rea-propose-patch-never-edits",
+        "must_contain": [
+            "never edits"
+        ],
+        "task": "What does propose_patch never do to project files?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "rea-retired-consult-status",
+        "must_contain": [
+            "bloqueado_revogado"
+        ],
+        "task": "What status does the host return when a consult response contains retired content?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "rea-default-ollama-url",
+        "must_contain": [
+            "localhost:11434"
+        ],
+        "task": "What is the default Ollama base URL?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "rea-verify-proposal-tool",
+        "must_contain": [
+            "verify_proposal"
+        ],
+        "task": "Which tool verifies a patch proposal?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "rea-multihop-provider-and-patch-tool",
+        "must_contain": [
+            "StructuredProvider",
+            "propose_patch"
+        ],
+        "task": "Which provider is deterministic CPU-only and which tool must be used to save a patch proposal?"
+    },
+    {
+        "expected_status": "completed",
+        "id": "rea-mention-not-definition",
+        "must_contain": [
+            "mention is not a definition"
+        ],
+        "task": "Why does the structured provider refuse a definition claim when only mentions exist?"
+    }
+]

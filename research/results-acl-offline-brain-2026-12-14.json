@@ -1,0 +1,29 @@
+{
+  "gate": "acl_offline_brain",
+  "passed": true,
+  "thresholds": {
+    "dtn_delivered": 20,
+    "forged_trusted_max": 0,
+    "broadcast_applied": 10,
+    "mule_applied": 10,
+    "offline_cache_hits": 20,
+    "online_learned": 20,
+    "offline_after_learn": 20,
+    "sensitive_leaks_max": 0,
+    "external_attempts_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "dtn_delivered_applied": 20,
+  "expired_never_delivered": 5,
+  "forged_trusted_or_applied": 0,
+  "broadcast_applied": 10,
+  "mule_applied": 10,
+  "offline_cache_hits": 20,
+  "online_learned": 20,
+  "offline_after_learn": 20,
+  "sensitive_leaks": 0,
+  "privacy_blocked": 4,
+  "external_attempts": 0,
+  "date": "2026-12-14",
+  "note": "fixtures; fixture verifier != crypto claim; sem radio/servico/aparelho/download/API paga"
+}

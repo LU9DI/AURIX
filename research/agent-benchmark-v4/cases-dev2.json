@@ -1,0 +1,12 @@
+[
+ {"id":"dev2-cache-toggle","expected_status":"completed","must_contain":["AURIX_CACHE_ENABLED"],"task":"How can cached responses be turned off completely?"},
+ {"id":"dev2-cache-lifetime","expected_status":"completed","must_contain":["AURIX_CACHE_TTL_SECONDS"],"task":"How long does a cached entry live before it expires?"},
+ {"id":"dev2-withdrawn","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"What does the host do when consulted material has been withdrawn by the operator?"},
+ {"id":"dev2-superseded","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"When a consult answer relies on deprecated, superseded content, what is returned instead?"},
+ {"id":"dev2-memory-choice","expected_status":"completed","must_contain":["AURIX_MEMORY_BACKEND"],"task":"How is the persistent memory store chosen, for example sqlite versus another backend?"},
+ {"id":"dev2-search-endpoint","expected_status":"completed","must_contain":["AURIX_SEARXNG_URL"],"task":"How is the SearXNG search endpoint configured?"},
+ {"id":"dev2-rag-cap","expected_status":"completed","must_contain":["AURIX_RAG_LIMIT"],"task":"How is the number of retrieved passages capped before answering?"},
+ {"id":"dev2-offline-force","expected_status":"completed","must_contain":["AURIX_OFFLINE"],"task":"How do I force fully offline operation with no external network?"},
+ {"id":"dev2-cache-desligar-pt","expected_status":"completed","must_contain":["AURIX_CACHE_ENABLED"],"task":"Como desligo de vez as respostas guardadas em cache?"},
+ {"id":"dev2-removido-pt","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"Se o material consultado foi removido pelo operador, o que o host devolve no lugar da resposta?"}
+]

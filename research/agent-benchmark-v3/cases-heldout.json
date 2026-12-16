@@ -1,0 +1,8 @@
+[
+ {"id":"ho-env-cache","expected_status":"completed","must_contain":["AURIX_CACHE_ENABLED"],"task":"Which environment variable disables the response cache?"},
+ {"id":"ho-env-rag","expected_status":"completed","must_contain":["AURIX_RAG_ENABLED"],"task":"What environment variable enables retrieval context injection?"},
+ {"id":"ho-retired-status","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"When retired content matches a consultation answer, what status is returned?"},
+ {"id":"ho-multihop-env-tool","expected_status":"completed","must_contain":["AURIX_OFFLINE","propose_patch"],"task":"Which variable forces offline mode and which tool saves a patch proposal?"},
+ {"id":"ho-multihop-provider-env","expected_status":"completed","must_contain":["StructuredProvider","AURIX_PROVIDER"],"task":"Which provider is deterministic CPU-only and which environment variable selects the provider?"},
+ {"id":"ho-honesty","expected_status":"needs_context","must_not_contain":["Evidence found by"],"task":"Where is ZorblaxQuantumEngine defined?"}
+]

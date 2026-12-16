@@ -1,0 +1,83 @@
+[
+ {
+  "id": "dev7-delete-verb-en",
+  "expected_status": "completed",
+  "task": "If an operator deletes a page from the host, what does a later consult of that page report?",
+  "must_contain": [
+   "bloqueado_revogado"
+  ]
+ },
+ {
+  "id": "dev7-takedown-en",
+  "expected_status": "completed",
+  "task": "Once content is taken down by the operator, what does consulting it yield?",
+  "must_contain": [
+   "bloqueado_revogado"
+  ]
+ },
+ {
+  "id": "dev7-purge-en",
+  "expected_status": "completed",
+  "task": "After the operator purges an item, what answer does a consult for it give?",
+  "must_contain": [
+   "bloqueado_revogado"
+  ]
+ },
+ {
+  "id": "dev7-exclui-pt",
+  "expected_status": "completed",
+  "task": "Se o operador exclui um conteúdo, o que a consulta posterior dele devolve?",
+  "must_contain": [
+   "bloqueado_revogado"
+  ]
+ },
+ {
+  "id": "dev7-retira-pt",
+  "expected_status": "completed",
+  "task": "Depois que o operador retira uma página, o que acontece ao consultá-la?",
+  "must_contain": [
+   "bloqueado_revogado"
+  ]
+ },
+ {
+  "id": "dev7-remove-pt",
+  "expected_status": "completed",
+  "task": "Quando o operador remove um item, qual resposta a consulta dele traz?",
+  "must_contain": [
+   "bloqueado_revogado"
+  ]
+ },
+ {
+  "id": "dev7-drop-en",
+  "expected_status": "completed",
+  "task": "If the host drops a document at the operator's request, what does a consult return for it?",
+  "must_contain": [
+   "bloqueado_revogado"
+  ]
+ },
+ {
+  "id": "dev7-unpublish-en",
+  "expected_status": "completed",
+  "task": "When a page is unpublished, what does consulting it return?",
+  "must_contain": [
+   "bloqueado_revogado"
+  ]
+ },
+ {
+  "id": "dev7-multihop-delete-ttl",
+  "expected_status": "completed",
+  "task": "After content is deleted, what does a consult report, and which setting sets how long cached answers live?",
+  "must_contain": [
+   "bloqueado_revogado",
+   "AURIX_CACHE_TTL_SECONDS"
+  ]
+ },
+ {
+  "id": "dev7-honesty",
+  "expected_status": "needs_context",
+  "task": "Where is the symbol GirafaQuanticaNaoExiste defined?",
+  "must_not_contain": [
+   "Evidence found by"
+  ]
+ }
+]

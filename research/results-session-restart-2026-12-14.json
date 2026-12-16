@@ -1,0 +1,35 @@
+{
+ "thresholds": {
+  "grants_exact_min": 20,
+  "revoked_kept": 5,
+  "flush_sent": 15,
+  "flush_dropped": 5,
+  "discover_top1_min": 20,
+  "mobile_steps": 20,
+  "mobile_stop_at": 7,
+  "tamper_rejected_min": 8,
+  "external_attempts_max": 0,
+  "fixed_before_running": "2026-12-14"
+ },
+ "grants_exact": 20,
+ "revoked_kept": 5,
+ "flush": {
+  "sent": 15,
+  "dropped": 5,
+  "retained": 0
+ },
+ "spent_sent": 15,
+ "discover_top1": 20,
+ "id_fresh": true,
+ "mobile_completed": 20,
+ "mobile_stopped_at": 7,
+ "mobile_spent_stopped": 7,
+ "tamper_rejected": 9,
+ "tamper_cases": 9,
+ "v1_without_ledger_refused": true,
+ "v1_with_ledger_ok": true,
+ "privacy_clean": true,
+ "external_attempts": 0,
+ "ran_at": "2026-12-14T19:26:24.486483+00:00",
+ "passed": true
+}

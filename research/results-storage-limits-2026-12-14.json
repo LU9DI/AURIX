@@ -1,0 +1,32 @@
+{
+  "gate": "storage_limits_live",
+  "ledger_at_cap": 10,
+  "ledger_over_cap_refused": 5,
+  "ledger_existing_ok": 1,
+  "outbound_ok": 15,
+  "outbound_max": 10,
+  "outbound_dropped_min": 5,
+  "mobile_executed": 15,
+  "mobile_audit_max": 10,
+  "mobile_audit_dropped_min": 5,
+  "invalid_capacity_refused": 6,
+  "thresholds": {
+    "ledger_at_cap": 10,
+    "ledger_over_cap_refused": 5,
+    "ledger_existing_ok": 1,
+    "outbound_ok": 15,
+    "outbound_max": 10,
+    "outbound_dropped_min": 5,
+    "mobile_executed": 15,
+    "mobile_audit_max": 10,
+    "mobile_audit_dropped_min": 5,
+    "invalid_capacity_refused": 6,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "external_max": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "fixtures; teto vivo = teto restore, recusa/anel contado sem eviccao silenciosa; sem servico/credencial/download/API paga/AGPL"
+}

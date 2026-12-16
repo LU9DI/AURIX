@@ -1,0 +1,33 @@
+{
+  "cache_encoded_max": 0,
+  "learned_encoded_max": 0,
+  "ask_encoded_leak_max": 0,
+  "pending_encoded_max": 0,
+  "consult_encoded_max": 0,
+  "legit_b64_ok": 1,
+  "applied_encoded_kept": 1,
+  "legit_ok": 3,
+  "snapshot_encoded_max": 0,
+  "restore_encoded_leak_max": 0,
+  "audit_payload_max": 0,
+  "external_max": 0,
+  "thresholds": {
+    "cache_encoded_max": 0,
+    "learned_encoded_max": 0,
+    "ask_encoded_leak_max": 0,
+    "pending_encoded_max": 0,
+    "consult_encoded_max": 0,
+    "legit_b64_ok": 1,
+    "applied_encoded_kept": 1,
+    "legit_ok": 3,
+    "snapshot_encoded_max": 0,
+    "restore_encoded_leak_max": 0,
+    "audit_payload_max": 0,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "base64/hex de retirado purga e nao serve, enfileira nem consulta; legitimo/aplicada codificados ficam"
+}

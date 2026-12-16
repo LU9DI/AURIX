@@ -708,6 +708,12 @@ def main() -> None:
                         max_chars=get_env_int("AURIX_RESEARCH_MAX_CHARS", 12000, 1, 1_000_000),
                         fetch_pages=os.getenv("AURIX_RESEARCH_FETCH_PAGES", "true").lower()
                         not in {"0", "false", "no", "off"},
+                        private_terms=[
+                            term.strip()
+                            for term in os.getenv(
+                                "AURIX_PRIVATE_TERMS", "").split(",")
+                            if term.strip()
+                        ],
                     )
                 kernel = AutonomousKernel(
                     create_provider(),

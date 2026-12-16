@@ -1,0 +1,157 @@
+{
+  "experiment": "options-validation",
+  "generated_at": "2026-12-14T17:38:20.556865+00:00",
+  "thresholds": {
+    "invalid_cases": 14,
+    "valid_cases": 7,
+    "gate": "all invalid rejected at construction and via kwargs with same message AND all valid accepted AND r14 paired equality",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "invalid_cases": 14,
+    "valid_cases": 7,
+    "r14_n": 3,
+    "r14_calls": 150,
+    "r14_verified": 0
+  },
+  "checks": {
+    "invalid_all_rejected_same_message": true,
+    "valid_all_accepted": true,
+    "r14_paired_equal": true
+  },
+  "invalid_rows": [
+    {
+      "case": {
+        "experimental_preset": "turbo"
+      },
+      "construction_error": "unknown experimental_preset 'turbo'; only 'head10_batch25' and 'batch25' exist",
+      "kwargs_error": "unknown experimental_preset 'turbo'; only 'head10_batch25' and 'batch25' exist",
+      "same_message": true
+    },
+    {
+      "case": {
+        "experimental_preset": "batch25",
+        "experimental_oracle_pytest_stub": "True"
+      },
+      "construction_error": "experimental_preset cannot combine with explicit experimental flags or non-default batch/pool sizing",
+      "kwargs_error": "experimental_preset cannot combine with explicit experimental flags or non-default batch/pool sizing",
+      "same_message": true
+    },
+    {
+      "case": {
+        "experimental_preset": "head10_batch25",
+        "experimental_kind_rr_head10": "True"
+      },
+      "construction_error": "experimental_preset cannot combine with explicit experimental flags or non-default batch/pool sizing",
+      "kwargs_error": "experimental_preset cannot combine with explicit experimental flags or non-default batch/pool sizing",
+      "same_message": true
+    },
+    {
+      "case": {
+        "experimental_preset": "batch25",
+        "oracle_batch_size": "50"
+      },
+      "construction_error": "experimental_preset cannot combine with explicit experimental flags or non-default batch/pool sizing",
+      "kwargs_error": "experimental_preset cannot combine with explicit experimental flags or non-default batch/pool sizing",
+      "same_message": true
+    },
+    {
+      "case": {
+        "oracle_batch_size": "0"
+      },
+      "construction_error": "oracle_batch_size must be an integer between 1 and 50",
+      "kwargs_error": "oracle_batch_size must be an integer between 1 and 50",
+      "same_message": true
+    },
+    {
+      "case": {
+        "oracle_batch_size": "51"
+      },
+      "construction_error": "oracle_batch_size must be an integer between 1 and 50",
+      "kwargs_error": "oracle_batch_size must be an integer between 1 and 50",
+      "same_message": true
+    },
+    {
+      "case": {
+        "max_candidates": "0"
+      },
+      "construction_error": "max_candidates must be an integer between 1 and 300",
+      "kwargs_error": "max_candidates must be an integer between 1 and 300",
+      "same_message": true
+    },
+    {
+      "case": {
+        "max_candidates": "301"
+      },
+      "construction_error": "max_candidates must be an integer between 1 and 300",
+      "kwargs_error": "max_candidates must be an integer between 1 and 300",
+      "same_message": true
+    },
+    {
+      "case": {
+        "rerank_pool_size": "0"
+      },
+      "construction_error": "rerank_pool_size must be an integer between 1 and 300",
+      "kwargs_error": "rerank_pool_size must be an integer between 1 and 300",
+      "same_message": true
+    },
+    {
+      "case": {
+        "rerank_depth_cap": "-1"
+      },
+      "construction_error": "rerank_depth_cap must be a non-negative integer",
+      "kwargs_error": "rerank_depth_cap must be a non-negative integer",
+      "same_message": true
+    },
+    {
+      "case": {
+        "rerank_head_cap": "-1"
+      },
+      "construction_error": "rerank_head_cap must be a non-negative integer",
+      "kwargs_error": "rerank_head_cap must be a non-negative integer",
+      "same_message": true
+    },
+    {
+      "case": {
+        "experimental_kind_rr_head10": "True",
+        "experimental_min_edit_rerank": "True"
+      },
+      "construction_error": "re-rank components are mutually exclusive; enable at most one of score_band/kind_round_robin/min_edit/line_round_robin/kind_rr_head10/kind_line_rr_head10/kind_cap_head10/feedback/diversity",
+      "kwargs_error": "re-rank components are mutually exclusive; enable at most one of score_band/kind_round_robin/min_edit/line_round_robin/kind_rr_head10/kind_line_rr_head10/kind_cap_head10/feedback/diversity",
+      "same_message": true
+    },
+    {
+      "case": {
+        "experimental_oracle_batch": "True",
+        "experimental_strip_toggle_late_slot": "True"
+      },
+      "construction_error": "experimental_oracle_batch combines with any single re-rank component; it cannot combine with late-slot components",
+      "kwargs_error": "experimental_oracle_batch combines with any single re-rank component; it cannot combine with late-slot components",
+      "same_message": true
+    },
+    {
+      "case": {
+        "max_candidates": "True"
+      },
+      "construction_error": "max_candidates must be an integer between 1 and 300",
+      "kwargs_error": "max_candidates must be an integer between 1 and 300",
+      "same_message": true
+    }
+  ],
+  "rows": [
+    {
+      "instance_id": "aegis-route-output-symlink-b11b97a",
+      "equal": true
+    },
+    {
+      "instance_id": "aegis-stream-counts-846970d",
+      "equal": true
+    },
+    {
+      "instance_id": "aegis-bench-output-symlink-3c60b5c",
+      "equal": true
+    }
+  ],
+  "verdict": "PASSOU",
+  "limit": "matriz de validacao + r14 n=3; regras espelham o propose pre-existente, sem restricao nova"
+}

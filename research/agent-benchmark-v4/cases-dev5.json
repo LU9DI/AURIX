@@ -1,0 +1,12 @@
+[
+ {"id":"dev5-offline-setting","expected_status":"completed","must_contain":["AURIX_OFFLINE"],"task":"Which setting forces offline mode with no network?"},
+ {"id":"dev5-model-env","expected_status":"completed","must_contain":["AURIX_MODEL"],"task":"Which environment variable selects the default model?"},
+ {"id":"dev5-provider-env","expected_status":"completed","must_contain":["AURIX_PROVIDER"],"task":"Which environment variable selects the provider?"},
+ {"id":"dev5-search-env","expected_status":"completed","must_contain":["AURIX_SEARXNG_URL"],"task":"Which environment variable sets the search service address?"},
+ {"id":"dev5-memory-env","expected_status":"completed","must_contain":["AURIX_MEMORY_BACKEND"],"task":"Which environment variable selects the memory backend?"},
+ {"id":"dev5-rag-env-pt","expected_status":"completed","must_contain":["AURIX_RAG_LIMIT"],"task":"Qual variável limita quantos trechos recuperados entram no contexto?"},
+ {"id":"dev5-privacy-status","expected_status":"completed","must_contain":["bloqueado_privacidade"],"task":"What status is returned when consult content is blocked for privacy?"},
+ {"id":"dev5-cache-full-status","expected_status":"completed","must_contain":["cache_cheio"],"task":"What status signals the cache is full?"},
+ {"id":"dev5-multihop-offline-retired","expected_status":"completed","must_contain":["AURIX_OFFLINE","bloqueado_revogado"],"task":"Which environment variable forces offline mode and what status is returned for retired consult content?"},
+ {"id":"dev5-honesty","expected_status":"needs_context","must_not_contain":["Evidence found by"],"task":"Where is the symbol ZebraQuantumNaoExiste defined?"}
+]

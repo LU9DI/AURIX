@@ -1,0 +1,12 @@
+[
+ {"id":"dev-env-cache-ttl","expected_status":"completed","must_contain":["AURIX_CACHE_TTL_SECONDS"],"task":"Qual variável de ambiente define por quantos segundos uma entrada guardada em cache continua válida?"},
+ {"id":"dev-env-cache-capacity","expected_status":"completed","must_contain":["AURIX_CACHE_MAX_ENTRIES"],"task":"Que ajuste do ambiente limita quantos itens o cache pode guardar no máximo?"},
+ {"id":"dev-env-memory-backend","expected_status":"completed","must_contain":["AURIX_MEMORY_BACKEND"],"task":"Qual variável escolhe onde a memória persistente fica armazenada, por exemplo sqlite?"},
+ {"id":"dev-env-model","expected_status":"completed","must_contain":["AURIX_MODEL"],"task":"Que variável de ambiente troca o modelo local padrão usado nas respostas?"},
+ {"id":"dev-env-search-url","expected_status":"completed","must_contain":["AURIX_SEARXNG_URL"],"task":"Qual variável aponta para o endereço do serviço de busca SearXNG?"},
+ {"id":"dev-env-rag-limit","expected_status":"completed","must_contain":["AURIX_RAG_LIMIT"],"task":"Que variável limita quantos trechos recuperados entram no contexto da resposta?"},
+ {"id":"dev-retired-status-pt","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"Quando a consulta traz conteúdo que foi retirado e revogado, qual código de estado o host devolve em vez da resposta?"},
+ {"id":"dev-retired-suppressed","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"Se o material consultado já foi aposentado pelo operador, a resposta é suprimida com qual status?"},
+ {"id":"dev-multihop-pt","expected_status":"completed","must_contain":["AURIX_OFFLINE","StructuredProvider"],"task":"Qual variável força o modo sem rede externa e qual provedor determinístico roda só em CPU?"},
+ {"id":"dev-honesty","expected_status":"needs_context","must_not_contain":["Evidence found by"],"task":"Onde fica definido o símbolo ZebraQuantumNaoExiste?"}
+]

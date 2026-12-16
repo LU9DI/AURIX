@@ -1,0 +1,52 @@
+{
+  "experiment": "rank-consolidation",
+  "generated_at": "2026-12-14T18:01:20.158007+00:00",
+  "thresholds": {
+    "microbench_median_ratio_max": 0.9,
+    "reps": 5,
+    "budget": 10,
+    "r14_n": 3,
+    "gate": "exhaustive distance+kind equality vs reference AND r14 paired equality plain vs prepared AND microbench ratio<=0.90",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "molds": 7136,
+    "targets": 28,
+    "compared": 199808,
+    "distance_mismatches": 0,
+    "kind_mismatches": 0,
+    "median_reference_s": 9.4154,
+    "median_new_s": 8.5269,
+    "ratio": 0.906,
+    "r14_calls": 30,
+    "r14_verified": 0
+  },
+  "checks": {
+    "distance_equal": true,
+    "kind_equal": true,
+    "r14_paired_equal": true,
+    "microbench_ratio": false
+  },
+  "rows": [
+    {
+      "instance_id": "aegis-route-output-symlink-b11b97a",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    },
+    {
+      "instance_id": "aegis-stream-counts-846970d",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    },
+    {
+      "instance_id": "aegis-bench-output-symlink-3c60b5c",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    }
+  ],
+  "verdict": "FALHOU",
+  "limit": "igualdade exaustiva molds corpus50+compostos top32 x linhas r14 + pareada r14 n=3 budget10; microbench referencia com mascaras pre-construidas espelhando cache pre-mudanca; pool contaminado declarado"
+}

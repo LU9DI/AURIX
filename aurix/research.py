@@ -18,6 +18,9 @@ from urllib.parse import urlencode, urlparse
 
 import httpx
 
+from aurix.offline import assert_network_allowed, offline_enabled
+from aurix.offline_brain import PrivacySanitizer
+
 
 class _TextExtractor(HTMLParser):
     BLOCKED = {
@@ -292,6 +295,7 @@ class SearxResearchAdapter:
         max_chars: int = 12000,
         timeout_seconds: float = 8.0,
         fetch_pages: bool = True,
+        private_terms: list[str] | None = None,
     ) -> None:
         parsed = urlparse(base_url)
         if (
@@ -306,11 +310,26 @@ class SearxResearchAdapter:
         self.max_chars = max(1000, min(int(max_chars), 16000))
         self.timeout_seconds = max(2.0, min(float(timeout_seconds), 20.0))
         self.fetch_pages = bool(fetch_pages)
+        self.sanitizer = PrivacySanitizer(private_terms=private_terms)
 
     def __call__(self, query: str) -> str:
-        query = " ".join(str(query).split())[:500]
-        if not query:
+        if not str(query).split():
             return ""
+        # Sanitizacao ANTES de qualquer rede: credencial bloqueia a
+        # consulta inteira (fail-closed, sem ecoar o segredo no erro);
+        # identificador (email/CPF/telefone/termo privado) e redigido
+        # e so a versao redigida sai. Defesa em profundidade por
+        # padrao, nao garantia sobre texto livre.
+        verdict = self.sanitizer.sanitize(" ".join(str(query).split()))
+        if not verdict["allowed"]:
+            raise PermissionError(
+                "query blocked by pre-search privacy sanitization: "
+                + ",".join(verdict["redactions"] or [verdict["reason"]]))
+        query = verdict["query"][:500]
+        assert_network_allowed(self.base_url, action="web search")
+        if offline_enabled() and self.fetch_pages:
+            raise PermissionError(
+                "AURIX_OFFLINE is set: fetching result pages is blocked")
         timeout = httpx.Timeout(self.timeout_seconds, connect=min(4.0, self.timeout_seconds))
         with (
             httpx.Client(
@@ -459,6 +478,8 @@ def fetch_authorized_public_url(
     Only GET requests are made. Redirects are not followed, robots.txt is respected,
     DNS is validated and pinned to a public IP, and response size/content type are bounded.
     """
+    assert_network_allowed(url if isinstance(url, str) else "",
+                           action="web fetch")
     if not isinstance(url, str) or len(url) > 2048:
         raise ValueError("url must be a URL of at most 2048 characters")
     parsed = urlparse(url)

@@ -1,0 +1,23 @@
+{
+  "experiment": "prepare-cache2",
+  "generated_at": "2026-12-14T17:35:58.785492+00:00",
+  "thresholds": {
+    "repeats": 9,
+    "corpus": "workspace limit=50 excl slotfill",
+    "gate": "prepared fields == faithful old-algorithm reference AND median prepare<=0.85*reference",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "molds": 2859,
+    "fragments": 651,
+    "reference_median_seconds": 0.997,
+    "prepare_median_seconds": 0.589,
+    "prepare_ratio": 0.591
+  },
+  "checks": {
+    "fields_equal": true,
+    "prepare_faster": true
+  },
+  "verdict": "PASSOU",
+  "limit": "corpus50 local; referencia algoritmo antigo fiel; wall sem Pool, maquina compartilhada"
+}

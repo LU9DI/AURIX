@@ -1,0 +1,69 @@
+{
+  "name": "offline-mesh-prefetch",
+  "thresholds": {
+    "external_attempts_max": 0,
+    "entries": 60,
+    "sources": 4,
+    "frame_max_chars": 12000,
+    "compressed_ratio_max": 0.5,
+    "mesh_nodes": 4,
+    "mesh_rounds_max": 3,
+    "mesh_syncs_max": 12,
+    "prefetch_cache_max": 16,
+    "prefetch_hits_min": 1,
+    "refusals": 4,
+    "fixed_before_running": "2026-12-14"
+  },
+  "checks": {
+    "entries_sources": true,
+    "search_top3": true,
+    "scale_2000": true,
+    "frames_bounded_compressed": true,
+    "frames_roundtrip": true,
+    "frames_atomic_refusals": true,
+    "mesh_converges": true,
+    "mesh_idempotent": true,
+    "prefetch": true,
+    "live_surface": true,
+    "history_tabs": true,
+    "external_refused": true,
+    "file_drop": true,
+    "file_drop_tamper_refused": true,
+    "refusals": true,
+    "external_attempts": true
+  },
+  "metrics": {
+    "frames": 1,
+    "frame_max": 1463,
+    "raw_bytes": 30318,
+    "frame_bytes": 1463,
+    "ratio": 0.0483,
+    "mesh_rounds": 1,
+    "mesh_syncs": 4,
+    "mesh_sizes": [
+      60,
+      60,
+      60,
+      60
+    ],
+    "prefetched": 2,
+    "cache": 2,
+    "hits": 1
+  },
+  "refusals": 4,
+  "external_attempts": 0,
+  "rejected_ideas": [
+    "radio/BLE/LoRa: sem hardware p/ validar",
+    "DHT/descoberta: contraria peer explicito/sem central",
+    "CRDT/erasure-coding: complexidade sem necessidade na fixture",
+    "embeddings semanticos: fora do gargalo offline"
+  ],
+  "adopted_ideas": [
+    "prefetch preditivo vizinhos",
+    "mesh local ring explicito",
+    "replica frames comprimidos c/ checksum",
+    "canal file-drop"
+  ],
+  "verdict": "PASSOU",
+  "ran_at": "2026-12-14T19:04:07.873691+00:00"
+}

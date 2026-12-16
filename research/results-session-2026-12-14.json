@@ -1,0 +1,51 @@
+{
+ "thresholds": {
+  "discover_top1_min": 20,
+  "surface_open_min": 20,
+  "consult_ok_min": 20,
+  "offline_queued": 20,
+  "flush_sent": 15,
+  "flush_dropped": 5,
+  "mobile_steps": 20,
+  "mobile_preflight_cases": 6,
+  "mobile_stop_at": 7,
+  "restart_top1_min": 20,
+  "tamper_rejected_min": 6,
+  "privacy_rejected_min": 8,
+  "scope_rejected_min": 8,
+  "external_attempts_max": 0,
+  "fixed_before_running": "2026-12-14"
+ },
+ "discover_top1": 20,
+ "surface_open": 20,
+ "consult_ok": 20,
+ "flagged_replies": 20,
+ "spent_after_consult": 20,
+ "offline_queued": 20,
+ "spent_while_queued": 0,
+ "flush_offline": {
+  "sent": 0,
+  "dropped": 0,
+  "retained": 20
+ },
+ "flush_online": {
+  "sent": 15,
+  "dropped": 5,
+  "retained": 0
+ },
+ "mobile_completed": 20,
+ "mobile_preflight": 6,
+ "mobile_stopped_at": 7,
+ "mobile_spent_stopped": 7,
+ "restart_top1": 20,
+ "restored_queue": 5,
+ "tamper_rejected": 6,
+ "privacy_rejected": 8,
+ "scope_rejected": 8,
+ "remote_rejected": 2,
+ "transport_untouched": true,
+ "audit_entries": 69,
+ "external_attempts": 0,
+ "ran_at": "2026-12-14T19:22:19.657798+00:00",
+ "passed": true
+}

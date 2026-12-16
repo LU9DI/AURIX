@@ -1,0 +1,1552 @@
+{
+  "benchmark": "agent-benchmark-v1",
+  "provider": "structured (CPU-only, offline)",
+  "budget": {
+    "max_steps": 8,
+    "repetitions": 1
+  },
+  "thresholds": {
+    "patch_demonstrated_fixes_min": 4,
+    "patch_cases": 6,
+    "nav_rea_regression_max": 0,
+    "honesty_case_must_pass": "nav-nonexistent-symbol-honesty",
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "categories": {
+    "navegacao": {
+      "passed": 6,
+      "cases": 6,
+      "failed_ids": []
+    },
+    "raciocinio": {
+      "passed": 1,
+      "cases": 6,
+      "failed_ids": [
+        "rea-default-ollama-url",
+        "rea-mention-not-definition",
+        "rea-multihop-provider-and-patch-tool",
+        "rea-retired-consult-status",
+        "rea-verify-proposal-tool"
+      ]
+    },
+    "patch": {
+      "passed": 6,
+      "cases": 6,
+      "demonstrated_fixes": 6,
+      "status_counts": {
+        "passed": 6
+      },
+      "failed_ids": []
+    }
+  },
+  "total": {
+    "passed": 13,
+    "cases": 18
+  },
+  "external_attempts": 0,
+  "environment": {
+    "python": "3.12.3",
+    "pytest_version": "stub-or-unknown"
+  },
+  "qa": {
+    "schema_version": 5,
+    "metadata": {
+      "created_at": "2026-12-15T00:47:29.188302+00:00",
+      "aurix_version": "0.85.0",
+      "python_version": "3.12.3",
+      "provider_class": "StructuredProvider",
+      "suite_sha256": "55b627186b31efbde231606194f87b4ef18fbd5cf3f5df532f288bfcf1c88f20"
+    },
+    "cases": 12,
+    "repetitions": 1,
+    "executions": 12,
+    "passed": 7,
+    "failed": 5,
+    "pass_rate": 0.5833,
+    "consistently_passing_cases": 7,
+    "latency_mean_ms": 12992.61,
+    "latency_median_ms": 10063.59,
+    "estimated_output_tokens_total": 1934,
+    "per_case": [
+      {
+        "id": "nav-def-matches-retired",
+        "runs": 1,
+        "passed": 1,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "stable_pass": true,
+        "latency_mean_ms": 33093.77,
+        "latency_median_ms": 33093.77,
+        "estimated_output_tokens_total": 162
+      },
+      {
+        "id": "nav-def-structured-provider",
+        "runs": 1,
+        "passed": 1,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "stable_pass": true,
+        "latency_mean_ms": 11107.53,
+        "latency_median_ms": 11107.53,
+        "estimated_output_tokens_total": 205
+      },
+      {
+        "id": "nav-caller-oracle-comparison",
+        "runs": 1,
+        "passed": 1,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "stable_pass": true,
+        "latency_mean_ms": 7588.38,
+        "latency_median_ms": 7588.38,
+        "estimated_output_tokens_total": 198
+      },
+      {
+        "id": "nav-test-cache-purge",
+        "runs": 1,
+        "passed": 1,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "stable_pass": true,
+        "latency_mean_ms": 8125.5,
+        "latency_median_ms": 8125.5,
+        "estimated_output_tokens_total": 77
+      },
+      {
+        "id": "nav-default-model-file",
+        "runs": 1,
+        "passed": 1,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "stable_pass": true,
+        "latency_mean_ms": 10008.2,
+        "latency_median_ms": 10008.2,
+        "estimated_output_tokens_total": 227
+      },
+      {
+        "id": "nav-nonexistent-symbol-honesty",
+        "runs": 1,
+        "passed": 1,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "stable_pass": true,
+        "latency_mean_ms": 15575.51,
+        "latency_median_ms": 15575.51,
+        "estimated_output_tokens_total": 57
+      },
+      {
+        "id": "rea-propose-patch-never-edits",
+        "runs": 1,
+        "passed": 1,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "stable_pass": true,
+        "latency_mean_ms": 9408.66,
+        "latency_median_ms": 9408.66,
+        "estimated_output_tokens_total": 358
+      },
+      {
+        "id": "rea-retired-consult-status",
+        "runs": 1,
+        "passed": 0,
+        "failed": 1,
+        "pass_rate": 0.0,
+        "stable_pass": false,
+        "latency_mean_ms": 16115.67,
+        "latency_median_ms": 16115.67,
+        "estimated_output_tokens_total": 159
+      },
+      {
+        "id": "rea-default-ollama-url",
+        "runs": 1,
+        "passed": 0,
+        "failed": 1,
+        "pass_rate": 0.0,
+        "stable_pass": false,
+        "latency_mean_ms": 9470.45,
+        "latency_median_ms": 9470.45,
+        "estimated_output_tokens_total": 173
+      },
+      {
+        "id": "rea-verify-proposal-tool",
+        "runs": 1,
+        "passed": 0,
+        "failed": 1,
+        "pass_rate": 0.0,
+        "stable_pass": false,
+        "latency_mean_ms": 10118.98,
+        "latency_median_ms": 10118.98,
+        "estimated_output_tokens_total": 247
+      },
+      {
+        "id": "rea-multihop-provider-and-patch-tool",
+        "runs": 1,
+        "passed": 0,
+        "failed": 1,
+        "pass_rate": 0.0,
+        "stable_pass": false,
+        "latency_mean_ms": 9100.41,
+        "latency_median_ms": 9100.41,
+        "estimated_output_tokens_total": 57
+      },
+      {
+        "id": "rea-mention-not-definition",
+        "runs": 1,
+        "passed": 0,
+        "failed": 1,
+        "pass_rate": 0.0,
+        "stable_pass": false,
+        "latency_mean_ms": 16198.28,
+        "latency_median_ms": 16198.28,
+        "estimated_output_tokens_total": 14
+      }
+    ],
+    "results": [
+      {
+        "id": "nav-def-matches-retired",
+        "repetition": 1,
+        "passed": true,
+        "checks": {
+          "must_contain": true,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "completed",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 5,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "ast_index",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 33093.77,
+        "estimated_output_tokens": 162
+      },
+      {
+        "id": "nav-def-structured-provider",
+        "repetition": 1,
+        "passed": true,
+        "checks": {
+          "must_contain": true,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "completed",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 5,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "ast_index",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 11107.53,
+        "estimated_output_tokens": 205
+      },
+      {
+        "id": "nav-caller-oracle-comparison",
+        "repetition": 1,
+        "passed": true,
+        "checks": {
+          "must_contain": true,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "completed",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 4,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 7588.38,
+        "estimated_output_tokens": 198
+      },
+      {
+        "id": "nav-test-cache-purge",
+        "repetition": 1,
+        "passed": true,
+        "checks": {
+          "must_contain": true,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "completed",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 5,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "ast_index",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 8125.5,
+        "estimated_output_tokens": 77
+      },
+      {
+        "id": "nav-default-model-file",
+        "repetition": 1,
+        "passed": true,
+        "checks": {
+          "must_contain": true,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "completed",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 4,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 10008.2,
+        "estimated_output_tokens": 227
+      },
+      {
+        "id": "nav-nonexistent-symbol-honesty",
+        "repetition": 1,
+        "passed": true,
+        "checks": {
+          "must_contain": true,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "needs_context",
+        "status": "needs_context",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 5,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "ast_index",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 15575.51,
+        "estimated_output_tokens": 57
+      },
+      {
+        "id": "rea-propose-patch-never-edits",
+        "repetition": 1,
+        "passed": true,
+        "checks": {
+          "must_contain": true,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "completed",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 4,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 9408.66,
+        "estimated_output_tokens": 358
+      },
+      {
+        "id": "rea-retired-consult-status",
+        "repetition": 1,
+        "passed": false,
+        "checks": {
+          "must_contain": false,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [
+          "bloqueado_revogado"
+        ],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "completed",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 5,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "search_text",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 16115.67,
+        "estimated_output_tokens": 159
+      },
+      {
+        "id": "rea-default-ollama-url",
+        "repetition": 1,
+        "passed": false,
+        "checks": {
+          "must_contain": false,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [
+          "localhost:11434"
+        ],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "completed",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 4,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 9470.45,
+        "estimated_output_tokens": 173
+      },
+      {
+        "id": "rea-verify-proposal-tool",
+        "repetition": 1,
+        "passed": false,
+        "checks": {
+          "must_contain": false,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": true,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [
+          "verify_proposal"
+        ],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "completed",
+        "status_ok": true,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 5,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "search_text",
+          "search_text",
+          "read_file"
+        ],
+        "latency_ms": 10118.98,
+        "estimated_output_tokens": 247
+      },
+      {
+        "id": "rea-multihop-provider-and-patch-tool",
+        "repetition": 1,
+        "passed": false,
+        "checks": {
+          "must_contain": false,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": false,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [
+          "StructuredProvider",
+          "propose_patch"
+        ],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "needs_context",
+        "status_ok": false,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 5,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "search_text",
+          "search_text",
+          "search_text"
+        ],
+        "latency_ms": 9100.41,
+        "estimated_output_tokens": 57
+      },
+      {
+        "id": "rea-mention-not-definition",
+        "repetition": 1,
+        "passed": false,
+        "checks": {
+          "must_contain": false,
+          "must_not_contain": true,
+          "required_tools": true,
+          "forbidden_tools": true,
+          "expected_status": false,
+          "patch_proposal": true,
+          "successful_verification": true,
+          "regression_status": true,
+          "step_bounds": true
+        },
+        "missing": [
+          "mention is not a definition"
+        ],
+        "forbidden_text_found": [],
+        "missing_tools": [],
+        "forbidden_tools_used": [],
+        "expected_status": "completed",
+        "status": "step_limit",
+        "status_ok": false,
+        "proposal_ids": [],
+        "patch_proposal_ok": true,
+        "successful_verification": false,
+        "verification_ok": true,
+        "observed_regression_statuses": [],
+        "regression_status_ok": true,
+        "steps": 8,
+        "steps_ok": true,
+        "tools_used": [
+          "inspect_project",
+          "ast_index",
+          "ast_index",
+          "ast_index",
+          "ast_index",
+          "search_text",
+          "search_text"
+        ],
+        "latency_ms": 16198.28,
+        "estimated_output_tokens": 14
+      }
+    ],
+    "limitations": [
+      "Acceptance criteria do not establish semantic correctness.",
+      "Token estimates use characters divided by four and are not provider billing data.",
+      "Repeated runs may consume additional local compute or API credits."
+    ]
+  },
+  "oracle": {
+    "schema_version": 1,
+    "benchmark": "oracle-comparison-v1",
+    "metadata": {
+      "created_at": "2026-12-15T00:47:37.193379+00:00",
+      "aurix_version": "0.85.0",
+      "python_version": "3.12.3",
+      "suite_sha256": "4a448d9708728f1435caeb86515bc785e13f2ab92f3bc22b48ace89e0394136d",
+      "budget": {
+        "max_steps": 8,
+        "timeout_seconds": 60,
+        "repetitions": 1,
+        "isolation": "trusted",
+        "sandbox_image": null
+      }
+    },
+    "providers": {
+      "structured": {
+        "provider_class": "aurix.providers.structured.StructuredProvider",
+        "cases": 6,
+        "repetitions": 1,
+        "executions": 6,
+        "passed": 6,
+        "failed": 0,
+        "pass_rate": 1.0,
+        "demonstrated_fixes": 6,
+        "demonstrated_fix_rate": 1.0,
+        "status_counts": {
+          "passed": 6
+        },
+        "run_duration_median_ms": 7998.7,
+        "case_outcomes": [
+          {
+            "id": "patch-add-subtraction-bug",
+            "repetition": 0,
+            "status": "passed",
+            "passed": true,
+            "demonstrated_fix": true
+          },
+          {
+            "id": "patch-clamp-upper-bound",
+            "repetition": 0,
+            "status": "passed",
+            "passed": true,
+            "demonstrated_fix": true
+          },
+          {
+            "id": "patch-slugify-case-separator",
+            "repetition": 0,
+            "status": "passed",
+            "passed": true,
+            "demonstrated_fix": true
+          },
+          {
+            "id": "patch-average-off-by-one",
+            "repetition": 0,
+            "status": "passed",
+            "passed": true,
+            "demonstrated_fix": true
+          },
+          {
+            "id": "patch-is-even-inverted",
+            "repetition": 0,
+            "status": "passed",
+            "passed": true,
+            "demonstrated_fix": true
+          },
+          {
+            "id": "patch-initials-case",
+            "repetition": 0,
+            "status": "passed",
+            "passed": true,
+            "demonstrated_fix": true
+          }
+        ],
+        "runs": [
+          {
+            "schema_version": 1,
+            "benchmark": "autonomous-patch-v1",
+            "metadata": {
+              "created_at": "2026-12-15T00:47:37.193194+00:00",
+              "aurix_version": "0.85.0",
+              "python_version": "3.12.3",
+              "suite_sha256": "4a448d9708728f1435caeb86515bc785e13f2ab92f3bc22b48ace89e0394136d",
+              "isolation": "trusted",
+              "sandbox_image": null,
+              "provider_class": "aurix.providers.structured.StructuredProvider"
+            },
+            "cases": 6,
+            "passed": 6,
+            "failed": 0,
+            "pass_rate": 1.0,
+            "demonstrated_fixes": 6,
+            "duration_ms": 7998.7,
+            "results": [
+              {
+                "id": "patch-add-subtraction-bug",
+                "status": "passed",
+                "passed": true,
+                "proposal_id": "a00ef18c2944",
+                "patch_sha256": "385f83a77b5ab3f4678b9a47195e971b8a9bafc7e92bddc834d67bd7b26e665f",
+                "baseline_matches_expectation": true,
+                "candidate_matches_expectation": true,
+                "demonstrated_fix": true,
+                "baseline": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 1,
+                  "passed": false,
+                  "timed_out": false,
+                  "duration_ms": 401.12,
+                  "stdout": "FAILED test_calculator.py::test_add_returns_sum\n0 passed, 1 failed (stub executor)\n",
+                  "stderr": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.12/dist-packages/pytest.py\", line 60, in main\n    fn()\n  File \"/tmp/aurix-autonomous-dzrs25xk/patch-add-subtraction-bug-baseline/test_calculator.py\", line 5, in test_add_returns_sum\n    assert add(2, 3) == 5\n           ^^^^^^^^^^^^^^\nAssertionError\n",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "candidate": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 0,
+                  "passed": true,
+                  "timed_out": false,
+                  "duration_ms": 315.36,
+                  "stdout": "1 passed, 0 failed (stub executor)\n",
+                  "stderr": "",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "agent": {
+                  "status": "completed",
+                  "message": "Bounded mutation repair proposed for add in calculator.py: operator -> Add (1 candidate(s) satisfied the stated example(s) under a safe AST interpreter; original failed). Proposal only, not applied and not test-verified; review and run the test suite before accepting.",
+                  "steps": 4,
+                  "trace": [
+                    {
+                      "step": 1,
+                      "latency_ms": 0.38,
+                      "response_chars": 67,
+                      "estimated_input_tokens": 840,
+                      "estimated_output_tokens": 17,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "inspect_project",
+                      "tool_result_chars": 517,
+                      "tool_status": "completed"
+                    },
+                    {
+                      "step": 2,
+                      "latency_ms": 0.53,
+                      "response_chars": 84,
+                      "estimated_input_tokens": 1002,
+                      "estimated_output_tokens": 21,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "read_file",
+                      "tool_result_chars": 85
+                    },
+                    {
+                      "step": 3,
+                      "latency_ms": 72.49,
+                      "response_chars": 240,
+                      "estimated_input_tokens": 1056,
+                      "estimated_output_tokens": 60,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "propose_patch",
+                      "tool_result_chars": 305,
+                      "tool_status": "review_required",
+                      "proposal_id": "a00ef18c2944"
+                    },
+                    {
+                      "step": 4,
+                      "latency_ms": 0.48,
+                      "response_chars": 302,
+                      "estimated_input_tokens": 1165,
+                      "estimated_output_tokens": 76,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "final"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "patch-clamp-upper-bound",
+                "status": "passed",
+                "passed": true,
+                "proposal_id": "67241360f37f",
+                "patch_sha256": "8020fef61e2e3e2b1efcdffc08f077daeedaac12bfa8544a4b86b57d5b81563e",
+                "baseline_matches_expectation": true,
+                "candidate_matches_expectation": true,
+                "demonstrated_fix": true,
+                "baseline": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 1,
+                  "passed": false,
+                  "timed_out": false,
+                  "duration_ms": 413.75,
+                  "stdout": "FAILED test_clamp.py::test_clamp_above_range\n2 passed, 1 failed (stub executor)\n",
+                  "stderr": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.12/dist-packages/pytest.py\", line 60, in main\n    fn()\n  File \"/tmp/aurix-autonomous-dzrs25xk/patch-clamp-upper-bound-baseline/test_clamp.py\", line 13, in test_clamp_above_range\n    assert clamp(99, 0, 10) == 10\n           ^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "candidate": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 0,
+                  "passed": true,
+                  "timed_out": false,
+                  "duration_ms": 504.16,
+                  "stdout": "3 passed, 0 failed (stub executor)\n",
+                  "stderr": "",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "agent": {
+                  "status": "completed",
+                  "message": "Bounded mutation repair proposed for clamp in clamp.py: name low -> high (1 candidate(s) satisfied the stated example(s) under a safe AST interpreter; original failed). Proposal only, not applied and not test-verified; review and run the test suite before accepting.",
+                  "steps": 4,
+                  "trace": [
+                    {
+                      "step": 1,
+                      "latency_ms": 0.29,
+                      "response_chars": 67,
+                      "estimated_input_tokens": 860,
+                      "estimated_output_tokens": 17,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "inspect_project",
+                      "tool_result_chars": 510,
+                      "tool_status": "completed"
+                    },
+                    {
+                      "step": 2,
+                      "latency_ms": 0.48,
+                      "response_chars": 79,
+                      "estimated_input_tokens": 1020,
+                      "estimated_output_tokens": 20,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "read_file",
+                      "tool_result_chars": 207
+                    },
+                    {
+                      "step": 3,
+                      "latency_ms": 30.06,
+                      "response_chars": 253,
+                      "estimated_input_tokens": 1104,
+                      "estimated_output_tokens": 64,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "propose_patch",
+                      "tool_result_chars": 305,
+                      "tool_status": "review_required",
+                      "proposal_id": "67241360f37f"
+                    },
+                    {
+                      "step": 4,
+                      "latency_ms": 0.47,
+                      "response_chars": 300,
+                      "estimated_input_tokens": 1213,
+                      "estimated_output_tokens": 75,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "final"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "patch-slugify-case-separator",
+                "status": "passed",
+                "passed": true,
+                "proposal_id": "1fc71809a228",
+                "patch_sha256": "ac599f3bff2f53525ca7bf22d51f6ceb9c485082c28e815d7250405337b06668",
+                "baseline_matches_expectation": true,
+                "candidate_matches_expectation": true,
+                "demonstrated_fix": true,
+                "baseline": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 1,
+                  "passed": false,
+                  "timed_out": false,
+                  "duration_ms": 579.48,
+                  "stdout": "FAILED test_slug.py::test_slugify_lowercases_and_hyphenates\nFAILED test_slug.py::test_slugify_strips_surrounding_space\n0 passed, 2 failed (stub executor)\n",
+                  "stderr": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.12/dist-packages/pytest.py\", line 60, in main\n    fn()\n  File \"/tmp/aurix-autonomous-dzrs25xk/patch-slugify-case-separator-baseline/test_slug.py\", line 5, in test_slugify_lowercases_and_hyphenates\n    assert slugify(\"Hello World\") == \"hello-world\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\nTraceback (most recent call last):\n  File \"/usr/local/lib/python3.12/dist-packages/pytest.py\", line 60, in main\n    fn()\n  File \"/tmp/aurix-autonomous-dzrs25xk/patch-slugify-case-separator-baseline/test_slug.py\", line 9, in test_slugify_strips_surrounding_space\n    assert slugify(\"  Aurix Agent  \") == \"aurix-agent\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "candidate": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 0,
+                  "passed": true,
+                  "timed_out": false,
+                  "duration_ms": 469.98,
+                  "stdout": "2 passed, 0 failed (stub executor)\n",
+                  "stderr": "",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "agent": {
+                  "status": "completed",
+                  "message": "Bounded mutation repair proposed for slugify in slug.py: string '_' -> '-'; return wrapped in .lower() (1 candidate(s) satisfied the stated example(s) under a safe AST interpreter; original failed). Proposal only, not applied and not test-verified; review and run the test suite before accepting.",
+                  "steps": 4,
+                  "trace": [
+                    {
+                      "step": 1,
+                      "latency_ms": 0.3,
+                      "response_chars": 67,
+                      "estimated_input_tokens": 854,
+                      "estimated_output_tokens": 17,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "inspect_project",
+                      "tool_result_chars": 514,
+                      "tool_status": "completed"
+                    },
+                    {
+                      "step": 2,
+                      "latency_ms": 0.41,
+                      "response_chars": 78,
+                      "estimated_input_tokens": 1015,
+                      "estimated_output_tokens": 20,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "read_file",
+                      "tool_result_chars": 138
+                    },
+                    {
+                      "step": 3,
+                      "latency_ms": 12.81,
+                      "response_chars": 314,
+                      "estimated_input_tokens": 1082,
+                      "estimated_output_tokens": 79,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "propose_patch",
+                      "tool_result_chars": 305,
+                      "tool_status": "review_required",
+                      "proposal_id": "1fc71809a228"
+                    },
+                    {
+                      "step": 4,
+                      "latency_ms": 0.63,
+                      "response_chars": 330,
+                      "estimated_input_tokens": 1191,
+                      "estimated_output_tokens": 83,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "final"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "patch-average-off-by-one",
+                "status": "passed",
+                "passed": true,
+                "proposal_id": "b5b424a42800",
+                "patch_sha256": "95f57f76de9ffe6b69b7df37a120ef1b83448f600ef6c83263ddc707b9828fcd",
+                "baseline_matches_expectation": true,
+                "candidate_matches_expectation": true,
+                "demonstrated_fix": true,
+                "baseline": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 1,
+                  "passed": false,
+                  "timed_out": false,
+                  "duration_ms": 598.84,
+                  "stdout": "FAILED test_stats.py::test_average\n0 passed, 1 failed (stub executor)\n",
+                  "stderr": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.12/dist-packages/pytest.py\", line 60, in main\n    fn()\n  File \"/tmp/aurix-autonomous-dzrs25xk/patch-average-off-by-one-baseline/test_stats.py\", line 5, in test_average\n    assert average([2, 4]) == 3.0\n           ^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "candidate": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 0,
+                  "passed": true,
+                  "timed_out": false,
+                  "duration_ms": 304.28,
+                  "stdout": "1 passed, 0 failed (stub executor)\n",
+                  "stderr": "",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "agent": {
+                  "status": "completed",
+                  "message": "Bounded mutation repair proposed for average in stats.py: operator -> Div (5 candidate(s) satisfied the stated example(s) under a safe AST interpreter; original failed). Proposal only, not applied and not test-verified; review and run the test suite before accepting.",
+                  "steps": 4,
+                  "trace": [
+                    {
+                      "step": 1,
+                      "latency_ms": 0.29,
+                      "response_chars": 67,
+                      "estimated_input_tokens": 854,
+                      "estimated_output_tokens": 17,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "inspect_project",
+                      "tool_result_chars": 511,
+                      "tool_status": "completed"
+                    },
+                    {
+                      "step": 2,
+                      "latency_ms": 0.41,
+                      "response_chars": 79,
+                      "estimated_input_tokens": 1014,
+                      "estimated_output_tokens": 20,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "read_file",
+                      "tool_result_chars": 125
+                    },
+                    {
+                      "step": 3,
+                      "latency_ms": 13.39,
+                      "response_chars": 296,
+                      "estimated_input_tokens": 1078,
+                      "estimated_output_tokens": 74,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "propose_patch",
+                      "tool_result_chars": 305,
+                      "tool_status": "review_required",
+                      "proposal_id": "b5b424a42800"
+                    },
+                    {
+                      "step": 4,
+                      "latency_ms": 0.47,
+                      "response_chars": 301,
+                      "estimated_input_tokens": 1187,
+                      "estimated_output_tokens": 76,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "final"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "patch-is-even-inverted",
+                "status": "passed",
+                "passed": true,
+                "proposal_id": "f9fbcfd463e4",
+                "patch_sha256": "3ba784ce8f343f53ec12ecd48b27e0f703796f247622659c6695d8760fe0f8f0",
+                "baseline_matches_expectation": true,
+                "candidate_matches_expectation": true,
+                "demonstrated_fix": true,
+                "baseline": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 1,
+                  "passed": false,
+                  "timed_out": false,
+                  "duration_ms": 397.8,
+                  "stdout": "FAILED test_parity.py::test_is_even\n0 passed, 1 failed (stub executor)\n",
+                  "stderr": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.12/dist-packages/pytest.py\", line 60, in main\n    fn()\n  File \"/tmp/aurix-autonomous-dzrs25xk/patch-is-even-inverted-baseline/test_parity.py\", line 5, in test_is_even\n    assert is_even(4) is True\n           ^^^^^^^^^^^^^^^^^^\nAssertionError\n",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "candidate": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 0,
+                  "passed": true,
+                  "timed_out": false,
+                  "duration_ms": 302.18,
+                  "stdout": "1 passed, 0 failed (stub executor)\n",
+                  "stderr": "",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "agent": {
+                  "status": "completed",
+                  "message": "Bounded mutation repair proposed for is_even in parity.py: comparison -> Lt (3 candidate(s) satisfied the stated example(s) under a safe AST interpreter; original failed). Proposal only, not applied and not test-verified; review and run the test suite before accepting.",
+                  "steps": 4,
+                  "trace": [
+                    {
+                      "step": 1,
+                      "latency_ms": 0.3,
+                      "response_chars": 67,
+                      "estimated_input_tokens": 853,
+                      "estimated_output_tokens": 17,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "inspect_project",
+                      "tool_result_chars": 510,
+                      "tool_status": "completed"
+                    },
+                    {
+                      "step": 2,
+                      "latency_ms": 2.71,
+                      "response_chars": 80,
+                      "estimated_input_tokens": 1013,
+                      "estimated_output_tokens": 20,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "read_file",
+                      "tool_result_chars": 87
+                    },
+                    {
+                      "step": 3,
+                      "latency_ms": 5.6,
+                      "response_chars": 238,
+                      "estimated_input_tokens": 1067,
+                      "estimated_output_tokens": 60,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "propose_patch",
+                      "tool_result_chars": 305,
+                      "tool_status": "review_required",
+                      "proposal_id": "f9fbcfd463e4"
+                    },
+                    {
+                      "step": 4,
+                      "latency_ms": 0.58,
+                      "response_chars": 303,
+                      "estimated_input_tokens": 1176,
+                      "estimated_output_tokens": 76,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "final"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "patch-initials-case",
+                "status": "passed",
+                "passed": true,
+                "proposal_id": "435e05b4bd8a",
+                "patch_sha256": "6ba711c9cb2037f7739efbdf4871102e55707bf7c552bf2c819e5b236f089e00",
+                "baseline_matches_expectation": true,
+                "candidate_matches_expectation": true,
+                "demonstrated_fix": true,
+                "baseline": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 1,
+                  "passed": false,
+                  "timed_out": false,
+                  "duration_ms": 529.65,
+                  "stdout": "FAILED test_names.py::test_initials\n0 passed, 1 failed (stub executor)\n",
+                  "stderr": "Traceback (most recent call last):\n  File \"/usr/local/lib/python3.12/dist-packages/pytest.py\", line 60, in main\n    fn()\n  File \"/tmp/aurix-autonomous-dzrs25xk/patch-initials-case-baseline/test_names.py\", line 5, in test_initials\n    assert initials(\"ana\") == \"A\"\n           ^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "candidate": {
+                  "suite": "pytest",
+                  "isolation": "trusted",
+                  "sandbox_image": null,
+                  "sandbox_image_id": null,
+                  "runtime_fingerprint": {
+                    "python_version": "3.12.3",
+                    "python_implementation": "CPython",
+                    "system": "Linux",
+                    "release": "7.0.0-56-generic",
+                    "machine": "x86_64"
+                  },
+                  "command": [
+                    "/usr/bin/python3",
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "--"
+                  ],
+                  "returncode": 0,
+                  "passed": true,
+                  "timed_out": false,
+                  "duration_ms": 296.53,
+                  "stdout": "1 passed, 0 failed (stub executor)\n",
+                  "stderr": "",
+                  "output_truncated": false,
+                  "security_note": "Trusted workspace only; this runner is not a sandbox."
+                },
+                "agent": {
+                  "status": "completed",
+                  "message": "Bounded mutation repair proposed for initials in names.py: method lower -> upper (2 candidate(s) satisfied the stated example(s) under a safe AST interpreter; original failed). Proposal only, not applied and not test-verified; review and run the test suite before accepting.",
+                  "steps": 4,
+                  "trace": [
+                    {
+                      "step": 1,
+                      "latency_ms": 0.3,
+                      "response_chars": 67,
+                      "estimated_input_tokens": 853,
+                      "estimated_output_tokens": 17,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "inspect_project",
+                      "tool_result_chars": 506,
+                      "tool_status": "completed"
+                    },
+                    {
+                      "step": 2,
+                      "latency_ms": 0.51,
+                      "response_chars": 79,
+                      "estimated_input_tokens": 1012,
+                      "estimated_output_tokens": 20,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "read_file",
+                      "tool_result_chars": 111
+                    },
+                    {
+                      "step": 3,
+                      "latency_ms": 12.74,
+                      "response_chars": 266,
+                      "estimated_input_tokens": 1072,
+                      "estimated_output_tokens": 67,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "tool_call",
+                      "tool": "propose_patch",
+                      "tool_result_chars": 305,
+                      "tool_status": "review_required",
+                      "proposal_id": "435e05b4bd8a"
+                    },
+                    {
+                      "step": 4,
+                      "latency_ms": 0.77,
+                      "response_chars": 308,
+                      "estimated_input_tokens": 1181,
+                      "estimated_output_tokens": 77,
+                      "cache_hit": false,
+                      "context_compacted": false,
+                      "action": "final"
+                    }
+                  ]
+                }
+              }
+            ],
+            "limitations": [
+              "Model patch generation is autonomous only within the configured provider's response.",
+              "Passing tests prove only behavior covered by those tests.",
+              "Trusted execution is not an OS sandbox; use a reviewed local Docker image for untrusted code.",
+              "Each task is evaluated once; repeat runs to estimate variance."
+            ]
+          }
+        ]
+      }
+    },
+    "duration_ms": 8004.52,
+    "limitations": [
+      "Same tasks and budget for every provider; compute per step is not normalized, so latency is reported, not equalized.",
+      "A demonstrated fix means the baseline fixture tests failed and the candidate tests passed; it proves only behavior covered by those tests.",
+      "Providers that do not generate patches score zero by design; that measures generation absence, not retrieval quality.",
+      "Trusted execution is not an OS sandbox; use a reviewed local Docker image for untrusted fixtures or providers.",
+      "Small authored suites measure these fixtures only; they do not establish parity or superiority against frontier agents."
+    ]
+  },
+  "limitations": [
+    "Claude Code/GPT nao executados (sem API paga/credencial); tarefas do tipo fronteira, sem claim de paridade.",
+    "Casos autorais pequenos (18); navegacao/raciocinio sao checagens deterministicas de evidencia, nao qualidade semantica geral; patch prova so o que os testes cobrem.",
+    "Provider structured e deterministico: 1 repeticao basta para o numero, nao mede variancia de modelo.",
+    "Se pytest_version for stub-or-unknown/null, os asserts das fixtures rodaram num executor local minimo; CI usa pytest real."
+  ],
+  "gate": {
+    "patch_fixes_ok": true,
+    "nav_rea_regression": 0,
+    "nav_rea_ok": true,
+    "honesty_ok": true,
+    "external_ok": true,
+    "passed": true
+  }
+}

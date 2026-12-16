@@ -1,0 +1,55 @@
+{
+  "experiment": "parts-derived-cache",
+  "generated_at": "2026-12-14T18:11:10.764638+00:00",
+  "thresholds": {
+    "microbench_median_ratio_max": 0.3,
+    "reps": 5,
+    "budget": 10,
+    "r14_n": 3,
+    "gate": "exhaustive typed+literal+masks equality vs reference AND mutation isolation AND r14 paired equality plain vs prepared AND warmed microbench ratio<=0.30",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "molds": 7136,
+    "targets": 28,
+    "distance_compared": 5404,
+    "mismatches": 0,
+    "distance_mismatches": 0,
+    "median_reference_s": 0.8141,
+    "median_new_s": 0.3693,
+    "ratio": 0.454,
+    "median_cold_s": 1.3908,
+    "ratio_cold": 1.708,
+    "r14_calls": 30,
+    "r14_verified": 0
+  },
+  "checks": {
+    "exhaustive_equal": true,
+    "distance_equal": true,
+    "mutation_isolated": true,
+    "r14_paired_equal": true,
+    "microbench_ratio": false
+  },
+  "rows": [
+    {
+      "instance_id": "aegis-route-output-symlink-b11b97a",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    },
+    {
+      "instance_id": "aegis-stream-counts-846970d",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    },
+    {
+      "instance_id": "aegis-bench-output-symlink-3c60b5c",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    }
+  ],
+  "verdict": "FALHOU",
+  "limit": "igualdade exaustiva typed+literal+mascaras molds corpus50+compostos top32, distancia fatia x linhas r14 + pareada r14 n=3 budget10; microbench Mold frescos cache aquecido declarado, frio so reportado; FALHOU 0,535 anterior preservado; pool contaminado"
+}

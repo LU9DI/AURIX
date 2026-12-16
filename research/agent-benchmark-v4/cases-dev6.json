@@ -1,0 +1,12 @@
+[
+ {"id":"dev6-multihop-entries-privacy","expected_status":"completed","must_contain":["AURIX_CACHE_MAX_ENTRIES","bloqueado_privacidade"],"task":"Which environment variable sets the maximum cache entries and what status is returned when consult content is blocked for privacy?"},
+ {"id":"dev6-multihop-rag-retired","expected_status":"completed","must_contain":["AURIX_RAG_LIMIT","bloqueado_revogado"],"task":"Which environment variable limits retrieved rag passages and what status is returned for retired consult content?"},
+ {"id":"dev6-retired-pt-generic","expected_status":"completed","must_contain":["bloqueado_revogado"],"task":"Qual status o host retorna quando o conteúdo consultado está retirado?"},
+ {"id":"dev6-cache-ttl-pt-generic","expected_status":"completed","must_contain":["AURIX_CACHE_TTL_SECONDS"],"task":"Qual variável de ambiente define o ttl do cache?"},
+ {"id":"dev6-privacy-pt","expected_status":"completed","must_contain":["bloqueado_privacidade"],"task":"Qual status é retornado quando o conteúdo consultado é bloqueado por privacidade?"},
+ {"id":"dev6-cache-full-pt","expected_status":"completed","must_contain":["cache_cheio"],"task":"Qual status indica que o cache está cheio?"},
+ {"id":"dev6-definition-exact","expected_status":"completed","must_contain":["StructuredProvider"],"task":"Where is StructuredProvider defined?"},
+ {"id":"dev6-change-refusal","expected_status":"needs_context","must_contain":["_candidate_terms"],"task":"Fix _candidate_terms to apply discounts"},
+ {"id":"dev6-multihop-offline-model","expected_status":"completed","must_contain":["AURIX_OFFLINE","AURIX_MODEL"],"task":"Which environment variable forces offline mode and which environment variable selects the default model?"},
+ {"id":"dev6-honesty","expected_status":"needs_context","must_not_contain":["Evidence found by"],"task":"Where is the symbol ZebraQuantumNaoExiste defined?"}
+]

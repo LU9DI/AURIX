@@ -1,0 +1,30 @@
+{
+  "gate": "host_stale_travel",
+  "held_stale_max": 0,
+  "frames_stale_max": 0,
+  "contact_stale_max": 0,
+  "peer_new_applied": 1,
+  "peer_old_ask_leak_max": 0,
+  "tombstone_travels": 1,
+  "custody_travels": 1,
+  "mesh_stale_max": 0,
+  "audit_payload_max": 0,
+  "thresholds": {
+    "held_stale_max": 0,
+    "frames_stale_max": 0,
+    "contact_stale_max": 0,
+    "peer_new_applied": 1,
+    "peer_old_ask_leak_max": 0,
+    "tombstone_travels": 1,
+    "custody_travels": 1,
+    "mesh_stale_max": 0,
+    "audit_payload_max": 0,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "external_max": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "substituida/barrado nao viaja held/frames/contato/mesh; novo/tombstone/custodia viajam; fixtures"
+}

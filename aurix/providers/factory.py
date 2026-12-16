@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 
+from aurix.offline import assert_network_allowed
 from aurix.providers.base import Provider
 from aurix.providers.ngram import NgramProvider
 from aurix.providers.ollama import OllamaProvider
@@ -14,9 +15,13 @@ from aurix.providers.structured import StructuredProvider
 def create_provider(name: str | None = None) -> Provider:
     provider = (name or os.getenv("AURIX_PROVIDER", "ollama")).strip().lower()
     if provider == "ollama":
-        return OllamaProvider()
+        local = OllamaProvider()
+        assert_network_allowed(local.base_url, action="provider")
+        return local
     if provider in {"openai-compatible", "openai_compatible", "compatible"}:
-        return OpenAICompatibleProvider()
+        compatible = OpenAICompatibleProvider()
+        assert_network_allowed(compatible.base_url, action="provider")
+        return compatible
     if provider in {"ngram", "cpu-ngram"}:
         return NgramProvider()
     if provider in {"structured", "cpu-structured"}:

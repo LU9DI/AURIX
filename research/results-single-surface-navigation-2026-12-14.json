@@ -1,0 +1,21 @@
+{
+  "name": "single-surface-navigation",
+  "thresholds": {
+    "external_attempts_max": 0,
+    "guard_blocks": 6,
+    "default_tabs": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "checks": {
+    "default_no_tab": true,
+    "tab_optional": true,
+    "close_tab_keeps_space": true,
+    "guards_state_intact": true,
+    "caps_and_types": true,
+    "zero_external_attempts": true
+  },
+  "external_attempts": 0,
+  "passed": true,
+  "ran_at": "2026-12-14T18:57:16.260693+00:00",
+  "limits": "fixtures locais; sem rede real nem claim alem de robots/allowlist/blocked"
+}

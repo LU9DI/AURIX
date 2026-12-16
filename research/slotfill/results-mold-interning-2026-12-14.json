@@ -1,0 +1,53 @@
+{
+  "experiment": "mold-interning",
+  "generated_at": "2026-12-14T17:57:27.769216+00:00",
+  "thresholds": {
+    "microbench_median_ratio_max": 0.2,
+    "reps": 5,
+    "budget": 10,
+    "r14_n": 3,
+    "gate": "exhaustive equality vs fresh construction AND identity AND r14 paired equality plain vs prepared AND warmed microbench ratio<=0.20",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "pool": 7144,
+    "targets": 28,
+    "mismatches": 0,
+    "identity_failures": 0,
+    "median_fresh_s": 0.6166,
+    "median_warm_s": 0.0111,
+    "ratio_warm": 0.018,
+    "median_cold_s": 1.0896,
+    "ratio_cold": 1.767,
+    "r14_calls": 30,
+    "r14_verified": 0
+  },
+  "checks": {
+    "exhaustive_equal": true,
+    "identity": true,
+    "r14_paired_equal": true,
+    "microbench_ratio": true
+  },
+  "rows": [
+    {
+      "instance_id": "aegis-route-output-symlink-b11b97a",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    },
+    {
+      "instance_id": "aegis-stream-counts-846970d",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    },
+    {
+      "instance_id": "aegis-bench-output-symlink-3c60b5c",
+      "equal": true,
+      "calls": 10,
+      "verified": false
+    }
+  ],
+  "verdict": "PASSOU",
+  "limit": "igualdade exaustiva shapes corpus50+compostas top32+sinteticas x linhas r14 + pareada r14 n=3 budget10; microbench cache aquecido declarado, frio so reportado; pool contaminado declarado"
+}

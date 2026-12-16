@@ -1,0 +1,27 @@
+{
+  "experiment": "prepare-cache",
+  "generated_at": "2026-12-14T17:34:50.652233+00:00",
+  "thresholds": {
+    "repeats": 9,
+    "corpus": "workspace limit=50 excl slotfill",
+    "gate": "prepared fields == old-algorithm reference AND median prepare<=0.85*reference AND literal_tokens repeat<=0.5*regex",
+    "fixed_before_running": "2026-12-14"
+  },
+  "summary": {
+    "molds": 2859,
+    "fragments": 651,
+    "reference_median_seconds": 0.788,
+    "prepare_median_seconds": 0.707,
+    "prepare_ratio": 0.896,
+    "literal_tokens_cached_seconds": 0.006,
+    "literal_tokens_regex_seconds": 1.269,
+    "literal_tokens_ratio": 0.005
+  },
+  "checks": {
+    "fields_equal": true,
+    "prepare_faster": false,
+    "literal_tokens_cached": true
+  },
+  "verdict": "FALHOU",
+  "limit": "corpus50 local; igualdade de campos implica geracao identica (gate prepared anterior); wall sem Pool"
+}

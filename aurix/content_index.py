@@ -1,0 +1,416 @@
+"""Local content index: Aurix contains/indexes/navigates content.
+
+Vision (Lucas, corrected 2026-12-14): Aurix should contain, index
+and navigate all content available on the internet -- not only
+AEGIS content. AEGIS is one integrated surface/host embedding the
+Aurix component, not the container or scope of the content. That
+is the vision, not a current claim: this prototype indexes only
+locally registered / peer-exchanged entries, fully offline, with
+no fetch, discovery, or central service. Entries are untrusted
+data. Manifests travel inside ``PeerEnvelope`` bodies between
+explicitly configured peers; credential-shaped fields are refused
+and imports are atomic (conflict -> nothing is imported).
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import json
+import math
+import os
+import pathlib
+import re
+import unicodedata
+import zlib
+from collections import Counter
+from typing import Any
+
+_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
+_CREDENTIAL_KEYS = {
+    "api_key", "apikey", "password", "passwd", "token", "secret",
+    "authorization", "cookie", "cookies", "credential", "credentials",
+}
+_MAX_ENTRIES = 10000
+_MAX_TITLE, _MAX_BODY, _MAX_LINKS = 500, 200000, 200
+_ENTRY_KEYS = {"source", "id", "title", "body", "links"}
+
+
+def _tokens(text: str) -> list[str]:
+    """Accent/case-folded tokens: 'navegacao' finds 'Navegação'."""
+    folded = "".join(c for c in unicodedata.normalize("NFKD", text)
+                     if not unicodedata.combining(c))
+    return _TOKEN_RE.findall(folded.lower())
+
+
+def _validate(source: Any, content_id: Any, title: Any, body: Any,
+              links: Any) -> dict[str, Any]:
+    if not isinstance(source, str) or not _ID_RE.fullmatch(source):
+        raise ValueError("invalid content source")
+    if not isinstance(content_id, str) or not _ID_RE.fullmatch(content_id):
+        raise ValueError("invalid content id")
+    if not isinstance(title, str) or len(title) > _MAX_TITLE:
+        raise ValueError("content title must be text <= 500 chars")
+    if not isinstance(body, str) or len(body) > _MAX_BODY:
+        raise ValueError("content body must be text <= 200000 chars")
+    if not isinstance(links, list) or len(links) > _MAX_LINKS or \
+            not all(isinstance(x, str) and _ID_RE.fullmatch(x)
+                    for x in links):
+        raise ValueError("content links must be <= 200 local ids")
+    return {"source": source, "id": content_id, "title": title,
+            "body": body, "links": list(links)}
+
+
+class ContentIndex:
+    """Bounded multi-source index; search is local and offline."""
+
+    def __init__(self) -> None:
+        self._entries: dict[tuple[str, str], dict[str, Any]] = {}
+        # Inverted index: term -> {key: score}; _seq keeps stable order.
+        self._postings: dict[str, dict[tuple[str, str], int]] = {}
+        self._seq: dict[tuple[str, str], int] = {}
+        self._lengths: dict[tuple[str, str], int] = {}
+
+    def _index_entry(self, entry: dict[str, Any]) -> None:
+        key = (entry["source"], entry["id"])
+        self._seq[key] = max(self._seq.values(), default=-1) + 1
+        scores: Counter = Counter()
+        title_tokens = _tokens(entry["title"])
+        body_tokens = _tokens(entry["body"])
+        self._lengths[key] = len(title_tokens) + len(body_tokens)
+        for t in title_tokens:
+            scores[t] += 10
+        for t in body_tokens:
+            scores[t] += 1
+        for term, score in scores.items():
+            self._postings.setdefault(term, {})[key] = score
+
+    def _clone(self) -> "ContentIndex":
+        other = ContentIndex()
+        for entry in self._entries.values():
+            other.register(entry["source"], entry["id"],
+                           title=entry["title"], body=entry["body"],
+                           links=list(entry["links"]))
+        return other
+
+    def _absorb(self, other: "ContentIndex") -> None:
+        self._entries, self._postings, self._seq, self._lengths = (
+            other._entries, other._postings, other._seq,
+            other._lengths)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def sources(self) -> list[str]:
+        return sorted({source for source, _ in self._entries})
+
+    def register(self, source: str, content_id: str, *, title: str,
+                 body: str, links: list[str] | None = None) -> None:
+        entry = _validate(source, content_id, title, body, links or [])
+        key = (source, content_id)
+        if key in self._entries:
+            raise ValueError("duplicate content entry; refusing overwrite")
+        if len(self._entries) >= _MAX_ENTRIES:
+            raise ValueError("content index limit reached")
+        self._entries[key] = entry
+        self._index_entry(entry)
+
+    def replace(self, source: str, content_id: str, *, title: str,
+                body: str, links: list[str] | None = None) -> None:
+        """Substitui entrada existente (supersessao decidida pelo
+        chamador confiavel); ausente/invalida recusa sem mutar."""
+        entry = _validate(source, content_id, title, body, links or [])
+        key = (source, content_id)
+        old = self._entries.get(key)
+        if old is None:
+            raise ValueError("cannot replace missing content entry")
+        for term in set(_tokens(old["title"]) + _tokens(old["body"])):
+            posting = self._postings.get(term, {})
+            posting.pop(key, None)
+            if not posting:
+                self._postings.pop(term, None)
+        self._entries[key] = entry
+        self._index_entry(entry)
+
+    def remove(self, source: str, content_id: str) -> None:
+        """Remove entrada existente (revogacao decidida pelo
+        chamador confiavel); ausente recusa sem mutar."""
+        key = (source, content_id)
+        old = self._entries.get(key)
+        if old is None:
+            raise ValueError("cannot remove missing content entry")
+        for term in set(_tokens(old["title"]) + _tokens(old["body"])):
+            posting = self._postings.get(term, {})
+            posting.pop(key, None)
+            if not posting:
+                self._postings.pop(term, None)
+        del self._entries[key]
+        self._seq.pop(key, None)
+        self._lengths.pop(key, None)
+
+    def get(self, source: str, content_id: str) -> dict[str, Any] | None:
+        entry = self._entries.get((source, content_id))
+        return None if entry is None else {**entry,
+                                           "links": list(entry["links"])}
+
+    def entries(self) -> list[dict[str, Any]]:
+        return [{**e, "links": list(e["links"])}
+                for e in self._entries.values()]
+
+    def search(self, query: str, *, limit: int = 20,
+               ranking: str = "current") -> list[dict[str, Any]]:
+        """AND search; title hits rank above body hits, stable order.
+
+        ``ranking="idf"`` is a measured, reversible experiment
+        (rare terms weigh more; see docs/ARCHITECTURE.md): opt-in
+        only, default ordering unchanged pending maintainer
+        decision. Same result set either way, only order/score.
+        ``ranking="bm25"`` (2026-12-16) adds the two pieces idf
+        lacks -- term-frequency saturation and document-length
+        normalisation (standard k1=1.2, b=0.75, not fixture-tuned;
+        field-weighted tf as indexed, title x10) -- so a long
+        repetitive document cannot win on raw repetition alone.
+        Also opt-in only; promotion needs the same pre-registered
+        real-corpus gate as idf (docs/RANKING_IDF_DECISION.md).
+        """
+        if not isinstance(query, str):
+            raise ValueError("query must be text")
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be an int in 1..100")
+        if ranking not in ("current", "idf", "bm25"):
+            raise ValueError(
+                "ranking must be 'current', 'idf' or 'bm25'")
+        terms = _tokens(query)
+        if not terms:
+            return []
+        postings = [self._postings.get(t, {}) for t in terms]
+        if any(not p for p in postings):
+            return []
+        keys = set(min(postings, key=len))
+        for p in postings:
+            keys &= set(p)
+        if ranking in ("idf", "bm25"):
+            n = len(self._entries)
+            # BM25-style idf (standard, not fixture-tuned).
+            weights = [math.log(1 + (n - len(p) + 0.5)
+                                / (len(p) + 0.5)) for p in postings]
+            if ranking == "idf":
+                raw = ((round(sum(w * (1 + math.log(p[k]))
+                                   for w, p in zip(weights, postings)), 4),
+                        self._seq[k], k) for k in keys)
+            else:
+                avgdl = (sum(self._lengths.values()) / n) if n else 0.0
+                k1, b = 1.2, 0.75
+                def bm25(k):
+                    norm = k1 * (1 - b + b * self._lengths.get(k, 0)
+                                 / avgdl) if avgdl else k1
+                    return round(sum(
+                        w * p[k] * (k1 + 1) / (p[k] + norm)
+                        for w, p in zip(weights, postings)), 4)
+                raw = ((bm25(k), self._seq[k], k) for k in keys)
+        else:
+            raw = ((sum(p[k] for p in postings), self._seq[k], k)
+                   for k in keys)
+        scored = sorted(raw, key=lambda x: (-x[0], x[1]))
+        return [{"source": k[0], "id": k[1],
+                 "title": self._entries[k]["title"], "score": score}
+                for score, _, k in scored[:limit]]
+
+    def export_manifest(self) -> str:
+        return json.dumps({"version": 1, "entries": self.entries()},
+                          ensure_ascii=False, separators=(",", ":"))
+
+    def import_manifest(self, manifest: str) -> int:
+        """Atomic import; returns number of newly added entries."""
+        if not isinstance(manifest, str) or len(manifest) > 12000:
+            raise ValueError("manifest must be text <= 12000 chars "
+                             "(one peer envelope body)")
+        try:
+            data = json.loads(manifest)
+        except json.JSONDecodeError as exc:
+            raise ValueError("manifest is not valid JSON") from exc
+        if not isinstance(data, dict) or set(data) != {"version", "entries"} \
+                or data["version"] != 1 \
+                or not isinstance(data["entries"], list):
+            raise ValueError("invalid manifest shape")
+        staged: dict[tuple[str, str], dict[str, Any]] = {}
+        for raw in data["entries"]:
+            if not isinstance(raw, dict):
+                raise ValueError("invalid manifest entry")
+            if set(raw) & _CREDENTIAL_KEYS:
+                raise ValueError("manifests never carry credentials")
+            if set(raw) != _ENTRY_KEYS:
+                raise ValueError("manifest entry has unknown/missing fields")
+            entry = _validate(raw["source"], raw["id"], raw["title"],
+                              raw["body"], raw["links"])
+            key = (entry["source"], entry["id"])
+            existing = staged.get(key, self._entries.get(key))
+            if existing is not None and existing != entry:
+                raise ValueError("manifest conflicts with indexed content; "
+                                 "nothing imported")
+            staged[key] = entry
+        new = {k: v for k, v in staged.items() if k not in self._entries}
+        if len(self._entries) + len(new) > _MAX_ENTRIES:
+            raise ValueError("content index limit reached; nothing imported")
+        for entry in new.values():
+            self._entries[(entry["source"], entry["id"])] = entry
+            self._index_entry(entry)
+        return len(new)
+
+    # -- replica frames: compressed, checksummed, channel-agnostic --
+    # Interface only (stdlib zlib/base64/sha256); no code shared with
+    # Zion/HPSI/AEGIS. One frame fits one peer envelope (<=12000).
+    _FRAME_PAYLOAD = 8000
+    _MAX_DECOMPRESSED = 32_000_000
+
+    def export_frames(self) -> list[str]:
+        raw = json.dumps({"version": 1, "entries": self.entries()},
+                         ensure_ascii=False,
+                         separators=(",", ":")).encode()
+        payload = base64.b64encode(zlib.compress(raw, 9)).decode()
+        chunks = [payload[i:i + self._FRAME_PAYLOAD]
+                  for i in range(0, len(payload), self._FRAME_PAYLOAD)] or [""]
+        digest = hashlib.sha256(raw).hexdigest()
+        return [json.dumps(
+            {"v": 1, "kind": "aurix-frame", "id": digest[:16],
+             "seq": i, "total": len(chunks), "sha256": digest,
+             "payload": chunk}, separators=(",", ":"))
+            for i, chunk in enumerate(chunks)]
+
+    def import_frames(self, frames: Any) -> int:
+        """Atomic: any bad/missing/corrupt frame imports nothing."""
+        if not isinstance(frames, list) or not frames or len(frames) > 1000:
+            raise ValueError("frames must be a list of 1..1000")
+        parsed = []
+        for frame in frames:
+            if not isinstance(frame, str) or len(frame) > 12000:
+                raise ValueError("frame must be text <= 12000 chars")
+            try:
+                data = json.loads(frame)
+            except json.JSONDecodeError as exc:
+                raise ValueError("frame is not valid JSON") from exc
+            if not isinstance(data, dict) or set(data) != {
+                    "v", "kind", "id", "seq", "total", "sha256", "payload"} \
+                    or data["v"] != 1 or data["kind"] != "aurix-frame" \
+                    or type(data["seq"]) is not int \
+                    or type(data["total"]) is not int \
+                    or not isinstance(data["payload"], str) \
+                    or not isinstance(data["sha256"], str):
+                raise ValueError("invalid frame shape")
+            parsed.append(data)
+        first = parsed[0]
+        if len(parsed) != first["total"] or any(
+                d["id"] != first["id"] or d["total"] != first["total"]
+                or d["sha256"] != first["sha256"] for d in parsed) \
+                or sorted(d["seq"] for d in parsed) != list(range(first["total"])):
+            raise ValueError("incomplete or mixed frame set; nothing imported")
+        payload = "".join(d["payload"]
+                           for d in sorted(parsed, key=lambda d: d["seq"]))
+        try:
+            compressed = base64.b64decode(payload, validate=True)
+            obj = zlib.decompressobj()
+            raw = obj.decompress(compressed, self._MAX_DECOMPRESSED + 1)
+            if obj.unconsumed_tail:
+                raise ValueError('frame too large; nothing imported')
+        except (binascii.Error, zlib.error, ValueError) as exc:
+            raise ValueError("corrupt frame payload; nothing imported") from exc
+        if len(raw) > self._MAX_DECOMPRESSED or \
+                hashlib.sha256(raw).hexdigest() != first["sha256"]:
+            raise ValueError("frame checksum mismatch; nothing imported")
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError("frame content is not valid JSON") from exc
+        if not isinstance(data, dict) or set(data) != {"version", "entries"} \
+                or data["version"] != 1 \
+                or not isinstance(data["entries"], list):
+            raise ValueError("invalid frame content shape")
+        staged = self._clone()
+        added = 0
+        for raw_entry in data["entries"]:
+            chunk = json.dumps({"version": 1, "entries": [raw_entry]},
+                               ensure_ascii=False)
+            if len(chunk) > 12000:
+                # Large single entry: validate/register directly on clone.
+                if not isinstance(raw_entry, dict) or \
+                        set(raw_entry) & _CREDENTIAL_KEYS or \
+                        set(raw_entry) != _ENTRY_KEYS:
+                    raise ValueError("invalid frame entry")
+                entry = _validate(raw_entry["source"], raw_entry["id"],
+                                  raw_entry["title"], raw_entry["body"],
+                                  raw_entry["links"])
+                key = (entry["source"], entry["id"])
+                existing = staged._entries.get(key)
+                if existing is not None and existing != entry:
+                    raise ValueError("frame conflicts; nothing imported")
+                if existing is None:
+                    staged.register(entry["source"], entry["id"],
+                                    title=entry["title"], body=entry["body"],
+                                    links=entry["links"])
+                    added += 1
+            else:
+                added += staged.import_manifest(chunk)
+        self._absorb(staged)
+        return added
+
+
+    # -- offline persistence: local file, atomic, checksummed --
+    _MAX_FILE = 32_000_000
+
+    @staticmethod
+    def _digest(entries: list[dict[str, Any]]) -> str:
+        canonical = json.dumps(entries, ensure_ascii=False,
+                               sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+    def save_to(self, path: Any) -> int:
+        """Persist the index to a local file (tmp + atomic replace),
+        so offline content survives a host restart. Returns count."""
+        target = pathlib.Path(path)
+        entries = self.entries()
+        payload = json.dumps(
+            {"version": 1, "kind": "aurix-index",
+             "sha256": self._digest(entries), "entries": entries},
+            ensure_ascii=False, separators=(",", ":"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.parent / f".{target.name}.tmp"
+        tmp.write_text(payload, encoding="utf-8")
+        os.replace(tmp, target)
+        return len(entries)
+
+    def load_from(self, path: Any) -> int:
+        """Replace this index from a saved file, atomically: any
+        corrupt/tampered/credential-bearing file changes nothing."""
+        raw = pathlib.Path(path).read_bytes()
+        if len(raw) > self._MAX_FILE:
+            raise ValueError("index file too large; nothing loaded")
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError("index file is not valid JSON") from exc
+        if not isinstance(data, dict) or set(data) != {
+                "version", "kind", "sha256", "entries"} \
+                or data["version"] != 1 or data["kind"] != "aurix-index" \
+                or not isinstance(data["sha256"], str) \
+                or not isinstance(data["entries"], list) \
+                or len(data["entries"]) > _MAX_ENTRIES:
+            raise ValueError("invalid index file shape; nothing loaded")
+        staged = ContentIndex()
+        for item in data["entries"]:
+            if not isinstance(item, dict):
+                raise ValueError("invalid index entry; nothing loaded")
+            if set(item) & _CREDENTIAL_KEYS:
+                raise ValueError("index files never carry credentials")
+            if set(item) != _ENTRY_KEYS:
+                raise ValueError("index entry has unknown/missing fields")
+            entry = _validate(item["source"], item["id"], item["title"],
+                              item["body"], item["links"])
+            staged.register(entry["source"], entry["id"],
+                            title=entry["title"], body=entry["body"],
+                            links=entry["links"])  # duplicate -> refuse
+        if self._digest(staged.entries()) != data["sha256"]:
+            raise ValueError("index checksum mismatch; nothing loaded")
+        self._absorb(staged)
+        return len(staged)

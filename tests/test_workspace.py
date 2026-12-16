@@ -253,3 +253,27 @@ def test_workspace_context_rejects_invalid_limits(tmp_path):
             build_workspace_context(tmp_path, max_chars=value)
         with pytest.raises(ValueError, match="max_files must be a positive integer"):
             build_workspace_context(tmp_path, max_files=value)
+
+
+def test_search_text_cache_invalidates_on_edit_delete_and_smaller_limit(tmp_path):
+    import os
+
+    from aurix.tools.workspace import search_text
+
+    target = tmp_path / "main.py"
+    target.write_text("alpha one\nSTRASSE beta\n", encoding="utf-8")
+    assert [m["line"] for m in search_text(tmp_path, "ALPHA")] == [1]
+    # Unicode casefold length change (ss) still maps to the right line.
+    assert [m["line"] for m in search_text(tmp_path, "strasse")] == [2]
+    # A needle with a line break never matches inside one line.
+    assert search_text(tmp_path, "one\nstrasse") == []
+    # Edit with a bumped mtime: the cached lines must not be served.
+    target.write_text("gamma one\nSTRASSE beta\n", encoding="utf-8")
+    stamp = target.stat()
+    os.utime(target, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 1_000_000))
+    assert search_text(tmp_path, "ALPHA") == []
+    assert [m["line"] for m in search_text(tmp_path, "GAMMA")] == [1]
+    # Cached under the default limit, still skipped under a smaller one.
+    assert search_text(tmp_path, "GAMMA", max_file_bytes=4) == []
+    target.unlink()
+    assert search_text(tmp_path, "GAMMA") == []

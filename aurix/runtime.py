@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat as _stat
 import threading
 import time
 from collections import OrderedDict
@@ -12,6 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from aurix.telemetry import estimate_tokens
+
+
+def _is_regular(mode: int) -> bool:
+    return _stat.S_ISREG(mode)
 
 
 def env_int(name: str, default: int, minimum: int, maximum: int) -> int:
@@ -65,51 +70,76 @@ class ResponseCache:
 
     @staticmethod
     def workspace_fingerprint(workspace: Path) -> str:
+        """Digest over (relative path, size, mtime_ns, content hash).
+
+        Same value as the original sorted-rglob walk (v4 ciclo 26):
+        ignored directories are pruned instead of enumerated (rglob
+        listed all of .git on every call), paths stay strings, and
+        candidate files are sorted by path-parts tuple, which is the
+        order Path sorting produced. Caps, skip rules (symlinks and
+        non-regular files), content hashing and the unreadable marker
+        are unchanged.
+        """
         digest = hashlib.sha256()
         count = 0
         hashed_bytes = 0
         max_file_hash_bytes = 2_000_000
         max_total_hash_bytes = 50_000_000
+        ignored = {".git", ".aurix", "__pycache__", ".pytest_cache"}
+        candidates: list[tuple[str, str]] = []
+        if not os.path.isdir(workspace):
+            # rglob on a missing path or a plain file yielded nothing.
+            return digest.hexdigest()
+
+        def _raise(error: OSError) -> None:
+            raise error
+
         try:
-            for path in sorted(workspace.rglob("*")):
-                try:
-                    rel = path.relative_to(workspace)
-                    if any(
-                        part in {".git", ".aurix", "__pycache__", ".pytest_cache"}
-                        for part in rel.parts
-                    ):
+            for current, directories, files in os.walk(
+                workspace, topdown=True, onerror=_raise, followlinks=False
+            ):
+                directories[:] = [d for d in directories if d not in ignored]
+                prefix = os.path.relpath(current, workspace)
+                for name in files:
+                    if name in ignored:
                         continue
-                    if path.is_symlink() or not path.is_file():
-                        continue
-                    stat = path.stat()
-                    digest.update(
-                        f"{rel.as_posix()}\0{stat.st_size}\0{stat.st_mtime_ns}\n".encode()
-                    )
-                    if (
-                        stat.st_size <= max_file_hash_bytes
-                        and hashed_bytes + stat.st_size <= max_total_hash_bytes
-                    ):
-                        with path.open("rb") as stream:
-                            content = stream.read(max_file_hash_bytes + 1)
-                        if (
-                            len(content) <= max_file_hash_bytes
-                            and len(content) == stat.st_size
-                            and hashed_bytes + len(content) <= max_total_hash_bytes
-                        ):
-                            digest.update(hashlib.sha256(content).digest())
-                            hashed_bytes += len(content)
-                        else:
-                            digest.update(b"CONTENT_HASH_SKIPPED")
-                    else:
-                        digest.update(b"CONTENT_HASH_SKIPPED")
-                    count += 1
-                    if count >= 20_000:
-                        digest.update(b"TRUNCATED")
-                        break
-                except OSError:
-                    continue
+                    rel = name if prefix == "." else f"{prefix}/{name}"
+                    candidates.append((rel, os.path.join(current, name)))
         except OSError:
             digest.update(b"WORKSPACE_UNREADABLE")
+            return digest.hexdigest()
+        candidates.sort(key=lambda item: tuple(item[0].split("/")))
+        for rel, full in candidates:
+            try:
+                info = os.lstat(full)
+                if not _is_regular(info.st_mode):
+                    continue
+                digest.update(
+                    f"{rel}\0{info.st_size}\0{info.st_mtime_ns}\n".encode()
+                )
+                if (
+                    info.st_size <= max_file_hash_bytes
+                    and hashed_bytes + info.st_size <= max_total_hash_bytes
+                ):
+                    with open(full, "rb") as stream:
+                        content = stream.read(max_file_hash_bytes + 1)
+                    if (
+                        len(content) <= max_file_hash_bytes
+                        and len(content) == info.st_size
+                        and hashed_bytes + len(content) <= max_total_hash_bytes
+                    ):
+                        digest.update(hashlib.sha256(content).digest())
+                        hashed_bytes += len(content)
+                    else:
+                        digest.update(b"CONTENT_HASH_SKIPPED")
+                else:
+                    digest.update(b"CONTENT_HASH_SKIPPED")
+                count += 1
+                if count >= 20_000:
+                    digest.update(b"TRUNCATED")
+                    break
+            except OSError:
+                continue
         return digest.hexdigest()
 
     def make_key(self, provider: Any, system: str, prompt: str, workspace: Path) -> str:

@@ -17,6 +17,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from aurix.offline import assert_network_allowed
+
 MAX_PROVIDER_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
@@ -67,6 +69,7 @@ def post_json_bounded(
     max_bytes: int = MAX_PROVIDER_RESPONSE_BYTES,
 ) -> Any:
     """POST JSON and parse the response under a hard byte cap, without env proxies."""
+    assert_network_allowed(url, action="provider request")
     timeout = max(1.0, float(timeout))
     with httpx.Client(
         timeout=httpx.Timeout(timeout, connect=min(5.0, timeout)),

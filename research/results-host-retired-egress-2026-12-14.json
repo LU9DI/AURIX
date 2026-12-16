@@ -1,0 +1,30 @@
+{
+  "gate": "host_retired_egress",
+  "kinds": 3,
+  "blocked_offline": 3,
+  "blocked_online": 3,
+  "pending_retired_max": 0,
+  "arm_retired_max": 0,
+  "flush_legit_ok": 3,
+  "restore_pending_legit": 3,
+  "legit_ask_ok": 3,
+  "audit_payload_max": 0,
+  "thresholds": {
+    "kinds": 3,
+    "blocked_offline": 3,
+    "blocked_online": 3,
+    "pending_retired_max": 0,
+    "arm_retired_max": 0,
+    "flush_legit_ok": 3,
+    "restore_pending_legit": 3,
+    "legit_ask_ok": 3,
+    "audit_payload_max": 0,
+    "external_max": 0,
+    "fixed_before_running": "2026-12-14"
+  },
+  "external_attempts": 0,
+  "external_max": 0,
+  "passed": true,
+  "date": "2026-12-14",
+  "note": "pergunta/pending/flush/restore nao vazam retirado dos 3 tipos; pending legitimo resolve; fixtures"
+}

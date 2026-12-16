@@ -16,6 +16,15 @@ def test_memory_factory_defaults_to_workspace_scoped_sqlite(tmp_path, monkeypatc
     assert (tmp_path / ".aurix" / "memory.db").is_file()
 
 
+def test_memory_factory_honors_sqlite_path_alias(tmp_path, monkeypatch):
+    monkeypatch.delenv("AURIX_MEMORY_BACKEND", raising=False)
+    monkeypatch.delenv("AURIX_MEMORY_PATH", raising=False)
+    monkeypatch.setenv("AURIX_SQLITE_PATH", str(tmp_path / "alias.db"))
+    store = create_memory(workspace=tmp_path)
+    assert store.add("repo:demo", "alias path") == 1
+    assert (tmp_path / "alias.db").is_file()
+
+
 def test_memory_factory_rejects_unknown_backend(tmp_path):
     import pytest
 

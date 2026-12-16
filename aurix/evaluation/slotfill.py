@@ -206,6 +206,7 @@ from __future__ import annotations
 import ast
 import builtins
 import functools
+import hashlib
 import heapq
 import itertools
 import json
@@ -240,31 +241,45 @@ from aurix.tools.workspace import list_files, read_text
 # runners therefore install a minimal raises/fail stub -- only when the real
 # pytest cannot be imported -- with Failed deriving from BaseException like
 # the real outcome, so semantics match what the spectrum code already handles.
-_PYTEST_STUB = """
-import sys as _sys, types as _types
-try:
-    import pytest as _pytest  # noqa: F401
-except BaseException:
-    _stub = _types.ModuleType("pytest")
-    class _Failed(BaseException):
-        pass
-    class _Raises:
-        def __init__(self, exc):
-            self._exc = exc
-        def __enter__(self):
-            return self
-        def __exit__(self, exc_type, exc, tb):
-            if exc_type is None:
-                raise _Failed("DID NOT RAISE")
-            return issubclass(exc_type, self._exc)
-    _stub.Failed = _Failed
-    _stub.raises = lambda exc: _Raises(exc)
-    def _fail(msg=""):
-        raise _Failed(msg)
-    _stub.fail = _fail
-    _sys.modules["pytest"] = _stub
+_STUB_BODY = """
+_stub = _types.ModuleType("pytest")
+class _Failed(BaseException):
+    pass
+class _Raises:
+    def __init__(self, exc, match=None):
+        self._exc = exc
+        self._match = match
+    def __enter__(self):
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is None:
+            raise _Failed("DID NOT RAISE")
+        if not issubclass(exc_type, self._exc):
+            return False
+        if self._match is not None and not _re.search(
+                self._match, str(exc)):
+            raise _Failed("exception message did not match")
+        return True
+_stub.Failed = _Failed
+_stub.raises = lambda exc, match=None: _Raises(exc, match)
+def _fail(msg=""):
+    raise _Failed(msg)
+_stub.fail = _fail
+_sys.modules["pytest"] = _stub
 """
-_RUNNER = _PYTEST_STUB + """
+_PYTEST_STUB = (
+    "\nimport re as _re, sys as _sys, types as _types\n"
+    "try:\n    import pytest as _pytest  # noqa: F401\n"
+    "except BaseException:\n"
+    + "".join("    " + line + "\n" if line else "\n"
+              for line in _STUB_BODY.strip("\n").splitlines()))
+# Opt-in (experimental_oracle_pytest_stub): install the same minimal
+# stub WITHOUT importing the real pytest (~0.3s CPU per launch, paid
+# only for raises/fail). propose_slotfill_repair fail-closed validates
+# that source/test_source use no other pytest attribute first.
+_PYTEST_STUB_ONLY = (
+    "\nimport re as _re, sys as _sys, types as _types\n" + _STUB_BODY)
+_RUNNER_BODY = """
 import importlib, sys, traceback
 module = importlib.import_module(sys.argv[1])
 fail_fast = len(sys.argv) > 2 and sys.argv[2] == "fail-fast"
@@ -293,18 +308,56 @@ print("AURIX_ORACLE_PASSED:%d:%s" % (len(passed_names), ",".join(passed_names)))
 print("AURIX_ORACLE_EXCEPTIONS:%s" % ",".join(exceptions))
 sys.exit(1 if failed else 0)
 """
+_RUNNER = _PYTEST_STUB + _RUNNER_BODY
+_RUNNER_STUB = _PYTEST_STUB_ONLY + _RUNNER_BODY
 
 
-def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int) -> bool:
-    return _run_oracle_detailed(instance, source, timeout_seconds)[0]
+def _validate_pytest_stub(instance: SkillInstance) -> None:
+    """Fail closed if the stub cannot serve this instance's pytest use."""
+    for label, text in (("source", instance.source),
+                        ("test_source", instance.test_source)):
+        try:
+            tree = ast.parse(text)
+        except SyntaxError as exc:
+            raise ValueError(
+                "experimental_oracle_pytest_stub requires parseable "
+                f"{label}: {exc}") from exc
+        aliases = {"pytest"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "pytest" and alias.asname:
+                        aliases.add(alias.asname)
+            elif isinstance(node, ast.ImportFrom) and node.module == "pytest":
+                for alias in node.names:
+                    if alias.name not in ("raises", "fail"):
+                        raise ValueError(
+                            "experimental_oracle_pytest_stub supports only "
+                            f"pytest.raises/fail, not pytest.{alias.name} "
+                            f"in {label}")
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Attribute)
+                    and isinstance(node.value, ast.Name)
+                    and node.value.id in aliases
+                    and node.attr not in ("raises", "fail")):
+                raise ValueError(
+                    "experimental_oracle_pytest_stub supports only "
+                    f"pytest.raises/fail, not pytest.{node.attr} in {label}")
+
+
+def _run_oracle(instance: SkillInstance, source: str, timeout_seconds: int,
+                *, pytest_stub: bool = False) -> bool:
+    return _run_oracle_detailed(instance, source, timeout_seconds,
+                                pytest_stub=pytest_stub)[0]
 
 
 def _run_oracle_counted(
     instance: SkillInstance, source: str, timeout_seconds: int,
-    *, fail_fast: bool = False,
+    *, fail_fast: bool = False, pytest_stub: bool = False,
 ) -> tuple[bool, int]:
     passed, _stderr, executed, _tp, _names = _run_oracle_detailed(
-        instance, source, timeout_seconds, fail_fast=fail_fast)
+        instance, source, timeout_seconds, fail_fast=fail_fast,
+        pytest_stub=pytest_stub)
     return passed, executed
 
 
@@ -321,6 +374,7 @@ def _test_count(test_source: str) -> int:
 def _run_oracle_detailed(
     instance: SkillInstance, source: str, timeout_seconds: int,
     *, fail_fast: bool = False, with_exceptions: bool = False,
+    pytest_stub: bool = False,
 ) -> tuple:
     """(passed, stderr, tests executed, tests passed, passed names).
     ``fail_fast`` stops candidate
@@ -336,7 +390,8 @@ def _run_oracle_detailed(
             instance.test_source, encoding="utf-8"
         )
         try:
-            argv = [sys.executable, "-c", _RUNNER,
+            argv = [sys.executable, "-c",
+                    _RUNNER_STUB if pytest_stub else _RUNNER,
                     f"test_{instance.module_name}"]
             if fail_fast:
                 argv.append("fail-fast")
@@ -390,7 +445,7 @@ def _run_oracle_detailed(
 # One deliberate divergence: SystemExit/KeyboardInterrupt inside a test
 # counts as that candidate failing, where the default runner re-raises
 # (sys.exit(0) would read as a pass there).
-_BATCH_RUNNER = _PYTEST_STUB + """
+_BATCH_RUNNER_BODY = """
 import importlib.util, json, os, signal, sys
 payload = json.load(sys.stdin)
 class _BatchTimeout(BaseException):
@@ -489,12 +544,14 @@ for index, source in enumerate(payload["candidates"]):
         break
 protocol.close()
 """
+_BATCH_RUNNER = _PYTEST_STUB + _BATCH_RUNNER_BODY
+_BATCH_RUNNER_STUB = _PYTEST_STUB_ONLY + _BATCH_RUNNER_BODY
 
 
 def _run_oracle_batch(
     instance: SkillInstance, sources: Sequence[str], timeout_seconds: int,
     *, fail_fast: bool = False, detailed: bool = False,
-    exceptions: bool = False,
+    exceptions: bool = False, pytest_stub: bool = False,
 ) -> tuple[list[tuple], int]:
     """Verify candidates in one subprocess; (results, launches).
 
@@ -524,7 +581,9 @@ def _run_oracle_batch(
                     "candidates": list(sources),
                 })
                 process = subprocess.Popen(
-                    [sys.executable, "-c", _BATCH_RUNNER], cwd=tmp,
+                    [sys.executable, "-c",
+                     _BATCH_RUNNER_STUB if pytest_stub
+                     else _BATCH_RUNNER], cwd=tmp,
                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL, text=True,
                     start_new_session=True)
@@ -590,17 +649,19 @@ def _run_oracle_batch(
         if exceptions:
             passed, _err, executed, _tp, _names, exc_names = (
                 _run_oracle_detailed(instance, source, timeout_seconds,
-                                     fail_fast=fail_fast,
+                                     fail_fast=fail_fast, pytest_stub=pytest_stub,
                                      with_exceptions=True))
             results.append((passed, executed, exc_names))
         elif detailed:
             passed, _err, executed, tests_passed, names = (
                 _run_oracle_detailed(instance, source, timeout_seconds,
-                                     fail_fast=fail_fast))
+                                     fail_fast=fail_fast,
+                                     pytest_stub=pytest_stub))
             results.append((passed, executed, tests_passed, names))
         else:
             passed, executed = _run_oracle_counted(
-                instance, source, timeout_seconds, fail_fast=fail_fast)
+                instance, source, timeout_seconds, fail_fast=fail_fast,
+                pytest_stub=pytest_stub)
             results.append((passed, executed))
         if passed:
             break
@@ -613,7 +674,7 @@ def _run_oracle_batch(
 # Output is one sentinel-prefixed JSON line; test prints cannot forge it
 # into a different parse because only the last sentinel line is read and
 # every field is re-validated by the parent.
-_SPECTRUM_RUNNER = _PYTEST_STUB + """
+_SPECTRUM_RUNNER_BODY = """
 import importlib, json, sys
 test_module_name, target_file = sys.argv[1], sys.argv[2]
 covered = set()
@@ -648,10 +709,13 @@ for name in names:
     results.append({"name": name, "passed": passed, "covered": sorted(covered)})
 print("AURIX_SPECTRUM:" + json.dumps(results))
 """
+_SPECTRUM_RUNNER = _PYTEST_STUB + _SPECTRUM_RUNNER_BODY
+_SPECTRUM_RUNNER_STUB = _PYTEST_STUB_ONLY + _SPECTRUM_RUNNER_BODY
 
 
 def _spectrum_scores(
-    instance: SkillInstance, timeout_seconds: int
+    instance: SkillInstance, timeout_seconds: int,
+    *, pytest_stub: bool = False,
 ) -> tuple[dict[int, float], int, int, str | None]:
     """Ochiai suspiciousness per 0-based target line, from baseline tests.
 
@@ -674,7 +738,8 @@ def _spectrum_scores(
                 [
                     sys.executable,
                     "-c",
-                    _SPECTRUM_RUNNER,
+                    _SPECTRUM_RUNNER_STUB if pytest_stub
+                    else _SPECTRUM_RUNNER,
                     f"test_{instance.module_name}",
                     f"{instance.module_name}.py",
                 ],
@@ -1009,6 +1074,106 @@ _COMPARISON_SWAPS = {
 
 
 _SLOT_PARTS = frozenset({"{name}", "{number}", "{string}"})
+# Precompiled: prepare/generation run these over every corpus mold;
+# string patterns paid re._compile cache lookup per call.
+_LITERAL_TOKEN_RE = re.compile(r"[A-Za-z_]\w*|[^\w\s]")
+_FRAGMENT_CALL_RE = re.compile(r"\.([A-Za-z_]\w*)\(")
+_FRAGMENT_BINOP_RE = re.compile(
+    r"\s(//|\*\*|[+\-*/%])\s(\{(?:name|number|string)\})")
+_FRAGMENT_ATTR_RE = re.compile(r"\.([A-Za-z]\w*)\b(?!\s*\()")
+_CALL_ATTRIBUTE_RE = re.compile(r"\.([A-Za-z_]\w*)\s*\(")
+
+
+@functools.lru_cache(maxsize=16384)
+def _typed_tokens_tuple(text: str) -> tuple[tuple[str, str], ...]:
+    """Tokenise keeping each token's slot-type classification.
+
+    Cached: mold literal parts repeat across molds (88% in
+    corpus50) and every composed mold retokenised them to build
+    its distance masks (part_token_cache_e2e). The tuple is
+    immutable, so sharing it cannot leak mutation.
+    """
+    tokens: list[tuple[str, str]] = []
+    pos = 0
+    for match in _TOKEN.finditer(text):
+        for char in text[pos : match.start()]:
+            if not char.isspace():
+                tokens.append(("literal", char))
+        kind = str(match.lastgroup)
+        if kind == "name" and keyword.iskeyword(match.group()):
+            kind = "keyword"
+        tokens.append((kind, match.group()))
+        pos = match.end()
+    for char in text[pos:]:
+        if not char.isspace():
+            tokens.append(("literal", char))
+    return tuple(tokens)
+
+
+def _typed_tokens(text: str) -> list[tuple[str, str]]:
+    """Tokenise a line keeping the slot-type classification of each token."""
+    return list(_typed_tokens_tuple(text))
+
+
+@functools.lru_cache(maxsize=16384)
+def _typed_tokens_for_parts(
+    parts: tuple[str, ...],
+) -> tuple[tuple[str, str], ...]:
+    # Derived data keyed by parts, not by Mold object: the plain
+    # path rebuilds corpus molds per propose (new objects, same
+    # parts), so per-object cached_property recomputed typed/
+    # literal/masks per instance (parts_derived_cache_e2e).
+    tokens: list[tuple[str, str]] = []
+    for part in parts:
+        if part in _SLOT_PARTS:
+            tokens.append(("slot", part[1:-1]))
+        else:
+            tokens.extend(_typed_tokens_tuple(part))
+    return tuple(tokens)
+
+
+@functools.lru_cache(maxsize=16384)
+def _literal_tokens_for_parts(parts: tuple[str, ...]) -> frozenset[str]:
+    return frozenset(
+        token
+        for part in parts
+        if part not in _SLOT_PARTS
+        for token in _LITERAL_TOKEN_RE.findall(part)
+    )
+
+
+@functools.lru_cache(maxsize=16384)
+def _call_attributes_for_parts(
+    parts: tuple[str, ...],
+) -> frozenset[str]:
+    # Derived by parts like typed/literal tokens: the additive
+    # composition filter re-ran join+regex+set per (base,
+    # fragment) pair although interned composed molds repeat
+    # across lines/instances (call_attributes_cache_e2e).
+    return frozenset(_CALL_ATTRIBUTE_RE.findall("".join(parts)))
+
+
+@functools.lru_cache(maxsize=16384)
+def _distance_masks_for_parts(
+    parts: tuple[str, ...],
+) -> tuple[tuple[tuple[str, int], ...], tuple[tuple[str, int], ...],
+           int, int, int]:
+    # Stored as immutable items; each Mold rebuilds its own
+    # dicts so no mutable state is shared between molds.
+    literal: dict[str, int] = {}
+    slot: dict[str, int] = {}
+    index = 0
+    for part in parts:
+        if part in _SLOT_PARTS:
+            text = part[1:-1]
+            slot[text] = slot.get(text, 0) | (1 << index)
+            index += 1
+        else:
+            for _kind, text in _typed_tokens_tuple(part):
+                literal[text] = literal.get(text, 0) | (1 << index)
+                index += 1
+    return (tuple(literal.items()), tuple(slot.items()),
+            (1 << index) - 1, 1 << (index - 1) if index else 0, index)
 
 
 @dataclass(frozen=True)
@@ -1018,18 +1183,64 @@ class Mold:
     parts: tuple[str, ...]  # literal text or "{name}"/"{number}"/"{string}"
     slot_types: tuple[str, ...]
 
-    @property
+    @functools.cached_property
     def literal_tokens(self) -> frozenset[str]:
-        return frozenset(
-            token
-            for part in self.parts
-            if part not in _SLOT_PARTS
-            for token in re.findall(r"[A-Za-z_]\w*|[^\w\s]", part)
-        )
+        # Cached by parts (parts_derived_cache_e2e): generation
+        # loops access this per mold per instance and the plain
+        # path rebuilds mold objects with the same parts.
+        return _literal_tokens_for_parts(self.parts)
+
+    @functools.cached_property
+    def call_attributes(self) -> frozenset[str]:
+        # Attribute names called in the shape; cached by parts
+        # (call_attributes_cache_e2e), frozenset immutable.
+        return _call_attributes_for_parts(self.parts)
+
+    @functools.cached_property
+    def typed_tokens(self) -> tuple[tuple[str, str], ...]:
+        # Cached by parts (parts_derived_cache_e2e), like
+        # literal_tokens; the tuple is immutable and shared.
+        return _typed_tokens_for_parts(self.parts)
+
+    @functools.cached_property
+    def _distance_masks(
+        self,
+    ) -> tuple[dict[str, int], dict[str, int], int, int, int]:
+        # Bit-parallel Levenshtein masks (Myers/Hyyro): literal
+        # tokens match by text, slots match by target token type --
+        # exactly the old DP's substitution rule. Carries all_bits/
+        # top_bit/length so _structural_distance does not recompute
+        # them per pair (rank_consolidation_e2e). Cached by parts
+        # as immutable items; dicts are rebuilt per mold so no
+        # mutable state is shared (parts_derived_cache_e2e).
+        literal_items, slot_items, all_bits, top_bit, length = \
+            _distance_masks_for_parts(self.parts)
+        return (dict(literal_items), dict(slot_items),
+                all_bits, top_bit, length)
+
+    @functools.cached_property
+    def statement_kind(self) -> str:
+        # A mold starting with a slot is an assignment/expression
+        # shape; it must not replace a keyword-headed line (and
+        # vice versa). Cached: the rank filter asked per mold per
+        # line (rank_consolidation_e2e).
+        first = self.parts[0].strip() if self.parts else ""
+        if not first:
+            return "expr"
+        head = first.split(" ")[0].rstrip(":")
+        return head if keyword.iskeyword(head) else "expr"
 
 
+@functools.lru_cache(maxsize=16384)
 def extract_mold(line: str) -> Mold | None:
-    """Turn one source line into a mold, or None if it has no reusable shape."""
+    """Turn one source line into a mold, or None if it has no reusable shape.
+
+    Interned by line (extract_mold_interning_e2e): the plain path
+    re-extracts every corpus line per propose, rebuilding fresh
+    Molds that lose their cached_property derived data. Pure
+    function of the line; Mold is frozen and its mask dicts are
+    read-only internally, as with interned composed molds.
+    """
     stripped = line.strip()
     if not stripped or stripped.startswith(("#", '"""', "'''")):
         return None
@@ -1055,13 +1266,64 @@ def extract_mold(line: str) -> Mold | None:
 
 def extract_molds(sources: Sequence[str]) -> list[Mold]:
     """Unique molds from corpus sources, in first-seen (deterministic) order."""
-    seen: dict[Mold, None] = {}
+    return _molds_and_frequencies(sources)[0]
+
+
+@functools.lru_cache(maxsize=1024)
+def _source_molds_cached(
+    source: str,
+) -> tuple[tuple[Mold, int], ...]:
+    # Cached by source: the plain path re-scanned every corpus
+    # line per propose (profile: 0.80s of a 10.6s warm r14 n=3
+    # run). (mold, count) pairs in the source's first-seen order;
+    # merging them in source order preserves the global
+    # first-seen order and counts exactly. Tuples are immutable
+    # and the wrapper returns a fresh list/Counter, so mutation
+    # isolation and semantics/order are identical (gate:
+    # research/slotfill/source_molds_cache_e2e.py).
+    counts: Counter[Mold] = Counter()
+    for line in source.splitlines():
+        mold = extract_mold(line)
+        if mold is not None:
+            counts[mold] += 1
+    return tuple(counts.items())
+
+
+def _molds_and_frequencies(
+    sources: Sequence[str],
+) -> tuple[list[Mold], Counter[Mold]]:
+    """Unique molds (first-seen order) + frequencies in ONE pass.
+
+    prepare_slotfill_corpus and the plain propose path used to
+    extract every corpus line's mold twice (extract_molds, then a
+    separate frequency loop); this is the single shared pass, with
+    identical order/counts (gate research/slotfill/
+    prepare_cache_e2e.py).
+    """
+    molds, frequencies = _corpus_molds_cached(tuple(sources))
+    # Fresh list + Counter copy (order preserved): the cached
+    # tuple/Counter are never exposed, so mutation isolation and
+    # semantics/order are identical (gate: research/slotfill/
+    # corpus_molds_cache_e2e.py).
+    return list(molds), frequencies.copy()
+
+
+@functools.lru_cache(maxsize=16)
+def _corpus_molds_cached(
+    sources: tuple[str, ...],
+) -> tuple[tuple[Mold, ...], Counter[Mold]]:
+    # Cached by corpus: merging the per-source (mold, count)
+    # pairs still cost ~5ms per plain propose (4654 entries for
+    # corpus50; per-source cache alone failed its wall gate at
+    # ratio 0.225). One dict does both jobs on a miss: its keys
+    # are the molds in global first-seen order and its values
+    # the summed counts.
+    frequencies: dict[Mold, int] = {}
+    get = frequencies.get
     for source in sources:
-        for line in source.splitlines():
-            mold = extract_mold(line)
-            if mold is not None:
-                seen.setdefault(mold)
-    return list(seen)
+        for mold, count in _source_molds_cached(source):
+            frequencies[mold] = get(mold, 0) + count
+    return tuple(frequencies), Counter(frequencies)
 
 
 @dataclass(frozen=True)
@@ -1085,11 +1347,32 @@ def extract_fragments(
     only. Fragments are bounded (length and slot count) so composition
     cannot splice an unbounded expression.
     """
+    # Cached by (molds, per-mold weights): the plain path re-scanned
+    # every corpus mold per propose (profile: 0.75s cumulative over
+    # 3 warm r14 proposes). Pure function of the key; the cached
+    # tuple of frozen Fragments is never exposed and the wrapper
+    # returns a fresh list, so mutation isolation and
+    # semantics/order are identical (gate:
+    # research/slotfill/fragments_cache_e2e.py).
+    molds_tuple = tuple(molds)
+    # Weights aligned with molds (extra frequency entries never
+    # read, missing counts are 0): hashing the mold tuple once
+    # instead of again inside frequency items.
+    weights = (tuple(map(frequencies.__getitem__, molds_tuple))
+               if frequencies is not None else None)
+    return list(_extract_fragments_cached(molds_tuple, weights))
+
+
+@functools.lru_cache(maxsize=16)
+def _extract_fragments_cached(
+    molds: tuple[Mold, ...],
+    weights: tuple[int, ...] | None,
+) -> tuple[Fragment, ...]:
     counts: Counter[tuple[str, str, str | None]] = Counter()
-    for mold in molds:
+    for index, mold in enumerate(molds):
         shape = "".join(mold.parts)
-        weight = frequencies[mold] if frequencies is not None else 1
-        for match in re.finditer(r"\.([A-Za-z_]\w*)\(", shape):
+        weight = weights[index] if weights is not None else 1
+        for match in _FRAGMENT_CALL_RE.finditer(shape):
             depth = 0
             end = None
             for index in range(match.end() - 1, len(shape)):
@@ -1105,22 +1388,145 @@ def extract_fragments(
             fragment = shape[match.start() : end]
             if len(fragment) <= 48 and fragment.count("{") <= 2:
                 counts[(fragment, "attribute_call", match.group(1))] += weight
-        for match in re.finditer(
-            r"\s(//|\*\*|[+\-*/%])\s(\{(?:name|number|string)\})", shape
-        ):
+        for match in _FRAGMENT_BINOP_RE.finditer(shape):
             fragment = f" {match.group(1)} {match.group(2)}"
             counts[(fragment, "binary_operator", None)] += weight
-        for match in re.finditer(r"\.([A-Za-z]\w*)\b(?!\s*\()", shape):
+        for match in _FRAGMENT_ATTR_RE.finditer(shape):
             counts[(f".{match.group(1)}", "attribute_access", match.group(1))] += weight
-    return [
+    return tuple(
         Fragment(shape=shape, kind=kind, attribute=attribute, frequency=count)
         for (shape, kind, attribute), count in sorted(
             counts.items(), key=lambda item: (-item[1], item[0][0])
         )
+    )
+
+
+@functools.lru_cache(maxsize=1024)
+def _source_literals_cached(
+    source: str,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    # Cached by source: the plain path re-parsed every corpus
+    # source per propose for recall counters (profile: ~10s of a
+    # 24s warm r14 n=3 run). Tuples are immutable; the wrapper
+    # below returns fresh lists, so mutation isolation and
+    # semantics/order are identical (gate:
+    # research/slotfill/source_literals_cache_e2e.py).
+    strings: list[str] = []
+    numbers: list[str] = []
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return (), ()
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.Module))
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    constants = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and id(node) not in docstrings
     ]
+    for node in sorted(constants, key=lambda n: (n.lineno, n.col_offset)):
+        if isinstance(node.value, str):
+            strings.append(repr(node.value))
+        elif isinstance(node.value, (int, float)) and not isinstance(
+            node.value, bool
+        ):
+            numbers.append(repr(node.value))
+    return tuple(strings), tuple(numbers)
 
 
+def _source_literals(source: str) -> tuple[list[str], list[str]]:
+    """String/number literal reprs in source order, docstrings excluded."""
+    strings, numbers = _source_literals_cached(source)
+    return list(strings), list(numbers)
+
+
+def _corpus_literal_counters(
+    corpus: Sequence[str],
+) -> tuple[Counter[str], Counter[str]]:
+    """Corpus string/number literal frequencies for recall pools."""
+    strings: Counter[str] = Counter()
+    numbers: Counter[str] = Counter()
+    for source in corpus:
+        source_strings, source_numbers = _source_literals(source)
+        strings.update(source_strings)
+        numbers.update(source_numbers)
+    return strings, numbers
+
+
+@dataclass(frozen=True)
+class PreparedSlotfillCorpus:
+    """Immutable corpus preparation, reusable across instances.
+
+    ``prepare_slotfill_corpus`` freezes exactly what
+    ``propose_slotfill_repair`` otherwise recomputes per instance
+    (molds, mold frequencies, IDF document frequencies, donor
+    fragments, single-mold shapes); passing this object as ``corpus``
+    skips that recomputation with identical generation. Counters are
+    stored as sorted tuples so reuse cannot mutate the preparation.
+    """
+
+    corpus: tuple[str, ...]
+    molds: tuple[Mold, ...]
+    frequencies: tuple[tuple[Mold, int], ...]
+    document_frequency: tuple[tuple[str, int], ...]
+    fragments: tuple[Fragment, ...]
+    single_mold_shapes: frozenset[str]
+    fingerprint: str
+    # Recall-pool corpus literal frequencies, frozen so propose does
+    # not re-parse every corpus source per instance (profile: recall
+    # re-parse was 5.4s of a 14.4s budget10 propose). Empty on a
+    # hand-built object: propose then recomputes (plain path).
+    corpus_string_literals: tuple[tuple[str, int], ...] = ()
+    corpus_number_literals: tuple[tuple[str, int], ...] = ()
+
+
+def prepare_slotfill_corpus(
+    corpus: Sequence[str],
+) -> PreparedSlotfillCorpus:
+    """Prepare ``corpus`` once for reuse; see PreparedSlotfillCorpus."""
+    if isinstance(corpus, PreparedSlotfillCorpus):
+        return corpus
+    sources = tuple(corpus)
+    if not sources or not all(isinstance(src, str) for src in sources):
+        raise ValueError(
+            "prepare_slotfill_corpus requires a non-empty corpus of strings")
+    molds, frequencies = _molds_and_frequencies(sources)
+    document_frequency: Counter[str] = Counter()
+    for mold in molds:
+        document_frequency.update(mold.literal_tokens)
+    string_literals, number_literals = _corpus_literal_counters(sources)
+    digest = hashlib.sha256()
+    for source in sources:
+        encoded = source.encode("utf-8")
+        digest.update(len(encoded).to_bytes(8, "big"))
+        digest.update(encoded)
+    return PreparedSlotfillCorpus(
+        corpus=sources,
+        molds=tuple(molds),
+        frequencies=tuple(sorted(
+            frequencies.items(), key=lambda item: "".join(item[0].parts))),
+        document_frequency=tuple(sorted(document_frequency.items())),
+        fragments=tuple(extract_fragments(molds, frequencies)),
+        single_mold_shapes=frozenset("".join(mold.parts) for mold in molds),
+        fingerprint=digest.hexdigest(),
+        corpus_string_literals=tuple(sorted(string_literals.items())),
+        corpus_number_literals=tuple(sorted(number_literals.items())),
+    )
+
+
+@functools.lru_cache(maxsize=16384)
 def _mold_from_shape(shape: str) -> Mold:
+    # Interned: composed molds are rebuilt per line/instance, so the
+    # same shape kept losing its cached_property derived data
+    # (typed_tokens/literal_tokens/distance masks). Mold is frozen
+    # and equal by value; reusing the instance only preserves those
+    # caches (gate: research/slotfill/mold_interning_e2e.py).
     parts = tuple(re.split(r"(\{(?:name|number|string)\})", shape))
     slot_types = tuple(
         part[1:-1] for part in parts if part in _SLOT_PARTS
@@ -1131,6 +1537,20 @@ def _mold_from_shape(shape: str) -> Mold:
 def _compose_molds(
     base: Mold, fragments: Sequence[Fragment], *, internal: bool = False
 ) -> list[tuple[Mold, Fragment]]:
+    # Cached by (base, donor tuple, internal): the same bases
+    # recur across lines/instances (259 calls, 185 unique in the
+    # r14 profile) and composition is a pure function of frozen
+    # inputs returning interned molds. A fresh list is handed
+    # out so callers cannot mutate the cached tuple's contents
+    # (compose_cache_e2e).
+    key = fragments if isinstance(fragments, tuple) else tuple(fragments)
+    return list(_compose_molds_cached(base, key, internal))
+
+
+@functools.lru_cache(maxsize=4096)
+def _compose_molds_cached(
+    base: Mold, fragments: tuple[Fragment, ...], internal: bool
+) -> tuple[tuple[Mold, Fragment], ...]:
     """Splice each donor fragment into a base mold at eligible points.
 
     Attribute calls are inserted before an existing chain call, appended
@@ -1182,7 +1602,7 @@ def _compose_molds(
             candidate = shape[:position] + fragment.shape + shape[position:]
             if candidate != shape:
                 composed.setdefault(candidate, (_mold_from_shape(candidate), fragment))
-    return list(composed.values())
+    return tuple(composed.values())
 
 
 def _swap_edits(stripped: str) -> list[tuple[int, int, str]]:
@@ -3550,7 +3970,10 @@ def _assert_literals(test_source: str) -> tuple[list[str], list[str]]:
 
 
 def _recall_values(
-    target: str, corpus: Sequence[str], test_source: str = ""
+    target: str,
+    corpus: Sequence[str],
+    test_source: str = "",
+    corpus_counters: tuple[Counter[str], Counter[str]] | None = None,
 ) -> dict[str, list[str]]:
     """Slot values prioritised by target scope, then corpus frequency.
 
@@ -3562,35 +3985,6 @@ def _recall_values(
     corpus literals by descending frequency (shorter, then lexicographic,
     as deterministic tie-breaks).
     """
-
-    def literals(source: str) -> tuple[list[str], list[str]]:
-        strings: list[str] = []
-        numbers: list[str] = []
-        try:
-            tree = ast.parse(source)
-        except SyntaxError:
-            return strings, numbers
-        docstrings = {
-            id(node.body[0].value)
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.Module))
-            and node.body
-            and isinstance(node.body[0], ast.Expr)
-            and isinstance(node.body[0].value, ast.Constant)
-        }
-        constants = [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Constant) and id(node) not in docstrings
-        ]
-        for node in sorted(constants, key=lambda n: (n.lineno, n.col_offset)):
-            if isinstance(node.value, str):
-                strings.append(repr(node.value))
-            elif isinstance(node.value, (int, float)) and not isinstance(
-                node.value, bool
-            ):
-                numbers.append(repr(node.value))
-        return strings, numbers
 
     def ordered_unique(values: Sequence[str]) -> list[str]:
         seen: dict[str, None] = {}
@@ -3619,13 +4013,14 @@ def _recall_values(
         name for name in ordered_unique(defined_names) if name not in scope_names
     ]
 
-    target_strings, target_numbers = literals(target)
-    corpus_strings: Counter[str] = Counter()
-    corpus_numbers: Counter[str] = Counter()
-    for source in corpus:
-        strings, numbers = literals(source)
-        corpus_strings.update(strings)
-        corpus_numbers.update(numbers)
+    target_strings, target_numbers = _source_literals(target)
+    if corpus_counters is None:
+        corpus_strings, corpus_numbers = _corpus_literal_counters(corpus)
+    else:
+        # Frozen counters from a prepared corpus: copy so pool
+        # ranking can never mutate the preparation.
+        corpus_strings = Counter(dict(corpus_counters[0]))
+        corpus_numbers = Counter(dict(corpus_counters[1]))
 
     def pool(
         own: list[str],
@@ -3727,33 +4122,65 @@ def _instantiations(
     return rendered
 
 
-def _typed_tokens(text: str) -> list[tuple[str, str]]:
-    """Tokenise a line keeping the slot-type classification of each token."""
-    tokens: list[tuple[str, str]] = []
-    pos = 0
-    for match in _TOKEN.finditer(text):
-        for char in text[pos : match.start()]:
-            if not char.isspace():
-                tokens.append(("literal", char))
-        kind = str(match.lastgroup)
-        if kind == "name" and keyword.iskeyword(match.group()):
-            kind = "keyword"
-        tokens.append((kind, match.group()))
-        pos = match.end()
-    for char in text[pos:]:
-        if not char.isspace():
-            tokens.append(("literal", char))
-    return tokens
+class _LazyInstantiations:
+    """_instantiations on demand: same order, computed per index.
+
+    Streams used to materialise up to _MAX_COMBOS_PER_MOLD rendered
+    lines per mold before any oracle ran, although the budget
+    consumes few combos per stream. Index decomposition is
+    mixed-radix over the slot pools (last pool fastest), exactly
+    itertools.product order; computed indices are cached because
+    push() and generate_entries() both read the head combo.
+    """
+
+    def __init__(
+        self, mold: Mold, values: dict[str, list[str]],
+        limit: int = _MAX_COMBOS_PER_MOLD,
+    ) -> None:
+        self._mold = mold
+        self._pools = [values.get(slot, []) for slot in mold.slot_types]
+        if any(not pool for pool in self._pools):
+            self._length = 0
+        else:
+            total = 1
+            for pool in self._pools:
+                total *= len(pool)
+            self._length = min(limit, total)
+        self._cache: dict[int, str] = {}
+
+    def __len__(self) -> int:
+        return self._length
+
+    def __getitem__(self, index: int) -> str:
+        if not 0 <= index < self._length:
+            raise IndexError(index)
+        cached = self._cache.get(index)
+        if cached is not None:
+            return cached
+        combo: list[str] = [""] * len(self._pools)
+        remainder = index
+        for position in range(len(self._pools) - 1, -1, -1):
+            pool = self._pools[position]
+            combo[position] = pool[remainder % len(pool)]
+            remainder //= len(pool)
+        out: list[str] = []
+        slot_index = 0
+        for part in self._mold.parts:
+            if part in _SLOT_PARTS:
+                out.append(combo[slot_index])
+                slot_index += 1
+            else:
+                out.append(part)
+        rendered = "".join(out)
+        self._cache[index] = rendered
+        return rendered
+
+    def __iter__(self):
+        return (self[index] for index in range(self._length))
 
 
 def _mold_tokens(mold: Mold) -> list[tuple[str, str]]:
-    tokens: list[tuple[str, str]] = []
-    for part in mold.parts:
-        if part in _SLOT_PARTS:
-            tokens.append(("slot", part[1:-1]))
-        else:
-            tokens.extend(_typed_tokens(part))
-    return tokens
+    return list(mold.typed_tokens)
 
 
 def _structural_distance(mold: Mold, target_tokens: Sequence[tuple[str, str]]) -> int:
@@ -3764,21 +4191,37 @@ def _structural_distance(mold: Mold, target_tokens: Sequence[tuple[str, str]]) -
     {name}`` for ``return a - b``: one operator substitution) above molds
     that merely share frequent literal tokens but have a different
     structure — the measured real-corpus ranking failure.
+
+    Bit-parallel Myers/Hyyro Levenshtein over the mold's cached
+    masks: identical distances to the cell-by-cell DP it replaced
+    (exhaustive gate research/slotfill/
+    structural_distance_bitparallel_e2e.py), O(|target|) bigint
+    steps per pair instead of O(|mold| * |target|) cells.
     """
-    mold_tokens = _mold_tokens(mold)
-    previous = list(range(len(target_tokens) + 1))
-    for i, (mold_kind, mold_text) in enumerate(mold_tokens, start=1):
-        current = [i]
-        for j, (target_kind, target_text) in enumerate(target_tokens, start=1):
-            if mold_kind == "slot":
-                substitution = 0 if target_kind == mold_text else 1
-            else:
-                substitution = 0 if mold_text == target_text else 1
-            current.append(
-                min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + substitution)
-            )
-        previous = current
-    return previous[-1]
+    literal_masks, slot_masks, all_bits, top_bit, score = \
+        mold._distance_masks
+    if score == 0:
+        return len(target_tokens)
+    literal_get = literal_masks.get
+    slot_get = slot_masks.get
+    positive = all_bits
+    negative = 0
+    for target_kind, target_text in target_tokens:
+        equal = literal_get(target_text, 0) | slot_get(target_kind, 0)
+        x_vertical = equal | negative
+        x_horizontal = (((equal & positive) + positive) ^ positive) | equal
+        positive_horizontal = negative | ~(x_horizontal | positive)
+        negative_horizontal = positive & x_horizontal
+        if positive_horizontal & top_bit:
+            score += 1
+        if negative_horizontal & top_bit:
+            score -= 1
+        positive_horizontal = ((positive_horizontal << 1) | 1) & all_bits
+        negative_horizontal = (negative_horizontal << 1) & all_bits
+        positive = (negative_horizontal
+                    | ~(x_vertical | positive_horizontal)) & all_bits
+        negative = positive_horizontal & x_vertical
+    return score
 
 
 # Methods whose result is a builtin str/bytes value regardless of the
@@ -3879,6 +4322,7 @@ def _degenerate(rendered: str) -> bool:
     return False
 
 
+@functools.lru_cache(maxsize=8192)
 def _type_implausible(rendered: str) -> bool:
     """True when a candidate line cannot type-check for builtin str/bytes.
 
@@ -3888,7 +4332,18 @@ def _type_implausible(rendered: str) -> bool:
     unsupported operator (``chain / 'x'``, ``chain - name``), text plus a
     number, or text times text/float. Unknown-typed expressions are never
     flagged. Callers demote such candidates; they never exclude them.
+
+    Cached like ``_degenerate`` (pure str->bool; rendered repeats across
+    streams/lines/instances) with a substring prefilter: no quote means
+    no str/bytes literal or f-string, so without a text-returning method
+    name there is no statically known text result and the verdict is
+    False without parsing. Prefilter false positives only fall through
+    to the parse (gate: research/slotfill/type_implausible_cache_e2e.py).
     """
+    if "'" not in rendered and '"' not in rendered and not any(
+        name in rendered for name in _TEXT_RETURNING_METHODS
+    ):
+        return False
     try:
         tree = ast.parse(rendered.strip())
     except SyntaxError:
@@ -4577,9 +5032,150 @@ def _arity_candidate(rendered: str, context) -> bool:
     return False
 
 
+
+@dataclass(frozen=True)
+class SlotfillOptions:
+    """Consolidated propose_slotfill_repair options (confirm excluded).
+
+    Fields/defaults mirror the propose signature (anti-drift test);
+    ``confirm`` stays an explicit argument so executing oracle tests
+    is never bundled into a stored options object. Pass as
+    ``options=`` instead of loose kwargs; combining with any
+    non-default explicit kwarg raises ValueError (fail-closed).
+    """
+
+    timeout_seconds: int = 30
+    max_candidates: int = 300
+    experimental_score_band_rerank: bool = False
+    rerank_pool_size: int = 100
+    rerank_depth_cap: int = 0
+    rerank_head_cap: int = 0
+    experimental_operator_negation: bool = False
+    experimental_arithmetic: bool = False
+    experimental_transposition: bool = False
+    experimental_off_by_one: bool = False
+    experimental_off_by_one_late_slot: bool = False
+    experimental_not_toggle_late_slot: bool = False
+    experimental_antonym_late_slot: bool = False
+    experimental_sign_toggle_late_slot: bool = False
+    experimental_index_toggle_late_slot: bool = False
+    experimental_sorted_toggle_late_slot: bool = False
+    experimental_ternary_swap_late_slot: bool = False
+    experimental_len_toggle_late_slot: bool = False
+    experimental_abs_toggle_late_slot: bool = False
+    experimental_round_toggle_late_slot: bool = False
+    experimental_strip_toggle_late_slot: bool = False
+    experimental_kind_round_robin: bool = False
+    experimental_min_edit_rerank: bool = False
+    experimental_line_round_robin: bool = False
+    experimental_kind_rr_head10: bool = False
+    experimental_kind_line_rr_head10: bool = False
+    experimental_kind_cap_head10: bool = False
+    experimental_oracle_feedback_rerank: bool = False
+    experimental_exception_feedback_rerank: bool = False
+    experimental_crash_demote_rerank: bool = False
+    experimental_diversity_rerank: bool = False
+    experimental_undefined_name_filter: bool = False
+    experimental_oracle_fail_fast: bool = False
+    experimental_arity_filter: bool = False
+    experimental_oracle_batch: bool = False
+    experimental_oracle_pytest_stub: bool = False
+    oracle_batch_size: int = 10
+    experimental_preset: str | None = None
+
+    def __post_init__(self) -> None:
+        # Fail fast at construction with exactly the rules/messages
+        # propose_slotfill_repair enforces for loose kwargs (shared
+        # _validate_option_values; no new restriction), instead of
+        # surfacing only after corpus preparation at propose time.
+        _validate_option_values(self.to_kwargs())
+
+    def to_kwargs(self) -> dict[str, Any]:
+        return {name: getattr(self, name) for name in _OPTION_FIELDS}
+
+    @classmethod
+    def from_kwargs(cls, **kwargs: Any) -> SlotfillOptions:
+        unknown = sorted(set(kwargs) - set(_OPTION_FIELDS))
+        if unknown:
+            raise ValueError(f"unknown SlotfillOptions keys: {unknown}")
+        return cls(**kwargs)
+
+    def replace(self, **changes: Any) -> SlotfillOptions:
+        unknown = sorted(set(changes) - set(_OPTION_FIELDS))
+        if unknown:
+            raise ValueError(f"unknown SlotfillOptions keys: {unknown}")
+        return SlotfillOptions(**{**self.to_kwargs(), **changes})
+
+
+_OPTION_FIELDS = ("timeout_seconds", "max_candidates", "experimental_score_band_rerank", "rerank_pool_size", "rerank_depth_cap", "rerank_head_cap", "experimental_operator_negation", "experimental_arithmetic", "experimental_transposition", "experimental_off_by_one", "experimental_off_by_one_late_slot", "experimental_not_toggle_late_slot", "experimental_antonym_late_slot", "experimental_sign_toggle_late_slot", "experimental_index_toggle_late_slot", "experimental_sorted_toggle_late_slot", "experimental_ternary_swap_late_slot", "experimental_len_toggle_late_slot", "experimental_abs_toggle_late_slot", "experimental_round_toggle_late_slot", "experimental_strip_toggle_late_slot", "experimental_kind_round_robin", "experimental_min_edit_rerank", "experimental_line_round_robin", "experimental_kind_rr_head10", "experimental_kind_line_rr_head10", "experimental_kind_cap_head10", "experimental_oracle_feedback_rerank", "experimental_exception_feedback_rerank", "experimental_crash_demote_rerank", "experimental_diversity_rerank", "experimental_undefined_name_filter", "experimental_oracle_fail_fast", "experimental_arity_filter", "experimental_oracle_batch", "experimental_oracle_pytest_stub", "oracle_batch_size", "experimental_preset")
+
+_RERANK_FIELDS = (
+    "experimental_score_band_rerank", "experimental_kind_round_robin",
+    "experimental_min_edit_rerank", "experimental_line_round_robin",
+    "experimental_kind_rr_head10", "experimental_kind_line_rr_head10",
+    "experimental_kind_cap_head10", "experimental_oracle_feedback_rerank",
+    "experimental_exception_feedback_rerank",
+    "experimental_crash_demote_rerank", "experimental_diversity_rerank")
+
+
+def _validate_option_values(values: dict[str, Any]) -> None:
+    """Fail-closed option rules, shared by SlotfillOptions/propose.
+
+    ``values`` is the pre-preset-expansion configuration. Rules and
+    messages are exactly the ones propose_slotfill_repair enforced
+    inline before this consolidation (gate research/slotfill/
+    options_validation_e2e.py).
+    """
+    preset = values["experimental_preset"]
+    if preset is not None:
+        if preset not in ("head10_batch25", "batch25"):
+            raise ValueError(
+                f"unknown experimental_preset {preset!r}; "
+                "only 'head10_batch25' and 'batch25' exist")
+        explicit = [name for name in _OPTION_FIELDS
+                    if name.startswith("experimental_")
+                    and name != "experimental_preset" and values[name]]
+        if explicit or values["oracle_batch_size"] != 10 \
+                or values["rerank_pool_size"] != 100 \
+                or values["rerank_depth_cap"] != 0 \
+                or values["rerank_head_cap"] != 0:
+            raise ValueError(
+                "experimental_preset cannot combine with explicit "
+                "experimental flags or non-default batch/pool sizing")
+    for name, low, high in (
+            ("max_candidates", 1, _MAX_CANDIDATES),
+            ("rerank_pool_size", 1, _MAX_CANDIDATES),
+            ("oracle_batch_size", 1, 50)):
+        value = values[name]
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or not low <= value <= high:
+            raise ValueError(
+                f"{name} must be an integer between {low} and {high}")
+    for name in ("rerank_depth_cap", "rerank_head_cap"):
+        value = values[name]
+        if isinstance(value, bool) or not isinstance(value, int) \
+                or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    if sum(bool(values[name]) for name in _RERANK_FIELDS) > 1:
+        # Previously the first matching branch silently won and the
+        # other re-rank was ignored; fail closed instead.
+        raise ValueError(
+            "re-rank components are mutually exclusive; enable at "
+            "most one of score_band/kind_round_robin/min_edit/"
+            "line_round_robin/kind_rr_head10/kind_line_rr_head10/"
+            "kind_cap_head10/feedback/diversity")
+    if values["experimental_oracle_batch"] and any(
+            values[name] for name in _OPTION_FIELDS
+            if name.endswith("_late_slot")):
+        raise ValueError(
+            "experimental_oracle_batch combines with any single "
+            "re-rank component; it cannot combine with late-slot "
+            "components")
+
+
 def propose_slotfill_repair(
     instance: SkillInstance,
-    corpus: Sequence[str],
+    corpus: Sequence[str] | PreparedSlotfillCorpus,
     *,
     confirm: bool = False,
     timeout_seconds: int = 30,
@@ -4617,10 +5213,28 @@ def propose_slotfill_repair(
     experimental_oracle_fail_fast: bool = False,
     experimental_arity_filter: bool = False,
     experimental_oracle_batch: bool = False,
+    experimental_oracle_pytest_stub: bool = False,
     oracle_batch_size: int = 10,
     experimental_preset: str | None = None,
+    options: SlotfillOptions | None = None,
 ) -> dict[str, Any]:
     """Search mold/slot single-line candidates; only a verified one is proposed.
+
+    ``options`` (opt-in, default None) is a ``SlotfillOptions``
+    carrying every kwarg below except ``confirm``; combining it with
+    any non-default explicit kwarg raises ValueError (fail-closed)
+    and the result records ``options`` as a dict (None otherwise;
+    gate research/slotfill/slotfill_options_e2e.py). The result also
+    always records ``effective_options``: the resolved configuration
+    after preset expansion, whichever way it was passed (loose
+    kwargs, ``options=``, or preset), so stub+batch25+prepared
+    composition is auditable without a new named preset (gate
+    research/slotfill/composed_cost_e2e.py).
+    ``corpus`` is a sequence of Python sources, or a
+    ``PreparedSlotfillCorpus`` from ``prepare_slotfill_corpus`` to
+    reuse one preparation across instances (identical generation,
+    result records ``corpus_prepared``/``corpus_fingerprint``; gate
+    research/slotfill/prepared_corpus_e2e.py).
 
     ``experimental_score_band_rerank`` (opt-in, default off; see
     aurix.evaluation.experimental_rerank for the honest evidence:
@@ -4767,52 +5381,97 @@ def propose_slotfill_repair(
     near-duplicates of crash-only probes are demoted to the end of
     their plausibility tier, preset relative order preserved and
     nobody promoted by similarity.
+    ``experimental_oracle_pytest_stub`` (opt-in, default off) installs
+    the minimal raises/fail stub in every oracle runner (baseline,
+    spectrum, candidates, batch) WITHOUT importing the real pytest
+    (~0.3s CPU per launch; gate research/slotfill/
+    oracle_pytest_stub_e2e.py); source/test_source using any other
+    pytest attribute raises ValueError before any launch
+    (fail-closed), and a candidate line importing pytest receives the
+    stub. Default still imports the real pytest when available.
     ``experimental_arity_filter`` (opt-in, default off) is static
     elimination like the undefined-name filter, with the known-arity
     rule (see ``_arity_candidate``): impossible-arity calls to local
     module functions or tabled builtins are skipped without oracle
     budget, default order otherwise preserved.
     """
+    if options is not None:
+        if not isinstance(options, SlotfillOptions):
+            raise ValueError("options must be a SlotfillOptions or None")
+        _defaults = SlotfillOptions()
+        _locals = locals()
+        _explicit = [name for name in _OPTION_FIELDS
+                     if _locals[name] != getattr(_defaults, name)]
+        if _explicit:
+            raise ValueError(
+                "options cannot combine with explicit non-default "
+                f"kwargs: {_explicit}")
+        timeout_seconds = options.timeout_seconds
+        max_candidates = options.max_candidates
+        experimental_score_band_rerank = options.experimental_score_band_rerank
+        rerank_pool_size = options.rerank_pool_size
+        rerank_depth_cap = options.rerank_depth_cap
+        rerank_head_cap = options.rerank_head_cap
+        experimental_operator_negation = options.experimental_operator_negation
+        experimental_arithmetic = options.experimental_arithmetic
+        experimental_transposition = options.experimental_transposition
+        experimental_off_by_one = options.experimental_off_by_one
+        experimental_off_by_one_late_slot = (
+            options.experimental_off_by_one_late_slot)
+        experimental_not_toggle_late_slot = (
+            options.experimental_not_toggle_late_slot)
+        experimental_antonym_late_slot = options.experimental_antonym_late_slot
+        experimental_sign_toggle_late_slot = (
+            options.experimental_sign_toggle_late_slot)
+        experimental_index_toggle_late_slot = (
+            options.experimental_index_toggle_late_slot)
+        experimental_sorted_toggle_late_slot = (
+            options.experimental_sorted_toggle_late_slot)
+        experimental_ternary_swap_late_slot = (
+            options.experimental_ternary_swap_late_slot)
+        experimental_len_toggle_late_slot = (
+            options.experimental_len_toggle_late_slot)
+        experimental_abs_toggle_late_slot = (
+            options.experimental_abs_toggle_late_slot)
+        experimental_round_toggle_late_slot = (
+            options.experimental_round_toggle_late_slot)
+        experimental_strip_toggle_late_slot = (
+            options.experimental_strip_toggle_late_slot)
+        experimental_kind_round_robin = options.experimental_kind_round_robin
+        experimental_min_edit_rerank = options.experimental_min_edit_rerank
+        experimental_line_round_robin = options.experimental_line_round_robin
+        experimental_kind_rr_head10 = options.experimental_kind_rr_head10
+        experimental_kind_line_rr_head10 = (
+            options.experimental_kind_line_rr_head10)
+        experimental_kind_cap_head10 = options.experimental_kind_cap_head10
+        experimental_oracle_feedback_rerank = (
+            options.experimental_oracle_feedback_rerank)
+        experimental_exception_feedback_rerank = (
+            options.experimental_exception_feedback_rerank)
+        experimental_crash_demote_rerank = (
+            options.experimental_crash_demote_rerank)
+        experimental_diversity_rerank = options.experimental_diversity_rerank
+        experimental_undefined_name_filter = (
+            options.experimental_undefined_name_filter)
+        experimental_oracle_fail_fast = options.experimental_oracle_fail_fast
+        experimental_arity_filter = options.experimental_arity_filter
+        experimental_oracle_batch = options.experimental_oracle_batch
+        experimental_oracle_pytest_stub = (
+            options.experimental_oracle_pytest_stub)
+        oracle_batch_size = options.oracle_batch_size
+        experimental_preset = options.experimental_preset
+    _locals = locals()
+    _validate_option_values(
+        {name: _locals[name] for name in _OPTION_FIELDS})
     if experimental_preset is not None:
-        if experimental_preset not in ("head10_batch25", "batch25"):
-            raise ValueError(
-                f"unknown experimental_preset {experimental_preset!r}; "
-                "only 'head10_batch25' and 'batch25' exist")
-        if any((experimental_score_band_rerank,
-                experimental_operator_negation, experimental_arithmetic,
-                experimental_transposition, experimental_off_by_one,
-                experimental_off_by_one_late_slot,
-                experimental_not_toggle_late_slot,
-                experimental_antonym_late_slot,
-                experimental_sign_toggle_late_slot,
-                experimental_index_toggle_late_slot,
-                experimental_sorted_toggle_late_slot,
-                experimental_ternary_swap_late_slot,
-                experimental_len_toggle_late_slot,
-                experimental_abs_toggle_late_slot,
-                experimental_round_toggle_late_slot,
-                experimental_strip_toggle_late_slot,
-                experimental_kind_round_robin,
-                experimental_min_edit_rerank, experimental_line_round_robin,
-                experimental_kind_rr_head10,
-                experimental_kind_line_rr_head10,
-                experimental_kind_cap_head10,
-                experimental_oracle_feedback_rerank,
-                experimental_exception_feedback_rerank,
-                experimental_crash_demote_rerank,
-                experimental_diversity_rerank,
-                experimental_undefined_name_filter,
-                experimental_oracle_fail_fast, experimental_arity_filter,
-                experimental_oracle_batch)) or oracle_batch_size != 10 \
-                or rerank_pool_size != 100 or rerank_depth_cap != 0 \
-                or rerank_head_cap != 0:
-            raise ValueError(
-                "experimental_preset cannot combine with explicit "
-                "experimental flags or non-default batch/pool sizing")
         if experimental_preset == "head10_batch25":
             experimental_kind_rr_head10 = True
         experimental_oracle_batch = True
         oracle_batch_size = 25
+    prepared_corpus = (
+        corpus if isinstance(corpus, PreparedSlotfillCorpus) else None)
+    if prepared_corpus is not None:
+        corpus = prepared_corpus.corpus
     if not confirm:
         raise PermissionError(
             "Explicit confirmation is required for slot-fill search because "
@@ -4820,74 +5479,17 @@ def propose_slotfill_repair(
         )
     if not corpus:
         raise ValueError("Slot-fill search requires a non-empty corpus")
-    if (
-        isinstance(max_candidates, bool)
-        or not isinstance(max_candidates, int)
-        or not 1 <= max_candidates <= _MAX_CANDIDATES
-    ):
-        raise ValueError(f"max_candidates must be an integer between 1 and {_MAX_CANDIDATES}")
-    if (
-        isinstance(rerank_pool_size, bool)
-        or not isinstance(rerank_pool_size, int)
-        or not 1 <= rerank_pool_size <= _MAX_CANDIDATES
-    ):
-        raise ValueError(f"rerank_pool_size must be an integer between 1 and {_MAX_CANDIDATES}")
-    if (
-        isinstance(rerank_depth_cap, bool)
-        or not isinstance(rerank_depth_cap, int)
-        or rerank_depth_cap < 0
-    ):
-        raise ValueError("rerank_depth_cap must be a non-negative integer")
-    if (
-        isinstance(oracle_batch_size, bool)
-        or not isinstance(oracle_batch_size, int)
-        or not 1 <= oracle_batch_size <= 50
-    ):
-        raise ValueError("oracle_batch_size must be an integer between 1 and 50")
-    if sum(bool(flag) for flag in (
-            experimental_score_band_rerank,
-            experimental_kind_round_robin,
-            experimental_min_edit_rerank, experimental_line_round_robin,
-            experimental_kind_rr_head10,
-            experimental_kind_line_rr_head10,
-            experimental_kind_cap_head10,
-            experimental_oracle_feedback_rerank,
-            experimental_exception_feedback_rerank,
-            experimental_crash_demote_rerank,
-            experimental_diversity_rerank)) > 1:
-        # Previously the first matching branch silently won and the
-        # other re-rank was ignored; fail closed instead.
-        raise ValueError(
-            "re-rank components are mutually exclusive; enable at "
-            "most one of score_band/kind_round_robin/min_edit/"
-            "line_round_robin/kind_rr_head10/kind_line_rr_head10/"
-            "kind_cap_head10/feedback/diversity")
-    if experimental_oracle_batch and (
-        experimental_off_by_one_late_slot
-        or experimental_not_toggle_late_slot
-        or experimental_antonym_late_slot
-        or experimental_sign_toggle_late_slot
-        or experimental_index_toggle_late_slot
-        or experimental_sorted_toggle_late_slot
-        or experimental_ternary_swap_late_slot
-        or experimental_len_toggle_late_slot
-        or experimental_abs_toggle_late_slot
-        or experimental_round_toggle_late_slot
-        or experimental_strip_toggle_late_slot
-    ):
-        raise ValueError(
-            "experimental_oracle_batch combines with any single "
-            "re-rank component; it cannot combine with late-slot "
-            "components")
-    if (
-        isinstance(rerank_head_cap, bool)
-        or not isinstance(rerank_head_cap, int)
-        or rerank_head_cap < 0
-    ):
-        raise ValueError("rerank_head_cap must be a non-negative integer")
-
+    # Resolved configuration actually used (post preset expansion),
+    # recorded in the result whichever way it was passed -- loose
+    # kwargs, SlotfillOptions, or preset -- so a run is reproducible
+    # from its result alone. Recording only; search is untouched.
+    _locals = locals()
+    effective_options = {name: _locals[name] for name in _OPTION_FIELDS}
+    if experimental_oracle_pytest_stub:
+        _validate_pytest_stub(instance)
     baseline_passed, baseline_stderr, _baseline_executed, _bp, _bn = (
-        _run_oracle_detailed(instance, instance.source, timeout_seconds))
+        _run_oracle_detailed(instance, instance.source, timeout_seconds,
+                             pytest_stub=experimental_oracle_pytest_stub))
     result: dict[str, Any] = {
         "instance_id": instance.instance_id,
         "baseline_passed": baseline_passed,
@@ -4957,6 +5559,11 @@ def propose_slotfill_repair(
         # candidates have no label and are not logged as correct=False.
         "candidate_records": [],
         "experimental_preset": experimental_preset,
+        "options": options.to_kwargs() if options is not None else None,
+        "effective_options": effective_options,
+        "corpus_prepared": prepared_corpus is not None,
+        "corpus_fingerprint": (
+            prepared_corpus.fingerprint if prepared_corpus else None),
         "experimental_kind_rr_head10": bool(experimental_kind_rr_head10),
         "experimental_kind_line_rr_head10": bool(
             experimental_kind_line_rr_head10),
@@ -4988,6 +5595,8 @@ def propose_slotfill_repair(
         "experimental_arity_filter": bool(experimental_arity_filter),
         "arity_skipped": 0,
         "experimental_oracle_batch": bool(experimental_oracle_batch),
+        "experimental_oracle_pytest_stub": bool(
+            experimental_oracle_pytest_stub),
         "oracle_batch_size": oracle_batch_size,
         "oracle_subprocess_launches": 0,
         "experimental_score_band_rerank": bool(experimental_score_band_rerank),
@@ -5004,7 +5613,8 @@ def propose_slotfill_repair(
         return result
 
     spectrum, failing_tests, passing_tests, empty_reason = _spectrum_scores(
-        instance, timeout_seconds
+        instance, timeout_seconds,
+        pytest_stub=experimental_oracle_pytest_stub
     )
     result["spectrum_failing_tests"] = failing_tests
     result["spectrum_passing_tests"] = passing_tests
@@ -5017,8 +5627,20 @@ def propose_slotfill_repair(
             result["localization_source"] = "traceback"
     result["localized_lines"] = len(spectrum)
 
-    molds = extract_molds(corpus)
-    values = _recall_values(instance.source, corpus, instance.test_source)
+    if prepared_corpus is not None:
+        molds = list(prepared_corpus.molds)
+        frequencies = Counter(dict(prepared_corpus.frequencies))
+    else:
+        molds, frequencies = _molds_and_frequencies(corpus)
+    recall_counters = None
+    if prepared_corpus is not None and (
+            prepared_corpus.corpus_string_literals
+            or prepared_corpus.corpus_number_literals):
+        recall_counters = (
+            Counter(dict(prepared_corpus.corpus_string_literals)),
+            Counter(dict(prepared_corpus.corpus_number_literals)))
+    values = _recall_values(instance.source, corpus, instance.test_source,
+                            corpus_counters=recall_counters)
     test_strings, test_numbers = _assert_literals(instance.test_source)
     exception_names = list(
         dict.fromkeys(
@@ -5038,29 +5660,31 @@ def propose_slotfill_repair(
 
     # Corpus frequency is a structural prior: common line shapes are more
     # plausible repairs than one-off shapes with the same literal overlap.
-    frequencies: Counter[Mold] = Counter()
-    for source in corpus:
-        for corpus_line in source.splitlines():
-            mold = extract_mold(corpus_line)
-            if mold is not None:
-                frequencies[mold] += 1
-    # IDF weights: sharing a rare attribute/keyword with the target line is
-    # stronger structural evidence than sharing "(" or ".".
-    document_frequency: Counter[str] = Counter()
-    for mold in molds:
-        document_frequency.update(mold.literal_tokens)
+    if prepared_corpus is not None:
+        document_frequency = Counter(
+            dict(prepared_corpus.document_frequency))
+    else:
+        # IDF weights: sharing a rare attribute/keyword with the target
+        # line is stronger structural evidence than sharing "(" or ".".
+        document_frequency = Counter()
+        for mold in molds:
+            document_frequency.update(mold.literal_tokens)
     total_molds = max(len(molds), 1)
 
-    all_fragments = extract_fragments(molds, frequencies)
-    donor_fragments = [
-        fragment
-        for fragment in all_fragments
-        if fragment.kind == "binary_operator"
-    ] + [
-        fragment
-        for fragment in all_fragments
-        if fragment.kind == "attribute_call"
-    ][:_MAX_ATTRIBUTE_FRAGMENTS]
+    all_fragments = (list(prepared_corpus.fragments) if prepared_corpus
+                     else extract_fragments(molds, frequencies))
+    donor_fragments = tuple(
+        [
+            fragment
+            for fragment in all_fragments
+            if fragment.kind == "binary_operator"
+        ]
+        + [
+            fragment
+            for fragment in all_fragments
+            if fragment.kind == "attribute_call"
+        ][:_MAX_ATTRIBUTE_FRAGMENTS]
+    )
     # Bare attribute access (``.name``) is an anchored-insertion donor
     # only; splicing it into mold composition would flood that stream.
     anchored_donor_fragments = [
@@ -5072,7 +5696,9 @@ def propose_slotfill_repair(
         for fragment in all_fragments
         if fragment.kind == "attribute_access"
     ][:_MAX_ATTRIBUTE_ACCESS_FRAGMENTS]
-    single_mold_shapes = {"".join(mold.parts) for mold in molds}
+    single_mold_shapes = (
+        set(prepared_corpus.single_mold_shapes) if prepared_corpus
+        else {"".join(mold.parts) for mold in molds})
     intent_words: set[str] = set()
     try:
         target_tree = ast.parse(instance.source)
@@ -5094,40 +5720,64 @@ def propose_slotfill_repair(
         if re.fullmatch(r"['\"][A-Za-z_][A-Za-z0-9_]*['\"]", literal):
             anchored_intent_words.update(re.findall(r"[a-z]+", literal.lower()))
 
+    # Memoised by attribute (intent_memo_e2e): intent_words and
+    # anchored_intent_words are fixed once built above, the result
+    # depends only on fragment.attribute, and the composed sort /
+    # entries / per-line anchored sort re-asked it ~12k times per
+    # 3 proposes. Other word sets bypass the memo.
+    _intent_memo: dict[tuple[str | None, bool], bool] = {}
+
     def fragment_intent(
         fragment: Fragment, words: set[str] | None = None
     ) -> bool:
+        anchored = words is anchored_intent_words
         if words is None:
             words = intent_words
-        attribute = fragment.attribute
-        return bool(
-            attribute
-            and len(attribute) >= 3
-            and any(
-                len(word) >= 3 and (attribute in word or word in attribute)
-                for word in words
+        elif not anchored and words is not intent_words:
+            attribute = fragment.attribute
+            return bool(
+                attribute
+                and len(attribute) >= 3
+                and any(
+                    len(word) >= 3
+                    and (attribute in word or word in attribute)
+                    for word in words
+                )
             )
-        )
+        key = (fragment.attribute, anchored)
+        cached = _intent_memo.get(key)
+        if cached is None:
+            attribute = fragment.attribute
+            cached = bool(
+                attribute
+                and len(attribute) >= 3
+                and any(
+                    len(word) >= 3
+                    and (attribute in word or word in attribute)
+                    for word in words
+                )
+            )
+            _intent_memo[key] = cached
+        return cached
 
     def composition_penalty(fragment: Fragment) -> int:
         return _COMPOSITION_PENALTY - (
             _INTENT_BONUS if fragment_intent(fragment) else 0
         )
 
-    def token_weight(token: str) -> float:
-        return math.log((total_molds + 1) / (document_frequency[token] + 1)) + 1.0
+    # IDF weights precomputed once per propose (same float
+    # expression as the per-token math.log it replaces; tokens
+    # absent from the corpus -- target-line molds -- keep the
+    # df=0 weight). Gate: rank_consolidation_e2e.
+    token_weights = {
+        token: math.log((total_molds + 1) / (count + 1)) + 1.0
+        for token, count in document_frequency.items()
+    }
+    unseen_token_weight = math.log(total_molds + 1) + 1.0
 
     def statement_kind(text: str) -> str:
         head = text.strip().split(" ")[0].rstrip(":") if text.strip() else ""
         return head if keyword.iskeyword(head) else "expr"
-
-    def mold_kind(mold: Mold) -> str:
-        # A mold starting with a slot is an assignment/expression shape; it
-        # must not replace a keyword-headed line (and vice versa).
-        first = mold.parts[0].strip() if mold.parts else ""
-        if not first:
-            return "expr"
-        return statement_kind(first)
 
     # Search return lines first (most single-line repairs live there), then
     # assignments, then the rest; original order within each group. This is
@@ -5145,6 +5795,21 @@ def propose_slotfill_repair(
     # best-first by (mold rank + combination index): the best mold is tried
     # on every line, and its first combinations everywhere, before worse
     # molds or deeper combinations consume the budget.
+    # Anchored order does not depend on the line; sort once
+    # (intent_memo_e2e) instead of per eligible line.
+    anchored_fragments = sorted(
+        anchored_donor_fragments,
+        # Intent-named fragments first; then attribute calls before
+        # bare accesses (measured: interleaving accesses by frequency
+        # delayed the .lower() insertion and cost +27 candidates on
+        # the _is_ignored history target), frequency within each.
+        key=lambda fragment: (
+            not fragment_intent(fragment, anchored_intent_words),
+            fragment.kind != "attribute_call",
+            -fragment.frequency,
+            fragment.shape,
+        ),
+    )
     scope_helpers = _scope_helpers(instance.source)
     scope_signatures = _scope_helper_signatures(instance.source)
     scope_constants = _scope_constants(instance.source)
@@ -5160,26 +5825,40 @@ def propose_slotfill_repair(
         typed_target = _typed_tokens(line.strip())
         kind = statement_kind(line)
 
+        rank_cache: dict[
+            tuple[Mold, int, int | None],
+            tuple[int, float, int, int, tuple[str, ...]]] = {}
+
         def rank_key(
             mold: Mold,
             *,
             distance_penalty: int = 0,
             frequency: int | None = None,
         ) -> tuple[int, float, int, int, tuple[str, ...]]:
+            # sorted() computes each key once, but entries below
+            # re-asked for the top/composed keys; cache per line.
+            cache_key = (mold, distance_penalty, frequency)
+            cached = rank_cache.get(cache_key)
+            if cached is not None:
+                return cached
             overlap = mold.literal_tokens & target_tokens
-            return (
+            key = (
                 _structural_distance(mold, typed_target) + distance_penalty,
-                -sum(token_weight(token) for token in overlap),
+                -sum(token_weights.get(token, unseen_token_weight)
+                     for token in overlap),
                 -(frequencies[mold] if frequency is None else frequency),
                 len(mold.slot_types),
                 mold.parts,
             )
+            rank_cache[cache_key] = key
+            return key
 
         ranked = sorted(
             (
                 mold
                 for mold in molds
-                if mold_kind(mold) == kind and mold.literal_tokens & target_tokens
+                if mold.statement_kind == kind
+                and mold.literal_tokens & target_tokens
             ),
             key=rank_key,
         )
@@ -5203,9 +5882,7 @@ def propose_slotfill_repair(
                 shape = "".join(mold.parts)
                 if shape in single_mold_shapes:
                     continue
-                if not target_attributes <= set(
-                    re.findall(r"\.([A-Za-z_]\w*)\s*\(", shape)
-                ):
+                if not target_attributes <= mold.call_attributes:
                     continue  # additive only: keep the existing chain calls
                 existing = composed.get(shape)
                 if existing is None or fragment.frequency > existing[1].frequency:
@@ -5249,7 +5926,7 @@ def propose_slotfill_repair(
                     else 0,
                     "mold_rank": mold_rank,
                     "kind": kind,
-                    "rendered": _instantiations(mold, values),
+                    "rendered": _LazyInstantiations(mold, values),
                     "next_combo": 0,
                 }
             )
@@ -5258,19 +5935,6 @@ def propose_slotfill_repair(
         # They rank in a minimal-edit tier rather than by mold ordinal:
         # every other token is the original, unlike a mold instantiation
         # that re-rolls all slots. Docstring-intent fragments first.
-        anchored_fragments = sorted(
-            anchored_donor_fragments,
-            # Intent-named fragments first; then attribute calls before
-            # bare accesses (measured: interleaving accesses by frequency
-            # delayed the .lower() insertion and cost +27 candidates on
-            # the _is_ignored history target), frequency within each.
-            key=lambda fragment: (
-                not fragment_intent(fragment, anchored_intent_words),
-                fragment.kind != "attribute_call",
-                -fragment.frequency,
-                fragment.shape,
-            ),
-        )
         # Swap neighbours rank earlier than the other anchored edits:
         # finite, donor-free, single-token (see _SWAP_RANK). Two-edit
         # pairs rank behind the single edits (see _ANCHORED_PAIR_RANK).
@@ -5631,18 +6295,21 @@ def propose_slotfill_repair(
                 _run_oracle_detailed(
                     instance, entry["candidate"], timeout_seconds,
                     fail_fast=experimental_oracle_fail_fast,
+                    pytest_stub=experimental_oracle_pytest_stub,
                     with_exceptions=True))
             feedback_sink.append((entry, exc_names))
         elif feedback_sink is not None:
             correct, _err, executed, tests_passed, names = (
                 _run_oracle_detailed(
                     instance, entry["candidate"], timeout_seconds,
-                    fail_fast=experimental_oracle_fail_fast))
+                    fail_fast=experimental_oracle_fail_fast,
+                    pytest_stub=experimental_oracle_pytest_stub))
             feedback_sink.append((entry, tests_passed, names))
         else:
             correct, executed = _run_oracle_counted(
                 instance, entry["candidate"], timeout_seconds,
-                fail_fast=experimental_oracle_fail_fast)
+                fail_fast=experimental_oracle_fail_fast,
+                pytest_stub=experimental_oracle_pytest_stub)
         return record_candidate(entry, correct, executed)
 
     def verify_entries(entries_iter, on_record=None,
@@ -5689,6 +6356,7 @@ def propose_slotfill_repair(
             outcomes, launches = _run_oracle_batch(
                 instance, [e["candidate"] for e in batch],
                 timeout_seconds, fail_fast=experimental_oracle_fail_fast,
+                pytest_stub=experimental_oracle_pytest_stub,
                 detailed=feedback_sink is not None
                 and feedback_kind == "passed",
                 exceptions=feedback_sink is not None
