@@ -129,15 +129,34 @@ def build_corpus(seed: int = 20261215, docs_per_topic: int = 30):
     return idx, queries
 
 
-def _metrics(ranked_ids: list[str], qrels: dict[str, int]) -> dict:
+def relevance_threshold(queries: list[dict]) -> int:
+    """Grade that counts as relevant for MRR/top1, pre-registered.
+
+    Graded qrels (any grade 2 present) keep the historical bar:
+    only grade 2 is relevant, so synthetic measurements do not
+    move. Binary qrels (max grade 1, the BEIR/MS MARCO shape a
+    real corpus most likely arrives in) use grade 1 -- otherwise
+    MRR and top1 read exactly zero for every ranking and the
+    promotion gate's no-regression criteria pass vacuously.
+    Registered before any real corpus exists; the threshold is
+    derived from the qrels alone, never from a ranking's output.
+    """
+    grades = [g for q in queries for g in q["qrels"].values()]
+    return 2 if any(g >= 2 for g in grades) else 1
+
+
+def _metrics(ranked_ids: list[str], qrels: dict[str, int],
+             threshold: int = 2) -> dict:
     gains = [qrels.get(i, 0) for i in ranked_ids[:10]]
     dcg = sum(g / math.log2(k + 2) for k, g in enumerate(gains))
     ideal = sorted(qrels.values(), reverse=True)[:10]
     idcg = sum(g / math.log2(k + 2) for k, g in enumerate(ideal))
     first_rel = next((k for k, i in enumerate(ranked_ids)
-                      if qrels.get(i, 0) == 2), None)
+                      if qrels.get(i, 0) >= threshold), None)
     return {"top1_grade2": bool(ranked_ids)
             and qrels.get(ranked_ids[0], 0) == 2,
+            "top1_relevant": bool(ranked_ids)
+            and qrels.get(ranked_ids[0], 0) >= threshold,
             "rr": 0.0 if first_rel is None else 1 / (first_rel + 1),
             "ndcg10": dcg / idcg if idcg else 0.0}
 
@@ -203,7 +222,8 @@ def criterion4_report(candidate_ids, current_ids,
 
 def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
     """Mean metrics, per-query win/loss/tie and paired delta stats."""
-    out: dict[str, Any] = {}
+    threshold = relevance_threshold(queries)
+    out: dict[str, Any] = {"relevance_threshold": threshold}
     per_query: dict[str, list[float]] = {}
     per_query_rr: dict[str, list[float]] = {}
     result_ids: dict[str, list[list[str]]] = {}
@@ -219,11 +239,12 @@ def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
             timings_ms[ranking].append(
                 (time.perf_counter() - start) * 1000)
             result_ids[ranking].append(ids)
-            rows.append(_metrics(ids, q["qrels"]))
+            rows.append(_metrics(ids, q["qrels"], threshold))
         per_query[ranking] = [r["ndcg10"] for r in rows]
         per_query_rr[ranking] = [r["rr"] for r in rows]
         out[ranking] = {
             "top1_grade2": sum(r["top1_grade2"] for r in rows),
+            "top1_relevant": sum(r["top1_relevant"] for r in rows),
             "mrr": round(sum(r["rr"] for r in rows) / len(rows), 4),
             "ndcg10": round(sum(r["ndcg10"] for r in rows)
                             / len(rows), 4),

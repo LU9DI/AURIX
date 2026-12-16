@@ -34,8 +34,9 @@ so synthetic or in-sample data cannot silently pose as held-out
 real evidence. Entry ids must be unique across sources because
 qrels (and ``evaluate``) key relevance by id alone. Grades are
 loaded as declared (0..2); binary-relevance datasets keep grade 1
-and the grade-2 metrics in ``evaluate`` then read as zero -- the
-loader does not remap judgments to flatter a ranking.
+and ``evaluate`` then measures MRR/top1 at the grade-1 threshold
+(``relevance_threshold``) instead of reading zero -- the loader
+does not remap judgments to flatter a ranking.
 
 Intake hardening (2026-12-16): provenance may declare a
 ``consent_basis`` -- ``public-license`` (default; SPDX allowlist
@@ -352,6 +353,12 @@ def promotion_gate(metrics: Any, *, documents: int, queries: int,
         cand, base = metrics[candidate], metrics["current"]
         wins_losses = metrics[f"{candidate}_vs_current_ndcg10"]
         delta = cand["ndcg10"] - base["ndcg10"]
+        # Binary qrels: top1_grade2 is zero for every ranking, so
+        # the no-regression criterion must read top1_relevant
+        # (grade >= relevance_threshold) when evaluate reports it.
+        # Legacy metric dicts without it keep the grade-2 field.
+        top1_field = ("top1_relevant" if "top1_relevant" in cand
+                      and "top1_relevant" in base else "top1_grade2")
         criteria = {
             "enough_held_out_queries": queries >= MIN_GATE_QUERIES,
             "enough_documents": documents >= MIN_GATE_DOCUMENTS,
@@ -361,8 +368,8 @@ def promotion_gate(metrics: Any, *, documents: int, queries: int,
             "mrr_not_worse_than_0.005":
                 cand["mrr"] >= base["mrr"] - 0.005,
             "top1_not_worse_than_0.005":
-                cand["top1_grade2"] / queries
-                >= base["top1_grade2"] / queries - 0.005,
+                cand[top1_field] / queries
+                >= base[top1_field] / queries - 0.005,
         }
         c4 = metrics.get(f"{candidate}_vs_current_criterion4") \
             if isinstance(metrics, dict) else None
@@ -373,7 +380,7 @@ def promotion_gate(metrics: Any, *, documents: int, queries: int,
     except (KeyError, TypeError, ZeroDivisionError) as exc:
         raise ValueError("gate metrics are malformed") from exc
     return {"candidate": candidate, "documents": documents,
-            "queries": queries,
+            "queries": queries, "top1_field": top1_field,
             "min_queries": MIN_GATE_QUERIES,
             "min_documents": MIN_GATE_DOCUMENTS,
             "ndcg10_delta_candidate_minus_current": round(delta, 4),
@@ -404,8 +411,8 @@ def evaluate_real_corpus(path: Any) -> dict[str, Any]:
         "mrr_not_worse_than_0.005":
             metrics["idf"]["mrr"] >= metrics["current"]["mrr"] - 0.005,
         "top1_not_worse_than_0.005":
-            metrics["idf"]["top1_grade2"] / n
-            >= metrics["current"]["top1_grade2"] / n - 0.005,
+            metrics["idf"]["top1_relevant"] / n
+            >= metrics["current"]["top1_relevant"] / n - 0.005,
     }
     return {"provenance": provenance, "documents": len(index),
             "queries": n, "metrics": metrics,

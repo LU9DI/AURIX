@@ -19,9 +19,14 @@ def test_ranking_heldout_synthetic_measured():
     assert len(idx) == 360 and len(queries) == 48
     result = evaluate(idx, queries)
     # Pre-existing measurements unchanged by the bm25 candidate.
-    assert result["current"] == {"top1_grade2": 48, "mrr": 1.0,
+    # Graded qrels: relevance threshold stays grade 2, so the
+    # recorded measurements do not move.
+    assert result["relevance_threshold"] == 2
+    assert result["current"] == {"top1_grade2": 48,
+                                 "top1_relevant": 48, "mrr": 1.0,
                                  "ndcg10": 0.8938, "queries": 48}
-    assert result["idf"] == {"top1_grade2": 48, "mrr": 1.0,
+    assert result["idf"] == {"top1_grade2": 48,
+                             "top1_relevant": 48, "mrr": 1.0,
                              "ndcg10": 0.8922, "queries": 48}
     assert result["idf_vs_current_ndcg10"] == {
         "wins": 0, "losses": 2, "ties": 46}
