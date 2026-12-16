@@ -364,6 +364,12 @@ def promotion_gate(metrics: Any, *, documents: int, queries: int,
                 cand["top1_grade2"] / queries
                 >= base["top1_grade2"] / queries - 0.005,
         }
+        c4 = metrics.get(f"{candidate}_vs_current_criterion4") \
+            if isinstance(metrics, dict) else None
+        criteria["same_result_set"] = isinstance(c4, dict) \
+            and c4.get("same_result_set") is True
+        criteria["latency_not_regressed"] = isinstance(c4, dict) \
+            and c4.get("latency_not_regressed") is True
     except (KeyError, TypeError, ZeroDivisionError) as exc:
         raise ValueError("gate metrics are malformed") from exc
     return {"candidate": candidate, "documents": documents,

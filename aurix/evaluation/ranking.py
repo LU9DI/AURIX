@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import math
 import random
+import statistics
+import time
 from typing import Any
 
 from aurix.content_index import ContentIndex
@@ -139,17 +141,84 @@ def _metrics(ranked_ids: list[str], qrels: dict[str, int]) -> dict:
             "rr": 0.0 if first_rel is None else 1 / (first_rel + 1),
             "ndcg10": dcg / idcg if idcg else 0.0}
 
+# Pre-registered criterion 4 (docs/RANKING_IDF_DECISION.md): same
+# result set, only ordering changes, and no relevant latency
+# regression. The latency bound is registered before any real
+# corpus exists: candidate median per-query latency must be at
+# most max(1.25x current median, current median + 1 ms). The
+# absolute slack keeps sub-millisecond noise on small corpora from
+# deciding the gate; the ratio caps real regressions at scale.
+LATENCY_MEDIAN_RATIO_MAX = 1.25
+LATENCY_MEDIAN_SLACK_MS = 1.0
+
+
+def criterion4_report(candidate_ids, current_ids,
+                      candidate_ms, current_ms) -> dict[str, Any]:
+    """Result-set parity + latency regression, fail-closed.
+
+    Pure and deterministic given its inputs (timings are injected),
+    so tests pin exact values. Parity compares the id multiset per
+    query at the evaluated limit: a candidate that drops, adds or
+    duplicates a hit -- including by truncation at the limit --
+    fails, because then more than ordering changed.
+    """
+    groups = (candidate_ids, current_ids, candidate_ms, current_ms)
+    if any(not isinstance(g, (list, tuple)) for g in groups) \
+            or not candidate_ids \
+            or len({len(g) for g in groups}) != 1:
+        raise ValueError("criterion4 needs equal non-empty inputs")
+    mismatched = []
+    only_candidate = only_current = 0
+    for i, (cand, base) in enumerate(zip(candidate_ids, current_ids)):
+        if not all(isinstance(x, (list, tuple)) for x in (cand, base)) \
+                or not all(isinstance(x, str) for x in (*cand, *base)):
+            raise ValueError("criterion4 ids must be lists of str")
+        if sorted(cand) != sorted(base):
+            mismatched.append(i)
+            only_candidate += len(set(cand) - set(base))
+            only_current += len(set(base) - set(cand))
+    for times in (candidate_ms, current_ms):
+        if not all(isinstance(t, (int, float))
+                   and not isinstance(t, bool)
+                   and math.isfinite(t) and t >= 0 for t in times):
+            raise ValueError("criterion4 timings must be finite >= 0")
+    cand_med = statistics.median(candidate_ms)
+    base_med = statistics.median(current_ms)
+    bound = max(LATENCY_MEDIAN_RATIO_MAX * base_med,
+                base_med + LATENCY_MEDIAN_SLACK_MS)
+    return {
+        "queries_compared": len(candidate_ids),
+        "same_result_set": not mismatched,
+        "mismatched_queries": len(mismatched),
+        "mismatched_query_indexes": mismatched[:10],
+        "ids_only_in_candidate": only_candidate,
+        "ids_only_in_current": only_current,
+        "candidate_median_ms": round(cand_med, 4),
+        "current_median_ms": round(base_med, 4),
+        "latency_bound_ms": round(bound, 4),
+        "latency_not_regressed": cand_med <= bound,
+        "criterion4_met": not mismatched and cand_med <= bound,
+    }
+
 
 def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
     """Mean metrics, per-query win/loss/tie and paired delta stats."""
     out: dict[str, Any] = {}
     per_query: dict[str, list[float]] = {}
     per_query_rr: dict[str, list[float]] = {}
+    result_ids: dict[str, list[list[str]]] = {}
+    timings_ms: dict[str, list[float]] = {}
     for ranking in ("current", "idf", "bm25"):
         rows = []
+        result_ids[ranking] = []
+        timings_ms[ranking] = []
         for q in queries:
+            start = time.perf_counter()
             ids = [h["id"] for h in idx.search(
                 q["query"], limit=100, ranking=ranking)]
+            timings_ms[ranking].append(
+                (time.perf_counter() - start) * 1000)
+            result_ids[ranking].append(ids)
             rows.append(_metrics(ids, q["qrels"]))
         per_query[ranking] = [r["ndcg10"] for r in rows]
         per_query_rr[ranking] = [r["rr"] for r in rows]
@@ -178,4 +247,10 @@ def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
             "mrr": paired_delta_stats(
                 per_query_rr[candidate], per_query_rr["current"]),
         }
+        # Pre-registered criterion 4 beside the paired stats: same
+        # result set + no relevant latency regression. Reported
+        # evidence only; promotes nothing.
+        out[f"{candidate}_vs_current_criterion4"] = criterion4_report(
+            result_ids[candidate], result_ids["current"],
+            timings_ms[candidate], timings_ms["current"])
     return out

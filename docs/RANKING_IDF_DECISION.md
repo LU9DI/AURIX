@@ -125,3 +125,21 @@ seja qual for, não é evidência de promoção. RRF fica registrado
 como próximo candidato apenas se bm25 e current se mostrarem
 complementares em corpus real -- sem corpus, fusão seria ajuste
 no escuro.
+
+## Critério 4 implementado (2026-12-16)
+
+O critério 4 pré-registrado acima (mesmo conjunto de resultados,
+só a ordenação muda; sem regressão relevante de latência) agora é
+medido: `ranking.evaluate` reporta
+`{candidate}_vs_current_criterion4` (paridade do multiset de ids
+por consulta no limite avaliado + latência mediana por consulta
+medida na mesma passagem) e `promotion_gate` exige
+`same_result_set` e `latency_not_regressed`, fail-closed na
+ausência da evidência. Limiar de latência registrado antes de
+qualquer corpus real: mediana do candidato <=
+max(1,25x mediana do current, mediana do current + 1 ms) -- a
+folga absoluta evita que ruído sub-milissegundo decida o gate em
+corpus pequeno; a razão limita regressão real em escala. Isso
+completa o gate pré-registrado (critérios 1-4 medíveis; 5 segue
+decisão explícita do mantenedor) sem promover nada: padrão
+`current`, bm25/idf opt-in, nenhum corpus real carregado.
