@@ -253,3 +253,25 @@ def test_f1_at_k_macro_hand_computed_and_in_compare():
         [{"query": "q", "relevant": [1, 2]}], k=2)
     assert compared["variants"]["other"]["f1_at_k"] == 1.0
     assert compared["variants"]["other"]["delta_vs_baseline"]["f1_at_k"] > 0
+
+
+def test_compare_per_case_win_loss_tie_vs_baseline():
+    from aurix.evaluation.retrieval_quality import compare_rankings
+    cases = [{"query": q, "relevant": [i]} for q, i in
+             [("q1", 1), ("q2", 2), ("q3", 3)]]
+    base = {"q1": [9, 1], "q2": [2, 9], "q3": [3, 9]}
+    other = {"q1": [1, 9], "q2": [9, 2], "q3": [3, 9]}  # win, loss, tie
+    report = compare_rankings(
+        {"base": lambda q, k: base[q], "other": lambda q, k: other[q]},
+        cases, k=2)
+    # Mean delta is 0, yet per-case outcomes show the churn behind it.
+    assert report["variants"]["other"]["delta_vs_baseline"]["ndcg_at_k"] == 0.0
+    for metric in ("ndcg_at_k", "map_at_k", "mrr"):
+        assert report["variants"]["other"]["per_case_vs_baseline"][metric] == {
+            "wins": 1, "losses": 1, "ties": 1}
+    # Precision/recall/hit identical per case: all ties.
+    assert report["variants"]["other"]["per_case_vs_baseline"]["hit_rate_at_k"] == {
+        "wins": 0, "losses": 0, "ties": 3}
+    # Baseline against itself: all ties, every metric.
+    assert all(v == {"wins": 0, "losses": 0, "ties": 3}
+               for v in report["variants"]["base"]["per_case_vs_baseline"].values())

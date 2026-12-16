@@ -172,6 +172,36 @@ _METRICS = (
     "precision_at_k", "recall_at_k", "f1_at_k", "mrr", "hit_rate_at_k",
     "ndcg_at_k", "map_at_k",
 )
+# Aggregate metric -> per-case key in evaluate_retrieval reports.
+_PER_CASE_KEY = {
+    "mrr": "reciprocal_rank",
+    "hit_rate_at_k": "hit_at_k",
+    "map_at_k": "average_precision_at_k",
+}
+
+
+def _per_case_outcomes(report: dict, base: dict) -> dict[str, dict[str, int]]:
+    """Win/loss/tie counts per metric vs baseline, case by case.
+
+    A positive mean delta can hide regressions on most cases (one big
+    win outweighing many small losses); promotion decisions need both.
+    Compared on the reported (rounded) per-case values, so ties match
+    what a reader sees in ``per_case``.
+    """
+    outcomes = {}
+    for metric in _METRICS:
+        key = _PER_CASE_KEY.get(metric, metric)
+        wins = losses = ties = 0
+        for case, base_case in zip(report["per_case"], base["per_case"], strict=True):
+            diff = float(case[key]) - float(base_case[key])
+            if diff > 0:
+                wins += 1
+            elif diff < 0:
+                losses += 1
+            else:
+                ties += 1
+        outcomes[metric] = {"wins": wins, "losses": losses, "ties": ties}
+    return outcomes
 
 
 def compare_rankings(
@@ -223,6 +253,7 @@ def compare_rankings(
                     metric: round(reports[name][metric] - base[metric], 4)
                     for metric in _METRICS
                 },
+                "per_case_vs_baseline": _per_case_outcomes(reports[name], base),
             }
             for name in names
         },
