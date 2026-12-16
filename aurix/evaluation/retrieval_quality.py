@@ -11,6 +11,7 @@ must beat the lexical baseline on numbers, not on assertion.
 from __future__ import annotations
 
 import math
+import random
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -303,4 +304,75 @@ def compare_rankings(
             "Deltas on synthetic cases do not justify changing the default "
             "ranking; promotion requires a real labelled corpus.",
         ],
+    }
+
+
+def paired_delta_stats(
+    candidate: Sequence[float],
+    baseline: Sequence[float],
+    *,
+    seed: int = 20261216,
+    resamples: int = 2000,
+) -> dict[str, Any]:
+    """Paired per-query delta: bootstrap 95% CI + permutation p-value.
+
+    ``candidate``/``baseline`` are per-query metric values for the same
+    queries in the same order (e.g. BM25 vs current nDCG@10).
+    Repo anchor: docs/RANKING_IDF_DECISION.md pre-registered
+    criterion 2 requires a material nDCG@10 gain, "not noise", with
+    wins > losses (BM25 section: same criteria); this sizes that
+    noise. Reports
+    the mean delta with a percentile bootstrap CI (resampling queries
+    with replacement) and a two-sided sign-flip permutation p-value
+    (randomly flipping each delta's sign; p uses the +1 correction, so
+    it is never 0). Both use a fixed ``seed``: same inputs, same
+    numbers, on any machine. This is evidence beside the pre-registered
+    promotion gate, never a gate criterion added after the fact and
+    never a promotion: a CI excluding 0 on synthetic or under-sized
+    data still does not justify changing the default ranking. The
+    permutation null is exchangeability of the two rankings per query;
+    neither statistic corrects for comparing several metrics.
+    """
+    for name, values in (("candidate", candidate), ("baseline", baseline)):
+        if isinstance(values, (str, bytes, Mapping)) \
+                or not isinstance(values, Sequence) \
+                or not 1 <= len(values) <= 5000 \
+                or any(isinstance(v, bool)
+                       or not isinstance(v, (int, float))
+                       or not math.isfinite(v) for v in values):
+            raise ValueError(
+                f"{name} must be 1-5000 finite per-query numbers")
+    if len(candidate) != len(baseline):
+        raise ValueError("candidate and baseline must pair per query")
+    if type(seed) is not int or type(resamples) is not int \
+            or not 100 <= resamples <= 20000:
+        raise ValueError("seed must be an int, resamples 100-20000")
+    deltas = [float(c) - float(b) for c, b in zip(candidate, baseline)]
+    n = len(deltas)
+    mean = sum(deltas) / n
+    rng = random.Random(seed)
+    boot = sorted(
+        sum(deltas[rng.randrange(n)] for _ in range(n)) / n
+        for _ in range(resamples))
+    # Nearest-rank percentiles of the bootstrap means.
+    lo = boot[max(0, math.ceil(0.025 * resamples) - 1)]
+    hi = boot[min(resamples - 1, math.ceil(0.975 * resamples) - 1)]
+    rng = random.Random(seed + 1)
+    extreme = sum(
+        abs(sum(d if rng.random() < 0.5 else -d for d in deltas) / n)
+        >= abs(mean) - 1e-12
+        for _ in range(resamples))
+    return {
+        "queries": n,
+        "mean_delta": round(mean, 6),
+        "bootstrap_ci95": [round(lo, 6), round(hi, 6)],
+        "permutation_p": round((extreme + 1) / (resamples + 1), 6),
+        "wins": sum(d > 1e-9 for d in deltas),
+        "losses": sum(d < -1e-9 for d in deltas),
+        "ties": sum(abs(d) <= 1e-9 for d in deltas),
+        "seed": seed,
+        "resamples": resamples,
+        "method": "paired percentile bootstrap CI95 + two-sided "
+                  "sign-flip permutation (evidence only, not a "
+                  "promotion gate criterion)",
     }
