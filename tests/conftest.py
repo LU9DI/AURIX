@@ -33,3 +33,10 @@ def _scope_offline_flag(request, monkeypatch):
         monkeypatch.setenv("AURIX_OFFLINE", "1")
     else:
         monkeypatch.delenv("AURIX_OFFLINE", raising=False)
+
+
+def pytest_runtest_logreport(report):
+    # TEMP diagnostic (reverted before merge): surface failing
+    # nodeids as GitHub annotations, CI log is not readable here.
+    if report.failed:
+        print(f"::error title=FAILED::{report.nodeid}")
