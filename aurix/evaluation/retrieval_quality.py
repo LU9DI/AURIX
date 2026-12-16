@@ -212,8 +212,34 @@ def _per_case_outcomes(report: dict, base: dict) -> dict[str, dict[str, int]]:
                 losses += 1
             else:
                 ties += 1
-        outcomes[metric] = {"wins": wins, "losses": losses, "ties": ties}
+        outcomes[metric] = {
+            "wins": wins, "losses": losses, "ties": ties,
+            "sign_test_p": _sign_test_p(wins, losses),
+        }
     return outcomes
+
+
+def _sign_test_p(wins: int, losses: int) -> float:
+    """Two-sided exact sign-test p-value for wins vs losses (ties excluded).
+
+    Under the null (variant == baseline) each decisive case is a fair
+    coin, so p = 2 * P(X <= min(wins, losses)), X ~ Binomial(n, 1/2),
+    capped at 1; no decisive case gives p = 1. Computed by recurrence
+    (n <= 1000 cases) so no huge binomial coefficients are formed.
+    This guards promotion decisions against reading noise as a win:
+    6 wins / 4 losses is p ~= 0.75, not evidence. It is uncorrected
+    for comparing several metrics/variants, and says nothing about
+    effect size -- read it beside the mean delta, never instead of it.
+    """
+    n = wins + losses
+    if n == 0:
+        return 1.0
+    term = 0.5 ** n  # P(X = 0); underflows to 0 only for n > ~1074
+    tail = term
+    for i in range(1, min(wins, losses) + 1):
+        term *= (n - i + 1) / i
+        tail += term
+    return round(min(1.0, 2.0 * tail), 4)
 
 
 def compare_rankings(
@@ -230,7 +256,10 @@ def compare_rankings(
     deltas are reported against ``baseline`` (first variant by default).
     This only measures; it never changes a default. A win on synthetic
     cases is not evidence for promotion -- that needs a real labelled
-    corpus from the maintainer, stated in ``limitations``.
+    corpus from the maintainer, stated in ``limitations``. Per-case
+    win/loss/tie counts carry an exact two-sided sign-test p-value
+    (ties excluded, uncorrected for multiple metrics) so a small
+    win margin on few cases is not mistaken for evidence.
     """
     if not isinstance(variants, Mapping) or not 2 <= len(variants) <= 10:
         raise ValueError("variants must map 2-10 names to search callables")
