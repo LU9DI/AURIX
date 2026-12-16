@@ -171,3 +171,63 @@ Próximo gargalo mensurável: os 14 all-OOV (7,0%) pedem expansão
 de vocabulário (sinônimos/stemming/morfologia), não relaxamento;
 e a confirmação nas 123 reservadas é decisão do mantenedor, uma
 única vez, antes de qualquer promoção do relaxed a padrão.
+
+## Confirmação nas 123 reservadas (2026-12-16, execução única)
+
+Protocolo pré-registrado antes da execução: variante congelada do
+#155 (`ranking="bm25"`, `candidates="relaxed"`, sem tuning),
+baselines `current` AND e `bm25` AND, conjunto = complemento exato
+do holdout congelado (323−200=123 queries; digest dos ids
+`a037164edc3f1b229d225caf0f5dd3a161f1cfcdc77d6db9af0468280aec6ab6`),
+uma única execução, sem re-teste, all-OOV no denominador (123),
+duplicadas comportamentais contadas e mantidas (na prática: 0).
+Antes, o script foi validado replicando o holdout conhecido de
+200: zero 47,5%→7,0%, nDCG@10 0,2999 (relaxed) vs 0,2146
+(bm25 AND), all-OOV 14/200 — exato. Reprodução:
+`python -m aurix.evaluation.beir nfcorpus.zip --reserved`
+(arquivo com o mesmo MD5/SHA-256 registrados acima; 3.633 docs).
+
+**Ressalva (conjunto não pristino)**: as 123 não são pristinas para as
+baselines AND — o agregado das 323 foi publicado no #154 (e os
+números abaixo são aritmeticamente consistentes com ele:
+current (200·0,2109+123·0,1544)/323=0,1894; bm25
+(200·0,2146+123·0,1540)/323=0,1915). O `relaxed`, porém, nunca
+tinha sido medido nelas: é essa a confirmação.
+
+| variante | nDCG@10 | MRR (grade-2) | top1 grade-2 | queries vazias | latência mediana / p95 |
+|---|---|---|---|---|---|
+| current AND (padrão) | 0,1544 | 0,0412 | 5/123 | 69/123 (56,1%) | 0,04 / 0,21 ms |
+| bm25 AND (opt-in) | 0,1540 | 0,0413 | 5/123 | 69/123 (56,1%) | 0,10 / 0,28 ms |
+| bm25 + relaxed (opt-in) | **0,2505** | **0,1646** | **16/123** | **11/123 (8,9%)** | 0,24 / 3,33 ms |
+
+bm25+relaxed vs bm25 AND (isola o fallback): ΔnDCG@10 **+0,0964**,
+IC95 pareado (bootstrap 10.000, seed 20261216)
+[+0,0636, +0,1333], p de permutação 0,0001,
+38 vitórias / 0 derrotas / 85 empates (unilateral por construção,
+como no holdout). Vs o padrão current AND: Δ +0,0961,
+IC95 [+0,0630, +0,1335], 47/10/66. Controles negativos exatos.
+Causas dos 69 vazios AND: 46 sem coocorrência, 12 com algum termo
+OOV, **11 all-OOV** (54 não-vazias). Por estrato (vs bm25 AND):
+`empty_no_cooccurrence` (46) +0,2239, IC95 [+0,1500, +0,3037],
+Holm p=0,0004; `empty_some_oov` (12) +0,1303,
+IC95 [+0,0568, +0,2217], Holm p=0,0237; `empty_all_oov` (11) e
+`nonempty` (54) Δ=0 por construção. Honestidade no estrato
+`nonempty` vs current: bm25 −0,0008, IC95 [−0,0096, +0,0080],
+9/10/35 — neste conjunto o bm25 AND não supera o `current`
+(0,1540 vs 0,1544); o ganho medido é do fallback, não do ranking.
+
+Leitura: a confirmação reproduz o holdout em sinal e magnitude
+(Δ +0,096 aqui vs +0,085 lá; zero 56,1%→8,9% vs 47,5%→7,0%),
+sem tuning entre as duas medições. **Nada foi promovido**:
+padrão segue AND/`current`, bm25 e relaxed seguem opt-in;
+promover qualquer um é decisão explícita do mantenedor, e as
+123 agora estão gastas como conjunto de confirmação — não
+servem para uma segunda rodada de tuning/validação.
+
+All-OOV honesto: os 11 all-OOV (8,9%) retornam `[]` em todo
+ranking/modo — nenhuma expansão (sinônimo/stemming) é inventada.
+`ContentIndex.vocabulary_report(query)` nomeia a situação sem
+alterar a busca: `empty_query`, `all_oov`, `some_oov` ou
+`all_present`, com termos presentes/OOV; tipo inválido é
+recusado. O próximo gargalo segue sendo vocabulário, medido
+contra estes números e com conjunto novo, não este.

@@ -159,6 +159,41 @@ class ContentIndex:
         return [{**e, "links": list(e["links"])}
                 for e in self._entries.values()]
 
+    def vocabulary_report(self, query: str) -> dict[str, Any]:
+        """Which query terms exist in the index; invents nothing.
+
+        Honest all-OOV handling: when no query term is in the
+        vocabulary, ``search`` returns ``[]`` under every ranking
+        and candidate mode -- no synonym/stemming expansion is
+        invented to fill the gap. This report only names the
+        situation so callers can distinguish it: ``empty_query``
+        (no tokens), ``all_oov`` (no term present), ``some_oov``
+        (some terms absent) or ``all_present``. Terms are the
+        accent/case-folded unique tokens, in query order.
+        """
+        if not isinstance(query, str):
+            raise ValueError("query must be text")
+        terms = list(dict.fromkeys(_tokens(query)))
+        present = [t for t in terms if self._postings.get(t)]
+        oov = [t for t in terms if not self._postings.get(t)]
+        if not terms:
+            status = "empty_query"
+        elif not present:
+            status = "all_oov"
+        elif oov:
+            status = "some_oov"
+        else:
+            status = "all_present"
+        return {
+            "status": status,
+            "terms": terms,
+            "present_terms": present,
+            "oov_terms": oov,
+            "term_count": len(terms),
+            "present_count": len(present),
+            "oov_count": len(oov),
+        }
+
     def search(self, query: str, *, limit: int = 20,
                ranking: str = "current",
                candidates: str = "and") -> list[dict[str, Any]]:

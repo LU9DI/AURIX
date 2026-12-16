@@ -164,3 +164,34 @@ def test_evaluate_holdout_reports_pooling_families_and_gate(tmp_path):
     # A 3-document fixture can never meet the pre-registered gate.
     assert result["bm25_promotion_gate"]["gate_met"] is False
     assert result["promotion_decision"].startswith("maintainer")
+
+
+def test_reserved_complement_is_exact_disjoint_complement():
+    from aurix.evaluation.beir import reserved_complement
+    ids = [f"q{i}" for i in range(50)]
+    holdout = frozen_holdout(ids, size=20)
+    reserved = reserved_complement(ids, holdout_size=20)
+    assert len(reserved) == 30
+    assert not set(reserved) & set(holdout)
+    assert sorted(reserved + holdout) == sorted(ids)
+    assert reserved == reserved_complement(
+        list(reversed(ids)), holdout_size=20)
+    with pytest.raises(ValueError):
+        reserved_complement(ids, holdout_size=50)
+
+
+def test_reserved_selection_keeps_full_denominator(tmp_path):
+    path, spec = _archive(tmp_path)
+    manifest, report = beir_zip_to_manifest(
+        path, retrieved="2026-12-16", spec=spec, holdout_size=1,
+        selection="reserved")
+    assert report["selection"] == "reserved"
+    assert report["selected_size"] == 2  # 3 split - 1 holdout
+    assert report["queries_measured"] == 2
+    assert report["dedup_removed_query_ids"] == []
+    assert not set(report["selected_query_ids"]) & set(
+        report["holdout_query_ids"])
+    assert len(manifest["queries"]) == 2
+    with pytest.raises(ValueError, match="selection"):
+        beir_zip_to_manifest(path, retrieved="2026-12-16", spec=spec,
+                             holdout_size=1, selection="tuning")
