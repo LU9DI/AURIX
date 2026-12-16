@@ -1,4 +1,4 @@
-"""Measured retrieval quality: precision/recall/F1/MRR/MAP/nDCG over labelled cases.
+"""Measured retrieval quality: precision/recall/F1/MRR/MAP/nDCG/R-precision.
 
 Backlog origin: README Roadmap item 5 ("persistent memory and measured
 retrieval quality") and docs/ARCHITECTURE.md ("Add vector search only after
@@ -64,7 +64,12 @@ def evaluate_retrieval(
     AP@k averages
     precision at each hit rank over all relevant ids, so relevant ids
     beyond k still penalise it, unlike nDCG@k's k-capped ideal.
-    Duplicate ids in a ranking count once, at first rank.
+    R-precision is precision at depth R=len(relevant): it needs no
+    arbitrary k and equals recall@R, so ``search`` may be asked for
+    max(k, R) ids (R <= 1000 by case validation) while every other
+    metric and the reported ``ranked`` stay capped at k; ids a search
+    does not return count as non-hits. Duplicate ids in a ranking
+    count once, at first rank.
     """
     if not callable(search):
         raise ValueError("search must be callable")
@@ -78,7 +83,7 @@ def evaluate_retrieval(
         # Bound raw consumption: a search returning an unbounded or
         # malformed ranking must fail loudly, not hang or silently
         # score non-integer ids (e.g. True == 1) as hits.
-        returned = search(query, k)
+        returned = search(query, max(k, len(relevant_set)))
         if isinstance(returned, (str, bytes)):
             raise ValueError(f"Case {query!r}: search must return integer ids")
         try:
@@ -118,6 +123,10 @@ def evaluate_retrieval(
         average_precision = (
             sum(n / rank for n, rank in enumerate(hit_ranks, 1)) / len(relevant_set)
         )
+        r_precision = (
+            sum(1 for i in ranked[: len(relevant_set)] if i in relevant_set)
+            / len(relevant_set)
+        )
         ideal = sum(
             1.0 / math.log2(rank + 1)
             for rank in range(1, min(k, len(relevant_set)) + 1)
@@ -134,6 +143,7 @@ def evaluate_retrieval(
                 "hit_at_k": bool(hits),
                 "ndcg_at_k": dcg / ideal if ideal else 0.0,
                 "average_precision_at_k": average_precision,
+                "r_precision": r_precision,
             }
         )
     count = len(per_case)
@@ -149,6 +159,7 @@ def evaluate_retrieval(
         "map_at_k": round(
             sum(c["average_precision_at_k"] for c in per_case) / count, 4
         ),
+        "r_precision": round(sum(c["r_precision"] for c in per_case) / count, 4),
         "per_case": [
             {
                 **case,
@@ -158,6 +169,7 @@ def evaluate_retrieval(
                 "reciprocal_rank": round(case["reciprocal_rank"], 4),
                 "ndcg_at_k": round(case["ndcg_at_k"], 4),
                 "average_precision_at_k": round(case["average_precision_at_k"], 4),
+                "r_precision": round(case["r_precision"], 4),
             }
             for case in per_case
         ],
@@ -170,7 +182,7 @@ def evaluate_retrieval(
 
 _METRICS = (
     "precision_at_k", "recall_at_k", "f1_at_k", "mrr", "hit_rate_at_k",
-    "ndcg_at_k", "map_at_k",
+    "ndcg_at_k", "map_at_k", "r_precision",
 )
 # Aggregate metric -> per-case key in evaluate_retrieval reports.
 _PER_CASE_KEY = {
