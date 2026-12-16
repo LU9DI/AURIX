@@ -268,12 +268,12 @@ def test_compare_per_case_win_loss_tie_vs_baseline():
     assert report["variants"]["other"]["delta_vs_baseline"]["ndcg_at_k"] == 0.0
     for metric in ("ndcg_at_k", "map_at_k", "mrr"):
         assert report["variants"]["other"]["per_case_vs_baseline"][metric] == {
-            "wins": 1, "losses": 1, "ties": 1}
+            "wins": 1, "losses": 1, "ties": 1, "sign_test_p": 1.0}
     # Precision/recall/hit identical per case: all ties.
     assert report["variants"]["other"]["per_case_vs_baseline"]["hit_rate_at_k"] == {
-        "wins": 0, "losses": 0, "ties": 3}
+        "wins": 0, "losses": 0, "ties": 3, "sign_test_p": 1.0}
     # Baseline against itself: all ties, every metric.
-    assert all(v == {"wins": 0, "losses": 0, "ties": 3}
+    assert all(v == {"wins": 0, "losses": 0, "ties": 3, "sign_test_p": 1.0}
                for v in report["variants"]["base"]["per_case_vs_baseline"].values())
 
 
@@ -311,4 +311,37 @@ def test_r_precision_hand_computed_and_in_compare():
     assert compared["variants"]["other"]["r_precision"] == 1.0
     assert compared["variants"]["other"]["delta_vs_baseline"]["r_precision"] > 0
     assert compared["variants"]["other"]["per_case_vs_baseline"]["r_precision"] == {
-        "wins": 1, "losses": 0, "ties": 0}
+        "wins": 1, "losses": 0, "ties": 0, "sign_test_p": 1.0}
+
+
+def test_compare_sign_test_p_hand_computed():
+    from aurix.evaluation.retrieval_quality import compare_rankings
+    # 10 decisive cases, other wins 9 (relevant first vs second), loses 1,
+    # plus 2 ties (excluded): p = 2*(C(10,0)+C(10,1))/2**10 = 22/1024.
+    cases = [{"query": f"q{i}", "relevant": [i]} for i in range(1, 13)]
+    def base(q, k):
+        i = int(q[1:])
+        return [i, 99] if i in (10, 11, 12) else [99, i]
+    def other(q, k):
+        i = int(q[1:])
+        return [99, i] if i == 10 else [i, 99]
+    report = compare_rankings({"base": base, "other": other}, cases, k=2)
+    outcome = report["variants"]["other"]["per_case_vs_baseline"]["mrr"]
+    assert outcome == {"wins": 9, "losses": 1, "ties": 2,
+                       "sign_test_p": round(22 / 1024, 4)}
+    # Symmetric: swapping roles gives the same p.
+    swapped = compare_rankings({"other": other, "base": base}, cases, k=2)
+    assert swapped["variants"]["base"]["per_case_vs_baseline"]["mrr"] == {
+        "wins": 1, "losses": 9, "ties": 2, "sign_test_p": round(22 / 1024, 4)}
+    # A 6/4 split is noise, not evidence: p = 2*sum_{i<=4} C(10,i)/1024.
+    cases10 = cases[:10]
+    def base6(q, k):
+        i = int(q[1:])
+        return [i, 99] if i > 6 else [99, i]
+    def other6(q, k):
+        i = int(q[1:])
+        return [99, i] if i > 6 else [i, 99]
+    noisy = compare_rankings({"base": base6, "other": other6}, cases10, k=2)
+    assert noisy["variants"]["other"]["per_case_vs_baseline"]["mrr"] == {
+        "wins": 6, "losses": 4, "ties": 0,
+        "sign_test_p": round(2 * (1 + 10 + 45 + 120 + 210) / 1024, 4)}
