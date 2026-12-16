@@ -438,6 +438,36 @@ def test_hybrid_retrieval_rejects_coerced_embeddings_fail_closed(bad_vector):
     assert retrieve_memories(store, "auth", scope="s", embedder=IntEmbedder())
 
 
+def test_hybrid_retrieval_bounds_embedding_dimensions_fail_closed():
+    # Regression: tuple(value) materialised a huge/infinite embedder
+    # iterable unbounded (hang/OOM) before validation; cap is 8192 dims,
+    # as in the hash embedder, and consumption must stop at the cap.
+    from aurix.memory.retrieval import retrieve_memories
+
+    consumed = 0
+
+    def endless():
+        nonlocal consumed
+        while True:
+            consumed += 1
+            yield 1.0
+
+    class EndlessEmbedder:
+        def embed(self, text):
+            return endless()
+
+    store = _StubStore([{"id": 1, "scope": "s", "content": "auth regression"}])
+    with pytest.raises(ValueError, match="8192"):
+        retrieve_memories(store, "auth", scope="s", embedder=EndlessEmbedder())
+    assert consumed <= 8193
+
+    class MaxEmbedder:
+        def embed(self, text):
+            return [1.0] + [0.0] * 8191
+
+    assert retrieve_memories(store, "auth", scope="s", embedder=MaxEmbedder())
+
+
 def test_hybrid_cosine_is_overflow_safe_for_huge_finite_embeddings():
     # Regression: squaring ~1e308 components overflowed the norm to inf,
     # similarity became NaN and the clamp reported semantic_score 1.0

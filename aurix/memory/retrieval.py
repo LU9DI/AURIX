@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping, Sequence
+from itertools import islice
 from typing import Any, Protocol
 
 from aurix.memory.base import MemoryStore
@@ -48,10 +49,16 @@ def _vector(value: Sequence[float], *, label: str) -> tuple[float, ...]:
     # bytearray/memoryview are bytes-like: raw bytes would become dimensions.
     if isinstance(value, (str, bytes, bytearray, memoryview, Mapping, set, frozenset)):
         raise ValueError(f"{label} embedding must be a numeric sequence")
+    # Bounded like the hash embedder (16-8192 dims): tuple(value) on a huge
+    # or infinite iterable from a malformed embedder would hang/OOM before
+    # any validation, defeating this module's bounded contract. islice
+    # stops consumption one past the cap instead of materialising it all.
     try:
-        items = tuple(value)
+        items = tuple(islice(iter(value), 8193))
     except TypeError as exc:
         raise ValueError(f"{label} embedding must be a numeric sequence") from exc
+    if len(items) > 8192:
+        raise ValueError(f"{label} embedding must have at most 8192 dimensions")
     if any(isinstance(item, bool) or not isinstance(item, (int, float)) for item in items):
         raise ValueError(f"{label} embedding must be a numeric sequence")
     try:
