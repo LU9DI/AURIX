@@ -73,7 +73,7 @@ def test_malformed_search_output_rejected():
         with pytest.raises(ValueError, match="integer ids"):
             evaluate_retrieval(lambda q, k, b=bad: b, case, k=3)
     with pytest.raises(ValueError, match="over 10000"):
-        evaluate_retrieval(lambda q, k: range(10_001), case, k=3)
+        evaluate_retrieval(lambda q, k: range(1, 10_002), case, k=3)
     with pytest.raises(ValueError, match="mapping"):
         evaluate_retrieval(lambda q, k: [], ["q"], k=3)
     with pytest.raises(ValueError, match="1-1000"):
@@ -114,3 +114,46 @@ def test_compare_rankings_deltas_and_validation(tmp_path):
         compare_rankings(
             {"a": lambda q, k: [], "b": lambda q, k: []}, case, baseline="zzz"
         )
+
+
+def test_cases_validated_upfront_and_snapshotted():
+    calls = []
+    def search(q, k):
+        calls.append(q)
+        return [1]
+    # Malformed later case: no search may run first.
+    with pytest.raises(ValueError, match="relevant"):
+        evaluate_retrieval(search, [{"query": "ok", "relevant": [1]},
+                                    {"query": "bad", "relevant": [0]}])
+    assert calls == []
+    for bad_cases in (iter([{"query": "q", "relevant": [1]}]),
+                      [{"query": "q", "relevant": [1, 1]}],
+                      [{"query": "q", "relevant": [-1]}],
+                      [{"query": "x" * 1001, "relevant": [1]}],
+                      [{"query": "q", "relevant": list(range(1, 1002))}]):
+        with pytest.raises(ValueError):
+            evaluate_retrieval(search, bad_cases)
+    assert calls == []
+    # Search mutating the caller's list cannot drop later cases.
+    cases = [{"query": "a", "relevant": [1]}, {"query": "b", "relevant": [1]}]
+    def mutating(q, k):
+        cases.clear()
+        return [1]
+    assert evaluate_retrieval(mutating, cases)["cases"] == 2
+    with pytest.raises(ValueError, match="integer ids"):
+        evaluate_retrieval(lambda q, k: [0], [{"query": "q", "relevant": [1]}])
+
+
+def test_compare_rankings_same_snapshot_for_all_variants():
+    from aurix.evaluation.retrieval_quality import compare_rankings
+    cases = [{"query": "a", "relevant": [1]}, {"query": "b", "relevant": [1]}]
+    def mutating(q, k):
+        cases.clear()
+        return [1]
+    report = compare_rankings(
+        {"base": mutating, "other": lambda q, k: [1]}, cases, k=1)
+    assert report["cases"] == 2
+    assert report["variants"]["other"]["mrr"] == 1.0
+    with pytest.raises(ValueError, match="baseline"):
+        compare_rankings({"a": lambda q, k: [], "b": lambda q, k: []},
+                         [{"query": "q", "relevant": [1]}], baseline=[])

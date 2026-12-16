@@ -14,6 +14,38 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 
+def _validate_cases(cases: Any) -> tuple[tuple[str, frozenset[int]], ...]:
+    """Snapshot labelled cases before any search runs.
+
+    Fail-closed upfront: a malformed later case must not let earlier
+    searches run, and a search mutating ``cases`` must not change what
+    later cases/variants are measured on.
+    """
+    if isinstance(cases, (str, bytes, Mapping)) or not isinstance(cases, Sequence):
+        raise ValueError("cases must contain 1-1000 labelled queries")
+    if not cases or len(cases) > 1000:
+        raise ValueError("cases must contain 1-1000 labelled queries")
+    snapshot = []
+    for case in cases:
+        if not isinstance(case, Mapping):
+            raise ValueError("each case must be a mapping with query/relevant")
+        query, relevant = case.get("query"), case.get("relevant")
+        if not isinstance(query, str) or not query.strip() or len(query) > 1000:
+            raise ValueError("each case requires a non-empty query up to 1000 chars")
+        if (
+            not isinstance(relevant, (list, tuple, set, frozenset))
+            or not relevant
+            or len(relevant) > 1000
+            or any(isinstance(i, bool) or not isinstance(i, int) or i < 1 for i in relevant)
+            or len(set(relevant)) != len(relevant)
+        ):
+            raise ValueError(
+                f"Case {query!r}: relevant must be 1-1000 unique positive integer ids"
+            )
+        snapshot.append((query, frozenset(relevant)))
+    return tuple(snapshot)
+
+
 def evaluate_retrieval(
     search: Callable[[str, int], Sequence[int]],
     cases: Sequence[Mapping[str, Any]],
@@ -30,23 +62,9 @@ def evaluate_retrieval(
         raise ValueError("search must be callable")
     if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= 100:
         raise ValueError("k must be an integer between 1 and 100")
-    if isinstance(cases, (str, bytes)) or not cases or len(cases) > 1000:
-        raise ValueError("cases must contain 1-1000 labelled queries")
+    snapshot = _validate_cases(cases)
     per_case: list[dict[str, Any]] = []
-    for case in cases:
-        if not isinstance(case, Mapping):
-            raise ValueError("each case must be a mapping with query/relevant")
-        query = case.get("query")
-        relevant = case.get("relevant")
-        if not isinstance(query, str) or not query.strip():
-            raise ValueError("each case requires a non-empty query")
-        if (
-            not isinstance(relevant, (list, tuple, set))
-            or not relevant
-            or any(isinstance(i, bool) or not isinstance(i, int) for i in relevant)
-        ):
-            raise ValueError(f"Case {query!r}: relevant must be non-empty integer ids")
-        relevant_set = set(relevant)
+    for query, relevant_set in snapshot:
         ranked: list[int] = []
         seen: set[int] = set()
         # Bound raw consumption: a search returning an unbounded or
@@ -66,7 +84,7 @@ def evaluate_retrieval(
                 raise ValueError(
                     f"Case {query!r}: search returned over 10000 ids"
                 )
-            if isinstance(record_id, bool) or not isinstance(record_id, int):
+            if isinstance(record_id, bool) or not isinstance(record_id, int) or record_id < 1:
                 raise ValueError(
                     f"Case {query!r}: search must return integer ids"
                 )
@@ -144,9 +162,10 @@ def compare_rankings(
     names = list(variants)
     if baseline is None:
         baseline = names[0]
-    elif baseline not in variants:
+    elif not isinstance(baseline, str) or baseline not in variants:
         raise ValueError("baseline must name one of the variants")
-    reports = {name: evaluate_retrieval(variants[name], cases, k=k) for name in names}
+    frozen = [{"query": q, "relevant": sorted(r)} for q, r in _validate_cases(cases)]
+    reports = {name: evaluate_retrieval(variants[name], frozen, k=k) for name in names}
     base = reports[baseline]
     return {
         "k": k,
