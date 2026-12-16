@@ -1,0 +1,115 @@
+"""Opt-in relaxed candidates: AND first, OR fallback only if empty.
+
+The default (``candidates="and"``) must stay byte-identical in
+behaviour; the fallback exists to attack the 47.5% zero-result
+queries measured on the BEIR NFCorpus holdout
+(docs/BEIR_NFCORPUS_HOLDOUT.md) and promotes nothing.
+"""
+
+import pytest
+
+from aurix.content_index import ContentIndex
+from aurix.evaluation.beir import empty_cause, relaxed_report
+
+
+def _index():
+    idx = ContentIndex()
+    idx.register("s", "d1", title="vacina", body="vacina prevencao saude")
+    idx.register("s", "d2", title="solar", body="energia solar painel")
+    idx.register("s", "d3", title="guia", body="guia saude energia")
+    idx.register("s", "d4", title="guia", body="guia painel rede")
+    return idx
+
+
+def test_default_and_still_returns_empty():
+    idx = _index()
+    assert idx.search("vacina painel") == []  # never co-occur
+    assert idx.search("vacina inexistente") == []  # OOV term
+    assert idx.search("vacina painel", ranking="bm25") == []
+
+
+def test_relaxed_rescues_no_cooccurrence():
+    idx = _index()
+    hits = idx.search("vacina painel", candidates="relaxed")
+    assert {h["id"] for h in hits} == {"d1", "d2", "d4"}
+    hits = idx.search("vacina painel", ranking="bm25",
+                      candidates="relaxed")
+    assert {h["id"] for h in hits} == {"d1", "d2", "d4"}
+
+
+def test_relaxed_ignores_oov_terms_but_all_oov_stays_empty():
+    idx = _index()
+    hits = idx.search("vacina inexistente", candidates="relaxed")
+    assert [h["id"] for h in hits] == ["d1"]
+    assert idx.search("inexistente outro", candidates="relaxed") == []
+    assert idx.search("", candidates="relaxed") == []
+
+
+def test_relaxed_nonempty_and_is_unchanged_for_every_ranking():
+    idx = _index()
+    for ranking in ("current", "idf", "bm25"):
+        assert idx.search("guia painel", ranking=ranking,
+                          candidates="relaxed") == idx.search(
+                              "guia painel", ranking=ranking)
+
+
+def test_relaxed_drops_majority_terms_from_fallback():
+    idx = ContentIndex()
+    for i in range(4):
+        idx.register("s", f"d{i}", title="comum",
+                     body=f"comum termo{i}")
+    idx.register("s", "raro", title="raro", body="raro unico")
+    # "comum" is in 4/5 docs (majority): fallback must not union
+    # the whole index through it; only the rare term contributes.
+    hits = idx.search("comum raro inexistente",
+                      candidates="relaxed")
+    assert [h["id"] for h in hits] == ["raro"]
+
+
+def test_relaxed_all_majority_uses_rarest_term():
+    idx = ContentIndex()
+    for i in range(3):
+        idx.register("s", f"d{i}", title="comum",
+                     body="comum frequente")
+    idx.register("s", "d3", title="comum", body="comum")
+    hits = idx.search("comum frequente inexistente",
+                      candidates="relaxed")
+    assert {h["id"] for h in hits} == {"d0", "d1", "d2"}
+
+
+def test_invalid_candidates_refused():
+    idx = _index()
+    with pytest.raises(ValueError):
+        idx.search("vacina", candidates="or")
+
+
+def test_empty_cause_strata():
+    idx = _index()
+    assert empty_cause(idx, "vacina saude") == "nonempty"
+    assert empty_cause(idx, "vacina painel") == \
+        "empty_no_cooccurrence"
+    assert empty_cause(idx, "vacina inexistente") == "empty_some_oov"
+    assert empty_cause(idx, "inexistente") == "empty_all_oov"
+
+
+def test_relaxed_report_shape_and_zero_reduction():
+    idx = _index()
+    queries = [
+        {"id": "q1", "query": "vacina saude", "qrels": {"d1": 2}},
+        {"id": "q2", "query": "vacina painel", "qrels": {"d1": 2}},
+        {"id": "q3", "query": "inexistente", "qrels": {"d1": 2}},
+    ]
+    report = relaxed_report(idx, queries)
+    assert report["causes"] == {
+        "empty_all_oov": 1, "empty_no_cooccurrence": 1,
+        "nonempty": 1}
+    assert report["bm25_and"]["zero_queries"] == 2
+    assert report["relaxed"]["zero_queries"] == 1
+    assert report["relaxed"]["ndcg10"] > \
+        report["bm25_and"]["ndcg10"]
+    paired = report["vs_bm25_and"]
+    assert paired["overall"]["losses"] == 0
+    assert all(c["pass"]
+               for c in paired["negative_controls"].values())
+    assert set(paired["strata"]) == set(report["causes"])
+    assert report["promotion_decision"].startswith("maintainer")

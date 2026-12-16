@@ -160,7 +160,8 @@ class ContentIndex:
                 for e in self._entries.values()]
 
     def search(self, query: str, *, limit: int = 20,
-               ranking: str = "current") -> list[dict[str, Any]]:
+               ranking: str = "current",
+               candidates: str = "and") -> list[dict[str, Any]]:
         """AND search; title hits rank above body hits, stable order.
 
         ``ranking="idf"`` is a measured, reversible experiment
@@ -174,6 +175,21 @@ class ContentIndex:
         repetitive document cannot win on raw repetition alone.
         Also opt-in only; promotion needs the same pre-registered
         real-corpus gate as idf (docs/RANKING_IDF_DECISION.md).
+
+        ``candidates="relaxed"`` (2026-12-16, opt-in only) attacks
+        candidate generation, the measured bottleneck on the BEIR
+        NFCorpus holdout (95/200 queries returned zero documents
+        under AND; docs/BEIR_NFCORPUS_HOLDOUT.md): the AND result
+        is returned unchanged whenever it is non-empty, and only
+        an empty AND falls back to OR over the query terms present
+        in the index (absent terms contribute nothing), scored by
+        the chosen ranking. Majority terms (in over half the
+        documents) are dropped from the fallback -- near-zero
+        discrimination, unbounded union -- unless every present
+        term is majority, in which case the rarest one is used,
+        so the fallback is empty only when no query term exists
+        in the index at all. Default ``candidates="and"`` keeps
+        the historical behaviour exactly; nothing is promoted.
         """
         if not isinstance(query, str):
             raise ValueError("query must be text")
@@ -182,15 +198,24 @@ class ContentIndex:
         if ranking not in ("current", "idf", "bm25"):
             raise ValueError(
                 "ranking must be 'current', 'idf' or 'bm25'")
+        if candidates not in ("and", "relaxed"):
+            raise ValueError(
+                "candidates must be 'and' or 'relaxed'")
         terms = _tokens(query)
         if not terms:
             return []
         postings = [self._postings.get(t, {}) for t in terms]
         if any(not p for p in postings):
+            if candidates == "relaxed":
+                return self._relaxed_fallback(
+                    postings, limit=limit, ranking=ranking)
             return []
         keys = set(min(postings, key=len))
         for p in postings:
             keys &= set(p)
+        if not keys and candidates == "relaxed":
+            return self._relaxed_fallback(
+                postings, limit=limit, ranking=ranking)
         if ranking in ("idf", "bm25"):
             n = len(self._entries)
             # BM25-style idf (standard, not fixture-tuned).
@@ -217,6 +242,63 @@ class ContentIndex:
         return [{"source": k[0], "id": k[1],
                  "title": self._entries[k]["title"], "score": score}
                 for score, _, k in scored[:limit]]
+
+    def _relaxed_fallback(self, postings, *, limit, ranking):
+        """OR over present terms, only reached when AND is empty.
+
+        Scores accumulate posting by posting (missing terms add
+        0), with the same per-term formula as the AND path for
+        each ranking, so a document matching more/rarer terms
+        wins under idf/bm25 exactly as it would under AND.
+        """
+        n = len(self._entries)
+        present = [p for p in postings if p]
+        if not present or not n:
+            return []
+        capped = [p for p in present if len(p) * 2 <= n]
+        if not capped:
+            capped = [min(present, key=len)]
+        scores: dict[tuple[str, str], float] = {}
+        if ranking == "current":
+            for p in capped:
+                for k, score in p.items():
+                    scores[k] = scores.get(k, 0) + score
+        elif ranking == "idf":
+            for p in capped:
+                weight = math.log(1 + (n - len(p) + 0.5)
+                                  / (len(p) + 0.5))
+                for k, score in p.items():
+                    scores[k] = scores.get(k, 0.0) + weight * (
+                        1 + math.log(score))
+        else:  # bm25, same k1/b as the AND path
+            avgdl = sum(self._lengths.values()) / n
+            k1, b = 1.2, 0.75
+            norms: dict[tuple[str, str], float] = {}
+            for p in capped:
+                weight = math.log(1 + (n - len(p) + 0.5)
+                                  / (len(p) + 0.5))
+                for k, score in p.items():
+                    norm = norms.get(k)
+                    if norm is None:
+                        norm = k1 * (1 - b + b
+                                     * self._lengths.get(k, 0)
+                                     / avgdl) if avgdl else k1
+                        norms[k] = norm
+                    scores[k] = scores.get(k, 0.0) + weight * score \
+                        * (k1 + 1) / (score + norm)
+        if ranking == "current":
+            ranked = sorted(scores.items(),
+                            key=lambda kv: (-kv[1], self._seq[kv[0]]))
+            top = [(score, k) for k, score in ranked[:limit]]
+        else:
+            ranked = sorted(
+                scores.items(),
+                key=lambda kv: (-round(kv[1], 4), self._seq[kv[0]]))
+            top = [(round(score, 4), k)
+                   for k, score in ranked[:limit]]
+        return [{"source": k[0], "id": k[1],
+                 "title": self._entries[k]["title"], "score": score}
+                for score, k in top]
 
     def export_manifest(self) -> str:
         return json.dumps({"version": 1, "entries": self.entries()},

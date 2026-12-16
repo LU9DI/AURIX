@@ -109,3 +109,65 @@ congelado contra estes números, com o mesmo gate — não mais
 hardening de ranking sobre conjunto vazio. As 123 queries restantes
 do teste ficam reservadas para confirmar, uma única vez, o que o
 holdout aprovar.
+
+## Relaxamento de candidatos medido (2026-12-16, mesmo holdout)
+
+Diagnóstico dos 95 vazios, por causa: **64** sem coocorrência
+(todos os termos existem, nunca juntos num documento), **17** com
+algum termo fora do vocabulário (OOV) e o resto presente, **14**
+com todos os termos OOV (ex.: `eggnog`, `turnips`, `Yale` —
+nenhum relaxamento lexical os resgata). Por comprimento, o vazio
+concentra-se nas queries longas: 48 das 55 queries com 5+ tokens
+são vazias, contra 25 das 110 com 1–2 tokens.
+
+Variante implementada **opt-in** (`candidates="relaxed"` em
+`ContentIndex.search`, padrão continua AND/`current`, nada
+promovido): AND primeiro, resultado não-vazio devolvido
+inalterado; só o AND vazio cai para OR sobre os termos presentes,
+pontuado pelo ranking escolhido, com teto — termos majoritários
+(presentes em mais da metade dos documentos, discriminação ~0 e
+união sem limite) saem do fallback, salvo se todos forem
+majoritários, caso em que entra o mais raro. Assim o fallback só
+é vazio quando nenhum termo da query existe no índice. O
+relatório sai de `relaxed_report` no mesmo
+`python -m aurix.evaluation.beir nfcorpus.zip`, com harness
+pareado (bootstrap 10.000, seed fixa, Holm por estrato de causa,
+controles negativos exatos).
+
+| variante | nDCG@10 | MRR (grade-2) | top1 grade-2 | queries vazias | latência mediana / p95 |
+|---|---|---|---|---|---|
+| current AND (padrão) | 0,2109 | 0,0400 | 7/200 | 95/200 (47,5%) | 0,04 / 0,31 ms |
+| bm25 AND (opt-in) | 0,2146 | 0,0400 | 7/200 | 95/200 (47,5%) | 0,09 / 0,52 ms |
+| bm25 + relaxed (opt-in) | **0,2999** | **0,1339** | **20/200** | **14/200 (7,0%)** | 0,23 / 5,83 ms |
+
+bm25+relaxed vs bm25 AND (isola o fallback): ΔnDCG@10 **+0,0853**,
+IC95 pareado [+0,0615, +0,1120], p de permutação 0,0001,
+49 vitórias / 0 derrotas / 151 empates — vitórias/derrotas são
+estruturalmente unilaterais aqui (query não-vazia volta idêntica,
+vazia pontuava 0), a evidência é o delta e o IC. Por estrato:
+`empty_no_cooccurrence` (64) +0,2278, IC95 [+0,1702, +0,2889],
+Holm p=0,0004; `empty_some_oov` (17) +0,1462,
+IC95 [+0,0656, +0,2396], Holm p=0,0093; `empty_all_oov` (14) e
+`nonempty` (105) Δ=0 por construção. Vs o padrão current AND:
+Δ +0,0890, IC95 [+0,0654, +0,1155], 72/9/119. Controles
+negativos (self-vs-self, troca de rótulo) exatos.
+
+Ressalvas honestas: (1) a variante foi escolhida depois de ver o
+diagnóstico deste holdout (alternativas medidas na exploração:
+OR sem teto 0,3008 com cauda de latência maior; relaxamento em
+cascata por coordenação máxima 0,2657; OR sempre, mesmo com AND
+não-vazio, 0,3165 mas muda queries que já funcionam) — o delta
+acima é portanto otimista como estimativa, e as **123 queries
+reservadas continuam intocadas** para confirmar uma única vez,
+se o mantenedor decidir promover; (2) a cauda de latência do
+fallback (p95 5,8 ms, mediana 0,23 ms) é o custo real do OR em
+queries longas com termos comuns, mesmo com o teto majoritário;
+(3) o gate pré-registrado é de ranking (critério 4 exige o mesmo
+conjunto de resultados) e não se aplica a geração de candidatos
+— aplicá-lo aqui seria mover a trave. **Nada foi promovido**:
+padrão segue AND/`current`, bm25 e relaxed seguem opt-in.
+
+Próximo gargalo mensurável: os 14 all-OOV (7,0%) pedem expansão
+de vocabulário (sinônimos/stemming/morfologia), não relaxamento;
+e a confirmação nas 123 reservadas é decisão do mantenedor, uma
+única vez, antes de qualquer promoção do relaxed a padrão.

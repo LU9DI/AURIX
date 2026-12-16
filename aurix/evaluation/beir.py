@@ -53,7 +53,8 @@ import zipfile
 from typing import Any
 
 from aurix.evaluation.corpus_loader import corpus_digest, promotion_gate
-from aurix.evaluation.ranking import evaluate
+from aurix.evaluation.ranking import _metrics, evaluate
+from aurix.evaluation.retrieval_quality import paired_harness
 
 HOLDOUT_SALT = "aurix-nfcorpus-holdout-v1"
 HOLDOUT_SIZE = 200
@@ -359,6 +360,98 @@ def beir_zip_to_manifest(zip_path: Any, *, retrieved: str,
     return manifest, report
 
 
+def empty_cause(index: Any, query: str) -> str:
+    """Why AND returns nothing (or ``nonempty``), via public search.
+
+    Strata for the relaxed-candidates measurement: a query whose
+    terms all exist but never co-occur is a different failure
+    from one carrying out-of-vocabulary terms, and one with no
+    known term at all cannot be rescued by any relaxation.
+    """
+    if index.search(query, limit=1):
+        return "nonempty"
+    terms = sorted(set(_tokens(query)))
+    present = [t for t in terms if index.search(t, limit=1)]
+    if not present:
+        return "empty_all_oov"
+    if len(present) < len(terms):
+        return "empty_some_oov"
+    return "empty_no_cooccurrence"
+
+
+def relaxed_report(index: Any, queries: list[dict]) -> dict:
+    """Opt-in relaxed candidates vs AND, paired, on the holdout.
+
+    Candidate generation, not ranking: ``bm25`` + ``relaxed``
+    against ``bm25`` + AND (isolates the fallback) and against
+    the ``current`` AND default. Per-query nDCG@10 deltas go
+    through the paired harness (bootstrap CI95, Holm across
+    empty-cause strata, negative controls). Wins/losses against
+    AND are structurally one-sided -- non-empty queries are
+    returned unchanged and empty ones scored 0 -- so the delta
+    and its CI are the evidence, not the win count. The
+    pre-registered promotion gate is a ranking gate (criterion 4
+    requires the same result set) and is not applied here;
+    nothing is promoted and the default stays AND/current.
+    """
+    import time
+
+    def run(ranking: str, candidates: str):
+        per_query, rr, top1, zeros, latencies = [], [], 0, 0, []
+        for item in queries:
+            start = time.perf_counter()
+            ids = [hit["id"] for hit in index.search(
+                item["query"], limit=100, ranking=ranking,
+                candidates=candidates)]
+            latencies.append((time.perf_counter() - start) * 1000)
+            row = _metrics(ids, item["qrels"])
+            per_query.append(row["ndcg10"])
+            rr.append(row["rr"])
+            top1 += row["top1_grade2"]
+            zeros += not ids
+        latencies.sort()
+        return {
+            "ndcg10": round(statistics.mean(per_query), 4),
+            "mrr_grade2": round(statistics.mean(rr), 4),
+            "top1_grade2": top1,
+            "zero_queries": zeros,
+            "zero_share": round(zeros / len(queries), 4),
+            "latency_median_ms": round(
+                statistics.median(latencies), 4),
+            "latency_p95_ms": round(
+                latencies[min(len(latencies) - 1,
+                              math.ceil(0.95 * len(latencies)) - 1)], 4),
+            "_per_query": per_query,
+        }
+
+    causes = [empty_cause(index, item["query"]) for item in queries]
+    relaxed = run("bm25", "relaxed")
+    bm25_and = run("bm25", "and")
+    current_and = run("current", "and")
+    report = {
+        "candidate": "bm25+relaxed (opt-in)",
+        "causes": dict(sorted(collections.Counter(causes).items())),
+        "relaxed": {k: v for k, v in relaxed.items()
+                    if not k.startswith("_")},
+        "bm25_and": {k: v for k, v in bm25_and.items()
+                     if not k.startswith("_")},
+        "current_and": {k: v for k, v in current_and.items()
+                        if not k.startswith("_")},
+        "promotion_decision": "maintainer (not automatic)",
+    }
+    for name, baseline in (("vs_bm25_and", bm25_and),
+                           ("vs_current_and", current_and)):
+        harness = paired_harness(
+            relaxed["_per_query"], baseline["_per_query"],
+            strata=causes, resamples=10000)
+        report[name] = {
+            "overall": harness["overall"],
+            "strata": harness["strata"],
+            "negative_controls": harness["negative_controls"],
+        }
+    return report
+
+
 def evaluate_holdout(index: Any, queries: list[dict]) -> dict:
     """Gate metrics + pooling + families on the frozen holdout.
 
@@ -376,6 +469,7 @@ def evaluate_holdout(index: Any, queries: list[dict]) -> dict:
             candidate="bm25"),
         "pooling": pooling_report(index, queries),
         "families": family_report(index, queries),
+        "relaxed_candidates": relaxed_report(index, queries),
         "promotion_decision": "maintainer (not automatic)",
     }
 
