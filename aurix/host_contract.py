@@ -474,11 +474,17 @@ class HostContract:
                 or not all(isinstance(k, str) for k in request):
             return self._error("invalid_request",
                                "request must be a JSON object")
-        if request.get("version") != CONTRACT_VERSION:
+        version = request.get("version")
+        # type() exato: True/1.0 == 1 por igualdade, mas nao sao
+        # a versao inteira 1 do protocolo.
+        if type(version) is not int \
+                or version != CONTRACT_VERSION:
             return self._error("unsupported_version",
                                "version must be 1")
         op = request.get("op")
-        if op not in _OPS:
+        # isinstance antes de _OPS: op nao-hashable ([]/{})
+        # levantaria TypeError fora do envelope prometido.
+        if not isinstance(op, str) or op not in _OPS:
             return self._error("unknown_op", "unknown op")
         fields = set(request) - {"version", "op"}
         if not _REQUIRED.get(op, set()) <= fields \
@@ -492,6 +498,11 @@ class HostContract:
             json.dumps(request)  # host input must be JSON-safe
             result = self._dispatch(op, request)
             json.dumps(result)
+        except RecursionError:
+            # Entrada aninhada alem do limite (json.dumps/
+            # dispatch): recusa codificada, sem eco de conteudo.
+            return self._error("invalid_request",
+                               "request too deeply nested")
         except _BrainUnavailable as exc:
             return self._error("brain_unavailable", str(exc))
         except PermissionError as exc:
