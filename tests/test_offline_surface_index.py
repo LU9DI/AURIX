@@ -18,7 +18,12 @@ def test_search_accent_and_case_insensitive():
     idx = _idx()
     assert idx.search("NAVEGACAO")[0]["id"] == "a1"
     assert idx.search("conteudo publico")[0]["id"] == "a1"
-    assert idx.search("navegacao ausente") == []
+    # Active relaxed baseline: some-OOV query is rescued by the
+    # present term; explicit AND keeps the historical empty.
+    assert idx.search("navegacao ausente")[0]["id"] == "a1"
+    assert idx.search("navegacao ausente",
+                      candidates="and") == []
+    assert idx.search("ausente total") == []  # all-OOV honest
 
 
 def test_index_persistence_roundtrip_and_tamper_atomic(tmp_path):

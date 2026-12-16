@@ -1,9 +1,12 @@
-"""Opt-in relaxed candidates: AND first, OR fallback only if empty.
+"""Relaxed candidates: AND first, OR fallback only if empty.
 
-The default (``candidates="and"``) must stay byte-identical in
-behaviour; the fallback exists to attack the 47.5% zero-result
-queries measured on the BEIR NFCorpus holdout
-(docs/BEIR_NFCORPUS_HOLDOUT.md) and promotes nothing.
+Promoted by Lucas (2026-12-16) to the active baseline:
+``candidates="relaxed"`` is the default, ranking stays
+``current`` (bm25/idf opt-in). Containment: a non-empty AND
+result is byte-identical to the historical behaviour and
+``candidates="and"`` remains the explicit escape hatch; the
+fallback attacks the 47.5% zero-result queries measured on
+the BEIR NFCorpus holdout (docs/BEIR_NFCORPUS_HOLDOUT.md).
 """
 
 import pytest
@@ -21,11 +24,34 @@ def _index():
     return idx
 
 
-def test_default_and_still_returns_empty():
+def test_explicit_and_still_returns_empty():
     idx = _index()
-    assert idx.search("vacina painel") == []  # never co-occur
-    assert idx.search("vacina inexistente") == []  # OOV term
-    assert idx.search("vacina painel", ranking="bm25") == []
+    assert idx.search("vacina painel",
+                      candidates="and") == []  # never co-occur
+    assert idx.search("vacina inexistente",
+                      candidates="and") == []  # OOV term
+    assert idx.search("vacina painel", ranking="bm25",
+                      candidates="and") == []
+
+
+def test_default_is_relaxed_active_baseline():
+    idx = _index()
+    # Default == explicit relaxed, for every ranking; ranking
+    # default itself is unchanged (current, not bm25).
+    for ranking in ("current", "idf", "bm25"):
+        assert idx.search("vacina painel", ranking=ranking) == \
+            idx.search("vacina painel", ranking=ranking,
+                       candidates="relaxed")
+    assert idx.search("vacina painel") == \
+        idx.search("vacina painel", ranking="current",
+                   candidates="relaxed")
+    assert {h["id"] for h in idx.search("vacina painel")} == \
+        {"d1", "d2", "d4"}
+    # Some-OOV is rescued by default; all-OOV stays honestly [].
+    assert [h["id"] for h in idx.search("vacina inexistente")] \
+        == ["d1"]
+    assert idx.search("inexistente outro") == []
+    assert idx.search("") == []
 
 
 def test_relaxed_rescues_no_cooccurrence():
@@ -48,9 +74,15 @@ def test_relaxed_ignores_oov_terms_but_all_oov_stays_empty():
 def test_relaxed_nonempty_and_is_unchanged_for_every_ranking():
     idx = _index()
     for ranking in ("current", "idf", "bm25"):
+        # Non-empty AND: relaxed (and the default) must be
+        # byte-identical to explicit AND -- containment.
         assert idx.search("guia painel", ranking=ranking,
                           candidates="relaxed") == idx.search(
-                              "guia painel", ranking=ranking)
+                              "guia painel", ranking=ranking,
+                              candidates="and")
+        assert idx.search("guia painel", ranking=ranking) == \
+            idx.search("guia painel", ranking=ranking,
+                       candidates="and")
 
 
 def test_relaxed_drops_majority_terms_from_fallback():
@@ -105,8 +137,17 @@ def test_relaxed_report_shape_and_zero_reduction():
         "nonempty": 1}
     assert report["bm25_and"]["zero_queries"] == 2
     assert report["relaxed"]["zero_queries"] == 1
+    assert report["active"]["zero_queries"] == 1
     assert report["relaxed"]["ndcg10"] > \
         report["bm25_and"]["ndcg10"]
+    # P@10 (grade>=1, denominator 10), hand-computed on this
+    # fixture: q1 top-10 holds the grade-2 doc (0.1), q2 is
+    # rescued with it in top-10 under relaxed only (0.1 vs 0),
+    # q3 all-OOV is 0 everywhere. Mean over 3 queries.
+    assert report["current_and"]["precision10"] == 0.0333
+    assert report["bm25_and"]["precision10"] == 0.0333
+    assert report["relaxed"]["precision10"] == 0.0667
+    assert report["active"]["precision10"] == 0.0667
     paired = report["vs_bm25_and"]
     assert paired["overall"]["losses"] == 0
     assert all(c["pass"]
@@ -148,16 +189,18 @@ def test_vocabulary_report_refuses_invalid_type():
 def test_all_oov_returns_empty_without_invented_expansion():
     idx = _index()
     # Honest empty: no ranking/candidate mode fabricates results
-    # for terms the index has never seen, and the default AND
-    # behaviour is untouched.
+    # for terms the index has never seen, default included.
     for ranking in ("current", "idf", "bm25"):
         assert idx.search("inexistente outro",
                           ranking=ranking) == []
         assert idx.search("inexistente outro", ranking=ranking,
                           candidates="relaxed") == []
+        assert idx.search("inexistente outro", ranking=ranking,
+                          candidates="and") == []
     assert idx.vocabulary_report(
         "inexistente outro")["status"] == "all_oov"
-    assert idx.search("vacina painel") == []  # default still AND
+    # Explicit AND is still the escape hatch / rollback.
+    assert idx.search("vacina painel", candidates="and") == []
 
 
 def test_suggest_terms_recovers_typo_from_real_vocabulary():

@@ -30,7 +30,7 @@ def _call(host, **req):
 def test_preview_redacts_private_term_without_echo():
     host = _host()
     reply = _call(host, op="sanitize_query",
-                  query="novidades do ProjetoX em redes peer")
+                  query="novidades do ProjetoX em redes xyzq")
     assert reply["ok"] is True
     result = reply["result"]
     assert result["allowed"] is True
@@ -53,9 +53,9 @@ def test_preview_is_pure_no_pending_outbound_or_state():
 def test_preview_matches_what_ask_queues_offline():
     host = _host()
     preview = _call(host, op="sanitize_query",
-                    query="novidades do ProjetoX em redes peer")
+                    query="novidades do ProjetoX em redes xyzq")
     ask = _call(host, op="ask",
-                query="novidades do ProjetoX em redes peer",
+                query="novidades do ProjetoX em redes xyzq",
                 now=1000)
     assert ask["result"]["status"] == "sem_cache_offline"
     assert host.brain.pending == [preview["result"]["query"]]

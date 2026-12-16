@@ -215,7 +215,8 @@ def pooling_report(index: Any, queries: list[dict], *,
     unique: collections.Counter = collections.Counter()
     for item in queries:
         tops = {ranking: [hit["id"] for hit in index.search(
-            item["query"], limit=depth, ranking=ranking)]
+            item["query"], limit=depth, ranking=ranking,
+            candidates="and")]
             for ranking in ("current", "idf", "bm25")}
         pool = set().union(*(set(v) for v in tops.values()))
         pool_sizes.append(len(pool))
@@ -253,9 +254,11 @@ def family_report(index: Any, queries: list[dict]) -> dict:
     families: dict[str, list[float]] = collections.defaultdict(list)
     for item in queries:
         current_ids = [hit["id"] for hit in index.search(
-            item["query"], limit=100, ranking="current")]
+            item["query"], limit=100, ranking="current",
+            candidates="and")]
         bm25_ids = [hit["id"] for hit in index.search(
-            item["query"], limit=100, ranking="bm25")]
+            item["query"], limit=100, ranking="bm25",
+            candidates="and")]
         family = behaviour_family(
             len(current_ids), len(behaviour_signature(item["query"])))
         families[family].append(
@@ -415,10 +418,14 @@ def empty_cause(index: Any, query: str) -> str:
     from one carrying out-of-vocabulary terms, and one with no
     known term at all cannot be rescued by any relaxation.
     """
-    if index.search(query, limit=1):
+    # Explicit AND everywhere: this classifies why the AND
+    # baseline is empty; the active relaxed default would mask
+    # exactly the rescuable strata being measured.
+    if index.search(query, limit=1, candidates="and"):
         return "nonempty"
     terms = sorted(set(_tokens(query)))
-    present = [t for t in terms if index.search(t, limit=1)]
+    present = [t for t in terms
+               if index.search(t, limit=1, candidates="and")]
     if not present:
         return "empty_all_oov"
     if len(present) < len(terms):
@@ -427,24 +434,31 @@ def empty_cause(index: Any, query: str) -> str:
 
 
 def relaxed_report(index: Any, queries: list[dict]) -> dict:
-    """Opt-in relaxed candidates vs AND, paired, on the holdout.
+    """Relaxed candidates vs AND, paired, explicit arms only.
 
     Candidate generation, not ranking: ``bm25`` + ``relaxed``
     against ``bm25`` + AND (isolates the fallback) and against
-    the ``current`` AND default. Per-query nDCG@10 deltas go
-    through the paired harness (bootstrap CI95, Holm across
-    empty-cause strata, negative controls). Wins/losses against
-    AND are structurally one-sided -- non-empty queries are
-    returned unchanged and empty ones scored 0 -- so the delta
-    and its CI are the evidence, not the win count. The
-    pre-registered promotion gate is a ranking gate (criterion 4
-    requires the same result set) and is not applied here;
-    nothing is promoted and the default stays AND/current.
+    ``current`` + AND (the historical default), plus the active
+    baseline arm ``current`` + ``relaxed`` (promoted by Lucas
+    2026-12-16; ranking ``current`` unchanged, bm25 still
+    opt-in). Every arm passes ``candidates`` explicitly, so the
+    active default cannot contaminate a baseline. Each arm
+    reports P@10 (grade>=1, denominator 10) alongside nDCG@10:
+    P@10 was not reported in the spent NFCorpus one-shot runs
+    and those sets must not be re-run to fill it in -- the
+    metric exists here for the next untouched corpus.
+    Per-query nDCG@10 deltas go through the paired harness
+    (bootstrap CI95, Holm across empty-cause strata, negative
+    controls). Wins/losses against AND are structurally
+    one-sided -- non-empty queries are returned unchanged and
+    empty ones scored 0 -- so the delta and its CI are the
+    evidence, not the win count.
     """
     import time
 
     def run(ranking: str, candidates: str):
-        per_query, rr, top1, zeros, latencies = [], [], 0, 0, []
+        per_query, rr, p10, top1, zeros, latencies = \
+            [], [], [], 0, 0, []
         for item in queries:
             start = time.perf_counter()
             ids = [hit["id"] for hit in index.search(
@@ -454,11 +468,13 @@ def relaxed_report(index: Any, queries: list[dict]) -> dict:
             row = _metrics(ids, item["qrels"])
             per_query.append(row["ndcg10"])
             rr.append(row["rr"])
+            p10.append(row["precision10"])
             top1 += row["top1_grade2"]
             zeros += not ids
         latencies.sort()
         return {
             "ndcg10": round(statistics.mean(per_query), 4),
+            "precision10": round(statistics.mean(p10), 4),
             "mrr_grade2": round(statistics.mean(rr), 4),
             "top1_grade2": top1,
             "zero_queries": zeros,
@@ -473,13 +489,17 @@ def relaxed_report(index: Any, queries: list[dict]) -> dict:
 
     causes = [empty_cause(index, item["query"]) for item in queries]
     relaxed = run("bm25", "relaxed")
+    active = run("current", "relaxed")
     bm25_and = run("bm25", "and")
     current_and = run("current", "and")
     report = {
-        "candidate": "bm25+relaxed (opt-in)",
+        "candidate": "bm25+relaxed (measured variant)",
+        "active_baseline": "current+relaxed (promoted 2026-12-16)",
         "causes": dict(sorted(collections.Counter(causes).items())),
         "relaxed": {k: v for k, v in relaxed.items()
                     if not k.startswith("_")},
+        "active": {k: v for k, v in active.items()
+                   if not k.startswith("_")},
         "bm25_and": {k: v for k, v in bm25_and.items()
                      if not k.startswith("_")},
         "current_and": {k: v for k, v in current_and.items()
