@@ -78,3 +78,39 @@ def test_malformed_search_output_rejected():
         evaluate_retrieval(lambda q, k: [], ["q"], k=3)
     with pytest.raises(ValueError, match="1-1000"):
         evaluate_retrieval(lambda q, k: [], "q", k=3)
+
+
+def test_compare_rankings_deltas_and_validation(tmp_path):
+    from aurix.evaluation.retrieval_quality import compare_rankings
+
+    store = SQLiteMemory(tmp_path / "memory.db")
+    rare = store.add("s", "rare finding noted")
+    for content in ("common filler words here", "common other stuff entirely",
+                    "common more unrelated text"):
+        store.add("s", content)
+
+    def variant(bm25):
+        return lambda q, k: [
+            r["id"] for r in retrieve_memories(store, q, scope="s", limit=k, bm25=bm25)
+        ]
+
+    report = compare_rankings(
+        {"default": variant(False), "bm25": variant(True)},
+        [{"query": "rare common", "relevant": [rare]}],
+        k=2,
+    )
+    assert report["baseline"] == "default"
+    assert report["variants"]["default"]["delta_vs_baseline"]["mrr"] == 0.0
+    # BM25 ranks the rare-term record first; default ties break by recency.
+    assert report["variants"]["bm25"]["mrr"] == 1.0
+    assert report["variants"]["bm25"]["delta_vs_baseline"]["mrr"] > 0
+    assert any("real labelled corpus" in note for note in report["limitations"])
+    case = [{"query": "q", "relevant": [1]}]
+    for bad in ({"only": lambda q, k: []}, {"a": None, "b": lambda q, k: []},
+                {"": lambda q, k: [], "b": lambda q, k: []}):
+        with pytest.raises(ValueError, match="variant"):
+            compare_rankings(bad, case)
+    with pytest.raises(ValueError, match="baseline"):
+        compare_rankings(
+            {"a": lambda q, k: [], "b": lambda q, k: []}, case, baseline="zzz"
+        )

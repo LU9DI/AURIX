@@ -113,3 +113,58 @@ def evaluate_retrieval(
             "small synthetic sets measure the harness, not production quality.",
         ],
     }
+
+
+_METRICS = ("precision_at_k", "recall_at_k", "mrr", "hit_rate_at_k")
+
+
+def compare_rankings(
+    variants: Mapping[str, Callable[[str, int], Sequence[int]]],
+    cases: Sequence[Mapping[str, Any]],
+    *,
+    k: int = 5,
+    baseline: str | None = None,
+) -> dict[str, Any]:
+    """Measure named ranking variants on the same labelled cases.
+
+    Prerequisite for promoting any opt-in ranking (e.g. BM25) to default:
+    variants run through the identical ``evaluate_retrieval`` harness and
+    deltas are reported against ``baseline`` (first variant by default).
+    This only measures; it never changes a default. A win on synthetic
+    cases is not evidence for promotion -- that needs a real labelled
+    corpus from the maintainer, stated in ``limitations``.
+    """
+    if not isinstance(variants, Mapping) or not 2 <= len(variants) <= 10:
+        raise ValueError("variants must map 2-10 names to search callables")
+    for name, search in variants.items():
+        if not isinstance(name, str) or not name.strip() or len(name) > 64:
+            raise ValueError("variant names must be non-empty strings up to 64 chars")
+        if not callable(search):
+            raise ValueError(f"variant {name!r}: search must be callable")
+    names = list(variants)
+    if baseline is None:
+        baseline = names[0]
+    elif baseline not in variants:
+        raise ValueError("baseline must name one of the variants")
+    reports = {name: evaluate_retrieval(variants[name], cases, k=k) for name in names}
+    base = reports[baseline]
+    return {
+        "k": k,
+        "cases": base["cases"],
+        "baseline": baseline,
+        "variants": {
+            name: {
+                **{metric: reports[name][metric] for metric in _METRICS},
+                "delta_vs_baseline": {
+                    metric: round(reports[name][metric] - base[metric], 4)
+                    for metric in _METRICS
+                },
+            }
+            for name in names
+        },
+        "limitations": [
+            *base["limitations"],
+            "Deltas on synthetic cases do not justify changing the default "
+            "ranking; promotion requires a real labelled corpus.",
+        ],
+    }
