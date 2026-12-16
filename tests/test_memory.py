@@ -407,7 +407,8 @@ def test_retrieval_accepts_falsy_embedder():
 
 
 @pytest.mark.parametrize(
-    "bad_vector", ["12", b"12", {"a": 1.0}, [True, 0.0], ["1.0", 0.0], [None, 0.0], 1.0, None]
+    "bad_vector",
+    ["12", b"12", {"a": 1.0}, {1.0, 0.0}, [True, 0.0], ["1.0", 0.0], [None, 0.0], 1.0, None],
 )
 def test_hybrid_retrieval_rejects_coerced_embeddings_fail_closed(bad_vector):
     # Regression: float() coerced "12"->(1,2), True->1.0, "1.0"->1.0, so a
@@ -432,6 +433,28 @@ def test_hybrid_retrieval_rejects_coerced_embeddings_fail_closed(bad_vector):
             return (1, 0)
 
     assert retrieve_memories(store, "auth", scope="s", embedder=IntEmbedder())
+
+
+def test_hybrid_cosine_is_overflow_safe_for_huge_finite_embeddings():
+    # Regression: squaring ~1e308 components overflowed the norm to inf,
+    # similarity became NaN and the clamp reported semantic_score 1.0
+    # (perfect) even for an orthogonal document.
+    from aurix.memory.retrieval import retrieve_memories
+
+    class HugeEmbedder:
+        def embed(self, text):
+            return [1e308, 0.0] if text == "auth" else [0.0, 1e308]
+
+    store = _StubStore([{"id": 1, "scope": "s", "content": "auth regression"}])
+    results = retrieve_memories(store, "auth", scope="s", embedder=HugeEmbedder())
+    assert results[0]["semantic_score"] == 0.5  # orthogonal -> mapped cosine 0
+
+    class HugeSameEmbedder:
+        def embed(self, text):
+            return [1e308, 1e308]
+
+    results = retrieve_memories(store, "auth", scope="s", embedder=HugeSameEmbedder())
+    assert results[0]["semantic_score"] == 1.0
 
 
 @pytest.mark.parametrize("bad_scope", ["", "   ", 123, True, b"repo:one"])

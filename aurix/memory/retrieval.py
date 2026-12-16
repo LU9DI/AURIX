@@ -44,7 +44,8 @@ def _vector(value: Sequence[float], *, label: str) -> tuple[float, ...]:
     # float() would silently coerce "12" -> (1.0, 2.0), True -> 1.0 and
     # "1.5" -> 1.5; a malformed embedder must fail closed, not rank on
     # coerced numbers (same rule as the typed parameters above).
-    if isinstance(value, (str, bytes, Mapping)):
+    # set/frozenset too: unordered, so tuple() would scramble dimensions.
+    if isinstance(value, (str, bytes, Mapping, set, frozenset)):
         raise ValueError(f"{label} embedding must be a numeric sequence")
     try:
         items = tuple(value)
@@ -94,6 +95,13 @@ def _chunks(content: str, chunk_chars: int) -> list[str]:
 def _cosine(left: tuple[float, ...], right: tuple[float, ...]) -> float:
     if len(left) != len(right):
         raise ValueError("embedding dimensions do not match")
+    # Scale by max |component| first (non-zero, checked in _vector): cosine
+    # is scale-invariant, but squaring finite ~1e308 components overflows to
+    # inf, making similarity NaN and the clamp below report a perfect 1.0.
+    left_scale = max(abs(item) for item in left)
+    right_scale = max(abs(item) for item in right)
+    left = tuple(item / left_scale for item in left)
+    right = tuple(item / right_scale for item in right)
     left_norm = math.sqrt(sum(item * item for item in left))
     right_norm = math.sqrt(sum(item * item for item in right))
     similarity = sum(a * b for a, b in zip(left, right)) / (left_norm * right_norm)
