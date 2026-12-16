@@ -44,7 +44,7 @@ def _preview(host, query):
 
 def test_consented_match_queues_exactly_preview_offline():
     host, calls = _host()
-    query = "novidades do ProjetoX em redes peer"
+    query = "novidades do ProjetoX em redes xyzq"
     preview = _preview(host, query)
     reply = _call(host, op="ask", query=query, now=1000,
                   consented_query=preview["query"])
@@ -60,7 +60,7 @@ def test_swapped_query_after_consent_refused_no_egress():
     preview = _preview(host, "como funciona cache peer")
     reply = _call(
         host, op="ask", now=1000,
-        query="novidades do ProjetoX em redes peer",
+        query="novidades do ProjetoX em redes xyzq",
         consented_query=preview["query"])
     assert reply["ok"] is False
     assert reply["error"]["code"] == "invalid"
@@ -90,7 +90,7 @@ def test_bad_consented_field_fail_closed_and_omission_compat():
     assert host.brain.pending == [] and calls == []
     # Sem o campo: comportamento anterior intacto.
     reply = _call(host, op="ask",
-                  query="novidades do ProjetoX em redes peer",
+                  query="novidades do ProjetoX em redes xyzq",
                   now=1000)
     assert reply["ok"] is True
     assert host.brain.pending and \
