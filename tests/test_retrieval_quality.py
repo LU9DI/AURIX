@@ -173,3 +173,23 @@ def test_compare_rankings_variant_snapshot_immune_to_mutation():
     # Original "other" is measured, not the replacement injected mid-run.
     assert report["variants"]["other"]["mrr"] == 1.0
     assert report["variants"]["other"]["delta_vs_baseline"]["mrr"] == 0.0
+
+
+def test_ndcg_at_k_rewards_earlier_and_more_hits():
+    import math
+    cases = [{"query": "q", "relevant": [1, 2]}]
+    perfect = evaluate_retrieval(lambda q, k: [1, 2, 3], cases, k=3)
+    assert perfect["ndcg_at_k"] == 1.0
+    assert perfect["per_case"][0]["ndcg_at_k"] == 1.0
+    late = evaluate_retrieval(lambda q, k: [3, 1, 2], cases, k=3)
+    expected = (1 / math.log2(3) + 1 / math.log2(4)) / (1 + 1 / math.log2(3))
+    assert late["ndcg_at_k"] == round(expected, 4)
+    assert evaluate_retrieval(lambda q, k: [3], cases, k=3)["ndcg_at_k"] == 0.0
+    # Ideal capped at k: one slot, one hit at rank 1 is perfect.
+    assert evaluate_retrieval(lambda q, k: [1], cases, k=1)["ndcg_at_k"] == 1.0
+    from aurix.evaluation.retrieval_quality import compare_rankings
+    report = compare_rankings(
+        {"base": lambda q, k: [3, 1, 2], "other": lambda q, k: [1, 2, 3]},
+        cases, k=3)
+    assert report["variants"]["other"]["ndcg_at_k"] == 1.0
+    assert report["variants"]["other"]["delta_vs_baseline"]["ndcg_at_k"] > 0

@@ -1,4 +1,4 @@
-"""Measured retrieval quality: precision/recall/MRR over labelled cases.
+"""Measured retrieval quality: precision/recall/MRR/nDCG over labelled cases.
 
 Backlog origin: README Roadmap item 5 ("persistent memory and measured
 retrieval quality") and docs/ARCHITECTURE.md ("Add vector search only after
@@ -10,6 +10,7 @@ must beat the lexical baseline on numbers, not on assertion.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -98,6 +99,15 @@ def evaluate_retrieval(
              if record_id in relevant_set),
             None,
         )
+        dcg = sum(
+            1.0 / math.log2(rank + 1)
+            for rank, record_id in enumerate(top, start=1)
+            if record_id in relevant_set
+        )
+        ideal = sum(
+            1.0 / math.log2(rank + 1)
+            for rank in range(1, min(k, len(relevant_set)) + 1)
+        )
         per_case.append(
             {
                 "query": query,
@@ -107,6 +117,7 @@ def evaluate_retrieval(
                 "recall_at_k": len(hits) / len(relevant_set),
                 "reciprocal_rank": 1.0 / first_rank if first_rank else 0.0,
                 "hit_at_k": bool(hits),
+                "ndcg_at_k": dcg / ideal if ideal else 0.0,
             }
         )
     count = len(per_case)
@@ -117,12 +128,14 @@ def evaluate_retrieval(
         "recall_at_k": round(sum(c["recall_at_k"] for c in per_case) / count, 4),
         "mrr": round(sum(c["reciprocal_rank"] for c in per_case) / count, 4),
         "hit_rate_at_k": round(sum(c["hit_at_k"] for c in per_case) / count, 4),
+        "ndcg_at_k": round(sum(c["ndcg_at_k"] for c in per_case) / count, 4),
         "per_case": [
             {
                 **case,
                 "precision_at_k": round(case["precision_at_k"], 4),
                 "recall_at_k": round(case["recall_at_k"], 4),
                 "reciprocal_rank": round(case["reciprocal_rank"], 4),
+                "ndcg_at_k": round(case["ndcg_at_k"], 4),
             }
             for case in per_case
         ],
@@ -133,7 +146,7 @@ def evaluate_retrieval(
     }
 
 
-_METRICS = ("precision_at_k", "recall_at_k", "mrr", "hit_rate_at_k")
+_METRICS = ("precision_at_k", "recall_at_k", "mrr", "hit_rate_at_k", "ndcg_at_k")
 
 
 def compare_rankings(
