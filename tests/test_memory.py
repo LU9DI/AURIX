@@ -408,7 +408,10 @@ def test_retrieval_accepts_falsy_embedder():
 
 @pytest.mark.parametrize(
     "bad_vector",
-    ["12", b"12", {"a": 1.0}, {1.0, 0.0}, [True, 0.0], ["1.0", 0.0], [None, 0.0], 1.0, None],
+    [
+        "12", b"12", bytearray(b"12"), memoryview(b"12"), {"a": 1.0}, {1.0, 0.0},
+        [True, 0.0], ["1.0", 0.0], [None, 0.0], [10**400, 0], 1.0, None,
+    ],
 )
 def test_hybrid_retrieval_rejects_coerced_embeddings_fail_closed(bad_vector):
     # Regression: float() coerced "12"->(1,2), True->1.0, "1.0"->1.0, so a

@@ -45,7 +45,8 @@ def _vector(value: Sequence[float], *, label: str) -> tuple[float, ...]:
     # "1.5" -> 1.5; a malformed embedder must fail closed, not rank on
     # coerced numbers (same rule as the typed parameters above).
     # set/frozenset too: unordered, so tuple() would scramble dimensions.
-    if isinstance(value, (str, bytes, Mapping, set, frozenset)):
+    # bytearray/memoryview are bytes-like: raw bytes would become dimensions.
+    if isinstance(value, (str, bytes, bytearray, memoryview, Mapping, set, frozenset)):
         raise ValueError(f"{label} embedding must be a numeric sequence")
     try:
         items = tuple(value)
@@ -53,7 +54,10 @@ def _vector(value: Sequence[float], *, label: str) -> tuple[float, ...]:
         raise ValueError(f"{label} embedding must be a numeric sequence") from exc
     if any(isinstance(item, bool) or not isinstance(item, (int, float)) for item in items):
         raise ValueError(f"{label} embedding must be a numeric sequence")
-    vector = tuple(float(item) for item in items)
+    try:
+        vector = tuple(float(item) for item in items)
+    except OverflowError as exc:  # int too large for float: same fail-closed contract
+        raise ValueError(f"{label} embedding must be non-empty and finite") from exc
     if not vector or any(not math.isfinite(item) for item in vector):
         raise ValueError(f"{label} embedding must be non-empty and finite")
     if not any(item != 0 for item in vector):
