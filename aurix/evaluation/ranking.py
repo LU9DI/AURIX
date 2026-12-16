@@ -140,7 +140,7 @@ def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
     """Mean metrics per ranking plus per-query nDCG win/loss/tie."""
     out: dict[str, Any] = {}
     per_query: dict[str, list[float]] = {}
-    for ranking in ("current", "idf"):
+    for ranking in ("current", "idf", "bm25"):
         rows = []
         for q in queries:
             ids = [h["id"] for h in idx.search(
@@ -154,11 +154,12 @@ def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
                             / len(rows), 4),
             "queries": len(rows),
         }
-    wins = sum(a > b + 1e-9 for a, b in
-               zip(per_query["idf"], per_query["current"]))
-    losses = sum(a < b - 1e-9 for a, b in
-                 zip(per_query["idf"], per_query["current"]))
-    out["idf_vs_current_ndcg10"] = {
-        "wins": wins, "losses": losses,
-        "ties": len(queries) - wins - losses}
+    for candidate in ("idf", "bm25"):
+        wins = sum(a > b + 1e-9 for a, b in
+                   zip(per_query[candidate], per_query["current"]))
+        losses = sum(a < b - 1e-9 for a, b in
+                     zip(per_query[candidate], per_query["current"]))
+        out[f"{candidate}_vs_current_ndcg10"] = {
+            "wins": wins, "losses": losses,
+            "ties": len(queries) - wins - losses}
     return out

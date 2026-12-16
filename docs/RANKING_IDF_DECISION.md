@@ -103,3 +103,25 @@ carregado ainda; nenhuma evidência nova de ranking existe.
   - `aurix/evaluation/ranking.py`: `098d3593d099bbdbeabab60bcc320c559d3688083ef781d0bf0584cd3047efa7`
   - `aurix/content_index.py`: `6570f4aafb134f9f9632e7878e7bfa907fa6024eb284cab38d8da6e01f85545e`
   - `tests/test_ranking_evaluation.py`: `6f1bd81a7b5244e3fdb4724f9ce64bb430033a7689c2298d755114536219fa90`
+
+## Candidato BM25 opt-in (2026-12-16)
+
+Pesquisa dirigida ao gargalo (ordenação): a literatura de IR é
+consistente em que BM25 = IDF x saturação de TF x normalização
+por comprimento do documento (k1~1,2-2,0, b~0,75), e que fusão
+de rankings (RRF) só ajuda quando há rankers complementares.
+O `idf` atual tem só o primeiro termo (com log de TF, sem
+normalização por comprimento): documento longo e repetitivo
+ainda vence por repetição. Por isso `ranking="bm25"` entra como
+terceiro candidato **opt-in** (k1=1,2, b=0,75 padrão, sem ajuste
+ao fixture; TF ponderado por campo como indexado, título x10),
+medido pelo mesmo `evaluate` no mesmo corpus sintético e, quando
+existir, no mesmo corpus real do loader. **Nada é promovido**:
+padrão continua `current`, e bm25 só vira padrão se passar nos
+mesmos critérios pré-registrados acima (corpus real held-out,
+nDCG@10 >= current + 0,01, vitórias > derrotas, MRR/top1 sem
+piora, decisão explícita do mantenedor). Resultado sintético,
+seja qual for, não é evidência de promoção. RRF fica registrado
+como próximo candidato apenas se bm25 e current se mostrarem
+complementares em corpus real -- sem corpus, fusão seria ajuste
+no escuro.

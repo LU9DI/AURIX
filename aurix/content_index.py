@@ -71,14 +71,18 @@ class ContentIndex:
         # Inverted index: term -> {key: score}; _seq keeps stable order.
         self._postings: dict[str, dict[tuple[str, str], int]] = {}
         self._seq: dict[tuple[str, str], int] = {}
+        self._lengths: dict[tuple[str, str], int] = {}
 
     def _index_entry(self, entry: dict[str, Any]) -> None:
         key = (entry["source"], entry["id"])
         self._seq[key] = max(self._seq.values(), default=-1) + 1
         scores: Counter = Counter()
-        for t in _tokens(entry["title"]):
+        title_tokens = _tokens(entry["title"])
+        body_tokens = _tokens(entry["body"])
+        self._lengths[key] = len(title_tokens) + len(body_tokens)
+        for t in title_tokens:
             scores[t] += 10
-        for t in _tokens(entry["body"]):
+        for t in body_tokens:
             scores[t] += 1
         for term, score in scores.items():
             self._postings.setdefault(term, {})[key] = score
@@ -92,8 +96,9 @@ class ContentIndex:
         return other
 
     def _absorb(self, other: "ContentIndex") -> None:
-        self._entries, self._postings, self._seq = (
-            other._entries, other._postings, other._seq)
+        self._entries, self._postings, self._seq, self._lengths = (
+            other._entries, other._postings, other._seq,
+            other._lengths)
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -143,6 +148,7 @@ class ContentIndex:
                 self._postings.pop(term, None)
         del self._entries[key]
         self._seq.pop(key, None)
+        self._lengths.pop(key, None)
 
     def get(self, source: str, content_id: str) -> dict[str, Any] | None:
         entry = self._entries.get((source, content_id))
@@ -161,13 +167,21 @@ class ContentIndex:
         (rare terms weigh more; see docs/ARCHITECTURE.md): opt-in
         only, default ordering unchanged pending maintainer
         decision. Same result set either way, only order/score.
+        ``ranking="bm25"`` (2026-12-16) adds the two pieces idf
+        lacks -- term-frequency saturation and document-length
+        normalisation (standard k1=1.2, b=0.75, not fixture-tuned;
+        field-weighted tf as indexed, title x10) -- so a long
+        repetitive document cannot win on raw repetition alone.
+        Also opt-in only; promotion needs the same pre-registered
+        real-corpus gate as idf (docs/RANKING_IDF_DECISION.md).
         """
         if not isinstance(query, str):
             raise ValueError("query must be text")
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("limit must be an int in 1..100")
-        if ranking not in ("current", "idf"):
-            raise ValueError("ranking must be 'current' or 'idf'")
+        if ranking not in ("current", "idf", "bm25"):
+            raise ValueError(
+                "ranking must be 'current', 'idf' or 'bm25'")
         terms = _tokens(query)
         if not terms:
             return []
@@ -177,14 +191,25 @@ class ContentIndex:
         keys = set(min(postings, key=len))
         for p in postings:
             keys &= set(p)
-        if ranking == "idf":
+        if ranking in ("idf", "bm25"):
             n = len(self._entries)
             # BM25-style idf (standard, not fixture-tuned).
             weights = [math.log(1 + (n - len(p) + 0.5)
                                 / (len(p) + 0.5)) for p in postings]
-            raw = ((round(sum(w * (1 + math.log(p[k]))
-                               for w, p in zip(weights, postings)), 4),
-                    self._seq[k], k) for k in keys)
+            if ranking == "idf":
+                raw = ((round(sum(w * (1 + math.log(p[k]))
+                                   for w, p in zip(weights, postings)), 4),
+                        self._seq[k], k) for k in keys)
+            else:
+                avgdl = (sum(self._lengths.values()) / n) if n else 0.0
+                k1, b = 1.2, 0.75
+                def bm25(k):
+                    norm = k1 * (1 - b + b * self._lengths.get(k, 0)
+                                 / avgdl) if avgdl else k1
+                    return round(sum(
+                        w * p[k] * (k1 + 1) / (p[k] + norm)
+                        for w, p in zip(weights, postings)), 4)
+                raw = ((bm25(k), self._seq[k], k) for k in keys)
         else:
             raw = ((sum(p[k] for p in postings), self._seq[k], k)
                    for k in keys)

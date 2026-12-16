@@ -8,19 +8,30 @@ rare-term-biased fixture. Conclusion recorded, not acted on:
 idf stays opt-in, default unchanged, pending a real corpus and
 the maintainer's ordering decision."""
 
+import pytest
+
+from aurix.content_index import ContentIndex
 from aurix.evaluation.ranking import build_corpus, evaluate
 
 
 def test_ranking_heldout_synthetic_measured():
     idx, queries = build_corpus()
     assert len(idx) == 360 and len(queries) == 48
-    assert evaluate(idx, queries) == {
-        "current": {"top1_grade2": 48, "mrr": 1.0,
-                    "ndcg10": 0.8938, "queries": 48},
-        "idf": {"top1_grade2": 48, "mrr": 1.0,
-                "ndcg10": 0.8922, "queries": 48},
-        "idf_vs_current_ndcg10": {"wins": 0, "losses": 2,
-                                  "ties": 46}}
+    result = evaluate(idx, queries)
+    # Pre-existing measurements unchanged by the bm25 candidate.
+    assert result["current"] == {"top1_grade2": 48, "mrr": 1.0,
+                                 "ndcg10": 0.8938, "queries": 48}
+    assert result["idf"] == {"top1_grade2": 48, "mrr": 1.0,
+                             "ndcg10": 0.8922, "queries": 48}
+    assert result["idf_vs_current_ndcg10"] == {
+        "wins": 0, "losses": 2, "ties": 46}
+    # bm25 measured on the same synthetic corpus/queries; no
+    # exact value asserted here -- synthetic is not promotion
+    # evidence, and pinning it would invite fixture tuning.
+    assert result["bm25"]["queries"] == 48
+    assert 0.0 <= result["bm25"]["ndcg10"] <= 1.0
+    vs = result["bm25_vs_current_ndcg10"]
+    assert vs["wins"] + vs["losses"] + vs["ties"] == 48
 
 
 def test_ranking_heldout_invariants_and_seed_stability():
@@ -40,3 +51,33 @@ def test_ranking_heldout_invariants_and_seed_stability():
             result["current"]["ndcg10"] <= 0.01
         assert result["idf"]["top1_grade2"] == \
             result["current"]["top1_grade2"]
+
+
+def test_bm25_length_normalisation_beats_raw_repetition():
+    """Regression: current ranks a long repetitive doc first on
+    raw counts; bm25 (tf saturation + length norm) must rank the
+    short focused doc first. Same result set; default unchanged."""
+    idx = ContentIndex()
+    idx.register("s", "short", title="alfa", body="alfa beta")
+    idx.register("s", "long", title="alfa beta",
+                 body=" ".join(["alfa beta"] * 20
+                               + ["enchimento"] * 160))
+    for i in range(20):
+        idx.register("s", f"filler-{i}", title="outro tema",
+                     body="conteudo diverso sem os termos buscados")
+    current = idx.search("alfa beta")
+    bm25 = idx.search("alfa beta", ranking="bm25")
+    assert current[0]["id"] == "long"
+    assert bm25[0]["id"] == "short"
+    assert {h["id"] for h in current} == {h["id"] for h in bm25}
+    assert idx.search("alfa beta") == current  # default intact
+    with pytest.raises(ValueError):
+        idx.search("alfa beta", ranking="bm25x")
+
+
+def test_bm25_same_result_set_on_synthetic_corpus():
+    idx, queries = build_corpus()
+    for q in queries[:6]:
+        assert {h["id"] for h in idx.search(q["query"], limit=100)} == \
+            {h["id"] for h in idx.search(q["query"], limit=100,
+                                         ranking="bm25")}
