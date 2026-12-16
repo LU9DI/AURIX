@@ -406,6 +406,34 @@ def test_retrieval_accepts_falsy_embedder():
     assert results[0]["retrieval_mode"] == "hybrid"
 
 
+@pytest.mark.parametrize(
+    "bad_vector", ["12", b"12", {"a": 1.0}, [True, 0.0], ["1.0", 0.0], [None, 0.0], 1.0, None]
+)
+def test_hybrid_retrieval_rejects_coerced_embeddings_fail_closed(bad_vector):
+    # Regression: float() coerced "12"->(1,2), True->1.0, "1.0"->1.0, so a
+    # malformed embedder ranked on invented numbers instead of failing.
+    from aurix.memory.retrieval import retrieve_memories
+
+    class BadQueryEmbedder:
+        def embed(self, text):
+            return bad_vector
+
+    class BadDocumentEmbedder:
+        def embed(self, text):
+            return [1.0, 0.0] if text == "auth" else bad_vector
+
+    store = _StubStore([{"id": 1, "scope": "s", "content": "auth regression"}])
+    for embedder in (BadQueryEmbedder(), BadDocumentEmbedder()):
+        with pytest.raises(ValueError, match="embedding"):
+            retrieve_memories(store, "auth", scope="s", embedder=embedder)
+    # Genuine numeric sequences (ints included) keep working unchanged.
+    class IntEmbedder:
+        def embed(self, text):
+            return (1, 0)
+
+    assert retrieve_memories(store, "auth", scope="s", embedder=IntEmbedder())
+
+
 @pytest.mark.parametrize("bad_scope", ["", "   ", 123, True, b"repo:one"])
 def test_memory_store_rejects_malformed_scope_fail_closed(tmp_path, bad_scope):
     # Regression: search(scope="") was falsy-checked and returned every

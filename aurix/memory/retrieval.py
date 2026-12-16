@@ -41,10 +41,18 @@ def _tokens(value: str) -> list[str]:
 
 
 def _vector(value: Sequence[float], *, label: str) -> tuple[float, ...]:
+    # float() would silently coerce "12" -> (1.0, 2.0), True -> 1.0 and
+    # "1.5" -> 1.5; a malformed embedder must fail closed, not rank on
+    # coerced numbers (same rule as the typed parameters above).
+    if isinstance(value, (str, bytes, Mapping)):
+        raise ValueError(f"{label} embedding must be a numeric sequence")
     try:
-        vector = tuple(float(item) for item in value)
-    except (TypeError, ValueError) as exc:
+        items = tuple(value)
+    except TypeError as exc:
         raise ValueError(f"{label} embedding must be a numeric sequence") from exc
+    if any(isinstance(item, bool) or not isinstance(item, (int, float)) for item in items):
+        raise ValueError(f"{label} embedding must be a numeric sequence")
+    vector = tuple(float(item) for item in items)
     if not vector or any(not math.isfinite(item) for item in vector):
         raise ValueError(f"{label} embedding must be non-empty and finite")
     if not any(item != 0 for item in vector):
