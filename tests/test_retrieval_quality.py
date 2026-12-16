@@ -275,3 +275,40 @@ def test_compare_per_case_win_loss_tie_vs_baseline():
     # Baseline against itself: all ties, every metric.
     assert all(v == {"wins": 0, "losses": 0, "ties": 3}
                for v in report["variants"]["base"]["per_case_vs_baseline"].values())
+
+
+def test_r_precision_hand_computed_and_in_compare():
+    from aurix.evaluation.retrieval_quality import compare_rankings
+    rankings = {"q1": [9, 1, 8, 2], "q2": [3, 4]}
+    report = evaluate_retrieval(
+        lambda q, k: rankings[q],
+        [{"query": "q1", "relevant": [1, 2, 5]},
+         {"query": "q2", "relevant": [3]}],
+        k=2,
+    )
+    # q1: R=3, top-3 has 1 hit -> 1/3 (P@2=1/2 differs); q2: R=1 -> 1.
+    assert report["per_case"][0]["r_precision"] == round(1 / 3, 4)
+    assert report["per_case"][0]["precision_at_k"] == 0.5
+    assert report["per_case"][1]["r_precision"] == 1.0
+    assert report["r_precision"] == round((1 / 3 + 1) / 2, 4)
+    # Depth requested is max(k, R): with k=1, R=3 the harness still sees
+    # ranks 2-3, while ranked/P@k stay capped at k.
+    asked = []
+    def search(q, limit):
+        asked.append(limit)
+        return [9, 1, 2][:limit]
+    deep = evaluate_retrieval(search, [{"query": "q", "relevant": [1, 2, 3]}], k=1)
+    assert asked == [3]
+    assert deep["r_precision"] == round(2 / 3, 4)
+    assert deep["per_case"][0]["ranked"] == [9]
+    assert deep["precision_at_k"] == 0.0
+    assert evaluate_retrieval(
+        lambda q, k: [9], [{"query": "q", "relevant": [1]}], k=3
+    )["r_precision"] == 0.0
+    compared = compare_rankings(
+        {"base": lambda q, k: [9, 1], "other": lambda q, k: [1, 2]},
+        [{"query": "q", "relevant": [1, 2]}], k=2)
+    assert compared["variants"]["other"]["r_precision"] == 1.0
+    assert compared["variants"]["other"]["delta_vs_baseline"]["r_precision"] > 0
+    assert compared["variants"]["other"]["per_case_vs_baseline"]["r_precision"] == {
+        "wins": 1, "losses": 0, "ties": 0}
