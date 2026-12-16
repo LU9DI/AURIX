@@ -20,6 +20,10 @@ import random
 from typing import Any
 
 from aurix.content_index import ContentIndex
+from aurix.evaluation.retrieval_quality import (
+    paired_delta_stats,
+    paired_harness,
+)
 
 # (topic, subtopics, topic vocabulary); generic filler is shared.
 _TOPICS = [
@@ -137,9 +141,10 @@ def _metrics(ranked_ids: list[str], qrels: dict[str, int]) -> dict:
 
 
 def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
-    """Mean metrics per ranking plus per-query nDCG win/loss/tie."""
+    """Mean metrics, per-query win/loss/tie and paired delta stats."""
     out: dict[str, Any] = {}
     per_query: dict[str, list[float]] = {}
+    per_query_rr: dict[str, list[float]] = {}
     for ranking in ("current", "idf", "bm25"):
         rows = []
         for q in queries:
@@ -147,6 +152,7 @@ def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
                 q["query"], limit=100, ranking=ranking)]
             rows.append(_metrics(ids, q["qrels"]))
         per_query[ranking] = [r["ndcg10"] for r in rows]
+        per_query_rr[ranking] = [r["rr"] for r in rows]
         out[ranking] = {
             "top1_grade2": sum(r["top1_grade2"] for r in rows),
             "mrr": round(sum(r["rr"] for r in rows) / len(rows), 4),
@@ -162,4 +168,14 @@ def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
         out[f"{candidate}_vs_current_ndcg10"] = {
             "wins": wins, "losses": losses,
             "ties": len(queries) - wins - losses}
+        # Paired uncertainty beside the mean delta (bootstrap CI95 +
+        # sign-flip permutation p, fixed seed). Evidence for the
+        # maintainer's gate decision only: it adds no gate criterion
+        # and promotes nothing (BM25 stays opt-in).
+        out[f"{candidate}_vs_current_paired"] = {
+            "ndcg10": paired_harness(
+                per_query[candidate], per_query["current"]),
+            "mrr": paired_delta_stats(
+                per_query_rr[candidate], per_query_rr["current"]),
+        }
     return out

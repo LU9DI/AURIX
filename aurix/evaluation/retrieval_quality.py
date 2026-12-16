@@ -11,6 +11,7 @@ must beat the lexical baseline on numbers, not on assertion.
 from __future__ import annotations
 
 import math
+import random
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -303,4 +304,240 @@ def compare_rankings(
             "Deltas on synthetic cases do not justify changing the default "
             "ranking; promotion requires a real labelled corpus.",
         ],
+    }
+
+
+def paired_delta_stats(
+    candidate: Sequence[float],
+    baseline: Sequence[float],
+    *,
+    seed: int = 20261216,
+    resamples: int = 2000,
+) -> dict[str, Any]:
+    """Paired per-query delta: bootstrap 95% CI + permutation p-value.
+
+    ``candidate``/``baseline`` are per-query metric values for the same
+    queries in the same order (e.g. BM25 vs current nDCG@10).
+    Repo anchor: docs/RANKING_IDF_DECISION.md pre-registered
+    criterion 2 requires a material nDCG@10 gain, "not noise", with
+    wins > losses (BM25 section: same criteria); this sizes that
+    noise. Reports
+    the mean delta with a percentile bootstrap CI (resampling queries
+    with replacement) and a two-sided sign-flip permutation p-value
+    (randomly flipping each delta's sign; p uses the +1 correction, so
+    it is never 0). Both use a fixed ``seed``: same inputs, same
+    numbers, on any machine. This is evidence beside the pre-registered
+    promotion gate, never a gate criterion added after the fact and
+    never a promotion: a CI excluding 0 on synthetic or under-sized
+    data still does not justify changing the default ranking. The
+    permutation null is exchangeability of the two rankings per query;
+    neither statistic corrects for comparing several metrics.
+    """
+    for name, values in (("candidate", candidate), ("baseline", baseline)):
+        if isinstance(values, (str, bytes, Mapping)) \
+                or not isinstance(values, Sequence) \
+                or not 1 <= len(values) <= 5000 \
+                or any(isinstance(v, bool)
+                       or not isinstance(v, (int, float))
+                       or not math.isfinite(v) for v in values):
+            raise ValueError(
+                f"{name} must be 1-5000 finite per-query numbers")
+    if len(candidate) != len(baseline):
+        raise ValueError("candidate and baseline must pair per query")
+    if type(seed) is not int or type(resamples) is not int \
+            or not 100 <= resamples <= 20000:
+        raise ValueError("seed must be an int, resamples 100-20000")
+    deltas = [float(c) - float(b) for c, b in zip(candidate, baseline)]
+    n = len(deltas)
+    mean = sum(deltas) / n
+    rng = random.Random(seed)
+    boot = sorted(
+        sum(deltas[rng.randrange(n)] for _ in range(n)) / n
+        for _ in range(resamples))
+    # Nearest-rank percentiles of the bootstrap means.
+    lo = boot[max(0, math.ceil(0.025 * resamples) - 1)]
+    hi = boot[min(resamples - 1, math.ceil(0.975 * resamples) - 1)]
+    rng = random.Random(seed + 1)
+    extreme = sum(
+        abs(sum(d if rng.random() < 0.5 else -d for d in deltas) / n)
+        >= abs(mean) - 1e-12
+        for _ in range(resamples))
+    return {
+        "queries": n,
+        "mean_delta": round(mean, 6),
+        "bootstrap_ci95": [round(lo, 6), round(hi, 6)],
+        "permutation_p": round((extreme + 1) / (resamples + 1), 6),
+        "wins": sum(d > 1e-9 for d in deltas),
+        "losses": sum(d < -1e-9 for d in deltas),
+        "ties": sum(abs(d) <= 1e-9 for d in deltas),
+        "seed": seed,
+        "resamples": resamples,
+        "method": "paired percentile bootstrap CI95 + two-sided "
+                  "sign-flip permutation (evidence only, not a "
+                  "promotion gate criterion)",
+    }
+
+
+def holm_adjust(pvalues: Mapping[str, float]) -> dict[str, float]:
+    """Holm step-down adjusted p-values (family-wise error control).
+
+    For sorted p(1) <= ... <= p(m): adjusted p(i) is
+    max_{j<=i} (m-j+1) * p(j), capped at 1. Used across query strata
+    so slicing a corpus many ways cannot manufacture a "significant"
+    stratum by multiple comparisons.
+    """
+    if not isinstance(pvalues, Mapping) or not 1 <= len(pvalues) <= 100 \
+            or any(not isinstance(k, str) or not k.strip() for k in pvalues) \
+            or any(isinstance(v, bool) or not isinstance(v, (int, float))
+                   or not math.isfinite(v) or not 0 <= v <= 1
+                   for v in pvalues.values()):
+        raise ValueError("pvalues must map 1-100 names to p in [0, 1]")
+    ordered = sorted(pvalues.items(), key=lambda kv: (kv[1], kv[0]))
+    adjusted, running = {}, 0.0
+    for i, (name, p) in enumerate(ordered):
+        running = max(running, (len(ordered) - i) * float(p))
+        adjusted[name] = round(min(1.0, running), 6)
+    return adjusted
+
+
+def paired_harness(
+    candidate: Sequence[float],
+    baseline: Sequence[float],
+    *,
+    strata: Sequence[str] | None = None,
+    seed: int = 20261216,
+    resamples: int = 2000,
+    strict_ci_lower: float = 0.02,
+) -> dict[str, Any]:
+    """BM25-vs-current paired harness: stats, strata, controls, ledger.
+
+    Combines the repo inventory (docs/RANKING_IDF_DECISION.md criteria
+    2/5 and its BM25 section; the PR #150 pre-registered gate: >=200
+    docs, >=50 held-out queries, mean nDCG@10 >= +0.01, wins>losses,
+    MRR/top1 no regression) with a stricter evidence bar suggested in
+    cross-agent review: bootstrap CI95 lower bound >= +0.02. That bar
+    is reported beside the gate, never substituted for it -- changing
+    a pre-registered gate after seeing data would move the goalposts,
+    and meeting either bar promotes nothing without a real corpus
+    and the maintainer's explicit decision. ``strata`` are caller-
+    supplied per-query labels (e.g. query type on a real corpus; the
+    harness invents none): per-stratum paired stats with Holm-
+    adjusted permutation p-values. Negative controls must hold
+    exactly -- self-vs-self is 0 with p=1, swapping labels negates
+    the mean at the same p -- or every claim is marked invalid.
+    (Shuffled pairing is not a control here: the mean delta is
+    invariant to pairing, so it could only mislead.) The claims
+    ledger states each claim, its status and its evidence anchor so
+    a reader can audit what was and was not shown.
+    """
+    if isinstance(strict_ci_lower, bool) \
+            or not isinstance(strict_ci_lower, (int, float)) \
+            or not math.isfinite(strict_ci_lower):
+        raise ValueError("strict_ci_lower must be a finite number")
+    overall = paired_delta_stats(candidate, baseline, seed=seed,
+                                 resamples=resamples)
+    lo, hi = overall["bootstrap_ci95"]
+    self_control = paired_delta_stats(baseline, baseline, seed=seed,
+                                      resamples=resamples)
+    swap_control = paired_delta_stats(baseline, candidate, seed=seed,
+                                      resamples=resamples)
+    controls = {
+        "self_vs_self": {
+            "mean_delta": self_control["mean_delta"],
+            "permutation_p": self_control["permutation_p"],
+            "pass": self_control["mean_delta"] == 0.0
+                    and self_control["permutation_p"] == 1.0,
+        },
+        "label_swap": {
+            "mean_delta": swap_control["mean_delta"],
+            "permutation_p": swap_control["permutation_p"],
+            "pass": swap_control["mean_delta"] == -overall["mean_delta"]
+                    and swap_control["permutation_p"]
+                    == overall["permutation_p"],
+        },
+    }
+    controls_pass = all(c["pass"] for c in controls.values())
+
+    strata_report = None
+    if strata is not None:
+        if isinstance(strata, (str, bytes)) \
+                or not isinstance(strata, Sequence) \
+                or len(strata) != len(candidate) \
+                or any(not isinstance(s, str) or not s.strip()
+                       or len(s) > 64 for s in strata) \
+                or not 1 <= len(set(strata)) <= 20:
+            raise ValueError(
+                "strata must label every query, 1-20 distinct labels")
+        per_stratum = {}
+        for i, label in enumerate(sorted(set(strata))):
+            idx = [j for j, s in enumerate(strata) if s == label]
+            per_stratum[label] = paired_delta_stats(
+                [candidate[j] for j in idx], [baseline[j] for j in idx],
+                seed=seed + 100 + i, resamples=resamples)
+        adjusted = holm_adjust(
+            {label: s["permutation_p"] for label, s in per_stratum.items()})
+        strata_report = {
+            label: {**stats, "holm_permutation_p": adjusted[label],
+                    "holm_significant_0.05": adjusted[label] < 0.05}
+            for label, stats in per_stratum.items()
+        }
+
+    def status(supported: bool, contradicted: bool) -> str:
+        if not controls_pass:
+            return "invalid_negative_control"
+        if supported:
+            return "supported"
+        return "contradicted" if contradicted else "inconclusive"
+
+    ledger = [
+        {"id": "mean_delta_positive",
+         "claim": "candidate mean per-query delta > 0",
+         "status": status(lo > 0, hi < 0),
+         "evidence": {"mean_delta": overall["mean_delta"],
+                      "bootstrap_ci95": overall["bootstrap_ci95"],
+                      "permutation_p": overall["permutation_p"]},
+         "anchor": "docs/RANKING_IDF_DECISION.md criterion 2 "
+                   "(material gain, not noise)"},
+        {"id": "strict_ci95_lower",
+         "claim": f"bootstrap CI95 lower bound >= {strict_ci_lower:+.2f}",
+         "status": status(lo >= strict_ci_lower, hi < strict_ci_lower),
+         "evidence": {"bootstrap_ci95": overall["bootstrap_ci95"],
+                      "threshold": strict_ci_lower},
+         "anchor": "cross-agent review suggestion; stricter than, and "
+                   "reported beside, the pre-registered +0.01 mean "
+                   "gate (PR #150) -- not a replacement gate"},
+        {"id": "wins_exceed_losses",
+         "claim": "per-query wins > losses",
+         "status": status(overall["wins"] > overall["losses"],
+                          overall["wins"] < overall["losses"]),
+         "evidence": {"wins": overall["wins"],
+                      "losses": overall["losses"],
+                      "ties": overall["ties"]},
+         "anchor": "docs/RANKING_IDF_DECISION.md criterion 2; "
+                   "PR #150 promotion gate"},
+        {"id": "negative_controls",
+         "claim": "self-vs-self and label-swap controls hold exactly",
+         "status": "supported" if controls_pass else "contradicted",
+         "evidence": controls,
+         "anchor": "harness validity; failure invalidates the ledger"},
+        {"id": "promotion_justified",
+         "claim": "promoting the candidate to default is justified",
+         "status": "insufficient_evidence",
+         "evidence": {"queries": overall["queries"]},
+         "anchor": "requires the PR #150 gate on a real held-out "
+                   "corpus (>=200 docs, >=50 queries) plus maintainer "
+                   "decision (RANKING_IDF_DECISION.md criterion 5); "
+                   "this harness alone never promotes"},
+    ]
+    return {
+        "overall": overall,
+        "strict_evidence": {
+            "ci95_lower_at_least": strict_ci_lower,
+            "met": lo >= strict_ci_lower,
+            "note": "evidence only; pre-registered gate unchanged, "
+                    "nothing promoted",
+        },
+        "strata": strata_report,
+        "negative_controls": controls,
+        "claims_ledger": ledger,
     }
