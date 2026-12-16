@@ -283,3 +283,199 @@ def test_candidate_limit_beyond_100_reaches_oldest_records(tmp_path):
         memory, "xylophone quasar", scope="repo:demo", candidate_limit=500
     )
     assert [r["id"] for r in wide] == [oldest_id]
+
+
+def test_retrieval_evaluation_duplicates_count_once():
+    from aurix.memory.retrieval import evaluate_retrieval
+
+    metrics = evaluate_retrieval([{"id": 1}, {"id": 1}, {"id": 1}], {1}, k=3)
+    assert metrics["recall_at_3"] == 1.0
+    assert metrics["relevant_found"] == 1
+    assert metrics["precision_at_3"] == round(1 / 3, 4)
+    # Dedup before top-k, matching the evaluation harness: id 2 is rank 2.
+    metrics = evaluate_retrieval([{"id": 1}, {"id": 1}, {"id": 2}], {2}, k=2)
+    assert metrics["recall_at_2"] == 1.0
+    assert metrics["reciprocal_rank"] == 0.5
+    for results, relevant, k in (
+        ([{"id": True}], {1}, 1),
+        ([{"id": 1}], {True}, 1),
+        (["x"], {1}, 1),
+        (None, {1}, 1),
+        ([{"id": 1}], "1", 1),
+        ([{"id": 1}], {1}, 2.5),
+        ([{"id": 1}], {1}, True),
+    ):
+        with pytest.raises(ValueError):
+            evaluate_retrieval(results, relevant, k=k)
+
+
+class _StubStore:
+    def __init__(self, records):
+        self.records = records
+
+    def search(self, query, *, scope=None, limit=10):
+        return self.records
+
+
+def test_retrieval_dedupes_duplicate_ids_keeping_best():
+    from aurix.memory.retrieval import retrieve_memories
+
+    store = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth only"},
+        {"id": 1, "scope": "s", "content": "auth regression"},
+        {"id": 2, "scope": "s", "content": "auth other"},
+    ])
+    results = retrieve_memories(store, "auth regression", scope="s", limit=2)
+    # Best occurrence of id 1 wins; the duplicate frees its limit slot for id 2.
+    assert [r["id"] for r in results] == [1, 2]
+    assert results[0]["content"] == "auth regression"
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        "nope",
+        None,
+        [{"id": 1, "content": "auth"}, 42],
+        [{"id": True, "content": "auth"}],
+        [{"content": "auth"}],
+        [{"id": 1, "content": 123}],
+        [{"id": 1}],
+        [{"id": 1, "scope": "other", "content": "auth"}],
+    ],
+)
+def test_retrieval_rejects_malformed_store_output(records):
+    from aurix.memory.retrieval import retrieve_memories
+
+    with pytest.raises(ValueError):
+        retrieve_memories(_StubStore(records), "auth", scope="s")
+
+
+def test_retrieval_rejects_store_output_over_candidate_limit():
+    from aurix.memory.retrieval import retrieve_memories
+
+    store = _StubStore([{"id": i, "content": "auth"} for i in range(3)])
+    with pytest.raises(ValueError, match="candidate_limit"):
+        retrieve_memories(store, "auth", scope="s", limit=1, candidate_limit=2)
+
+
+def test_retrieval_rejects_malformed_parameters_before_search():
+    from aurix.memory.retrieval import retrieve_memories
+
+    class CountingStore:
+        calls = 0
+
+        def search(self, query, *, scope=None, limit=10):
+            type(self).calls += 1
+            return [{"id": 1, "scope": "s", "content": "auth regression"}]
+
+    store = CountingStore()
+    bad_kwargs = [
+        {"limit": True}, {"limit": "1"}, {"limit": 1.9}, {"limit": None},
+        {"candidate_limit": "10"}, {"candidate_limit": float("inf")},
+        {"max_content_chars": 100.0}, {"lexical_weight": "0.5"},
+        {"lexical_weight": True}, {"min_score": "0"}, {"min_score": None},
+        {"pt_en_expansion": "false"}, {"pt_en_expansion": 1},
+        {"embedder": object()}, {"embedder": type("E", (), {"embed": 1})()},
+        {"embed_chunk_chars": "100"},
+    ]
+    for kwargs in bad_kwargs:
+        with pytest.raises(ValueError):
+            retrieve_memories(store, "auth", scope="s", **kwargs)
+    for bad_store, bad_query in [(None, "auth"), (object(), "auth"), (store, None), (store, 123)]:
+        with pytest.raises(ValueError):
+            retrieve_memories(bad_store, bad_query, scope="s")
+    assert CountingStore.calls == 0  # fail closed: store never touched
+    # Historical clamping / int-as-float behaviour is preserved.
+    assert retrieve_memories(store, "auth", scope="s", limit=0, lexical_weight=1, min_score=0)
+    assert retrieve_memories(store, "auth", scope="s", limit=999)[0]["id"] == 1
+
+
+def test_retrieval_accepts_falsy_embedder():
+    from aurix.memory.retrieval import retrieve_memories
+
+    class FalsyEmbedder:
+        def __bool__(self):
+            return False
+
+        def embed(self, text):
+            return [1.0, 0.0]
+
+    store = _StubStore([{"id": 1, "scope": "s", "content": "auth regression"}])
+    results = retrieve_memories(store, "auth", scope="s", embedder=FalsyEmbedder())
+    assert results[0]["retrieval_mode"] == "hybrid"
+
+
+@pytest.mark.parametrize("bad_scope", ["", "   ", 123, True, b"repo:one"])
+def test_memory_store_rejects_malformed_scope_fail_closed(tmp_path, bad_scope):
+    # Regression: search(scope="") was falsy-checked and returned every
+    # scope; malformed scope must raise before any read or deletion.
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    record_id = memory.add("repo:one", "alpha memory")
+    memory.add("repo:two", "alpha secret")
+    with pytest.raises(ValueError, match="scope"):
+        memory.search("alpha", scope=bad_scope)
+    with pytest.raises(ValueError, match="scope"):
+        memory.delete(record_id, scope=bad_scope)
+    with pytest.raises(ValueError, match="scope"):
+        memory.purge_expired(scope=bad_scope)
+    with pytest.raises(ValueError, match="scope"):
+        memory.clear(scope=bad_scope)
+    assert len(memory.search("alpha")) == 2  # nothing read widened/deleted
+
+
+@pytest.mark.parametrize("bad_query,bad_limit", [(123, 10), (None, 10), ("alpha", "1"),
+                                                 ("alpha", True), ("alpha", 1.9), ("alpha", None)])
+def test_memory_search_rejects_malformed_query_and_limit(tmp_path, bad_query, bad_limit):
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    memory.add("repo:one", "alpha memory")
+    with pytest.raises(ValueError):
+        memory.search(bad_query, limit=bad_limit)
+    # Historical clamping of valid ints is preserved.
+    assert len(memory.search("alpha", limit=0)) == 1
+    assert len(memory.search("alpha", limit=10_000)) == 1
+
+
+def test_postgres_store_validates_before_connecting():
+    # No DB needed: malformed params raise ValueError, never reach _connect.
+    from aurix.memory.postgres import PostgresMemory
+
+    store = PostgresMemory.__new__(PostgresMemory)
+    for call in (
+        lambda: store.search("alpha", scope=""),
+        lambda: store.search(123),
+        lambda: store.search("alpha", limit="1"),
+        lambda: store.delete(1, scope=""),
+        lambda: store.purge_expired(scope=123),
+        lambda: store.clear(scope="   "),
+    ):
+        with pytest.raises(ValueError):
+            call()
+
+
+@pytest.mark.parametrize("bad_metadata", [
+    {"x": float("nan")}, {"x": float("inf")}, {"x": [{"y": float("-inf")}]},
+    {1: "a"}, {True: "a"}, {"x": b"a"}, {"x": {1, 2}}, {"x": object()},
+])
+def test_memory_add_rejects_non_json_metadata_fail_closed(tmp_path, bad_metadata):
+    # Regression: NaN/Infinity were stored by SQLite as invalid JSON tokens
+    # (Postgres jsonb rejects them), non-string keys were silently coerced,
+    # and bytes/set crashed with TypeError after validation passed.
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    with pytest.raises(ValueError, match="metadata"):
+        memory.add("repo:one", "alpha memory", bad_metadata)
+    assert memory.search("alpha") == []  # nothing persisted
+    cyclic = {}
+    cyclic["self"] = cyclic
+    with pytest.raises(ValueError, match="metadata"):
+        memory.add("repo:one", "alpha memory", cyclic)
+
+
+def test_memory_add_preserves_valid_json_metadata(tmp_path):
+    memory = SQLiteMemory(tmp_path / "memory.db")
+    metadata = {"kind": "fact", "confidence": 1, "tags": ("a", "b"),
+                "nested": {"n": 2, "ok": True, "none": None}}
+    memory.add("repo:one", "alpha memory", metadata)
+    stored = memory.search("alpha")[0]["metadata"]
+    assert stored == {"kind": "fact", "confidence": 1.0, "tags": ["a", "b"],
+                      "nested": {"n": 2, "ok": True, "none": None}}

@@ -65,3 +65,16 @@ def test_lexical_memory_retrieval_measured(tmp_path):
     assert report["hit_rate_at_k"] == 1.0
     assert report["recall_at_k"] == 1.0
     assert report["mrr"] >= 0.5
+
+
+def test_malformed_search_output_rejected():
+    case = [{"query": "q", "relevant": [1]}]
+    for bad in ([True], ["1"], [1.0], "1", None, 1):
+        with pytest.raises(ValueError, match="integer ids"):
+            evaluate_retrieval(lambda q, k, b=bad: b, case, k=3)
+    with pytest.raises(ValueError, match="over 10000"):
+        evaluate_retrieval(lambda q, k: range(10_001), case, k=3)
+    with pytest.raises(ValueError, match="mapping"):
+        evaluate_retrieval(lambda q, k: [], ["q"], k=3)
+    with pytest.raises(ValueError, match="1-1000"):
+        evaluate_retrieval(lambda q, k: [], "q", k=3)

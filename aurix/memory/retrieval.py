@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from aurix.memory.base import MemoryStore
@@ -17,6 +17,23 @@ class TextEmbedder(Protocol):
     """Small adapter contract for any local or remote text embedding engine."""
 
     def embed(self, text: str) -> Sequence[float]: ...
+
+
+def _bounded_int(value: Any, *, label: str, low: int, high: int) -> int:
+    # bool is an int subclass and int() would silently coerce "10"/1.9;
+    # typed parameters must fail closed instead (clamping range is kept).
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{label} must be an integer")
+    return max(low, min(value, high))
+
+
+def _bounded_float(value: Any, *, label: str, low: float, high: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} must be a number between {low:g} and {high:g}")
+    result = float(value)
+    if not math.isfinite(result) or not low <= result <= high:
+        raise ValueError(f"{label} must be between {low:g} and {high:g}")
+    return result
 
 
 def _tokens(value: str) -> list[str]:
@@ -125,34 +142,65 @@ def retrieve_memories(
     A scope is a query filter, not an authorization boundary. Candidate search
     is bounded to recent records returned by the backend.
     """
+    # Validate every parameter before touching the store/embedder, so a
+    # malformed call fails closed with ValueError and no side effects.
+    if not callable(getattr(store, "search", None)):
+        raise ValueError("memory store must provide a callable search")
+    if not isinstance(query, str):
+        raise ValueError("memory query must be a string")
     query_tokens = list(dict.fromkeys(_tokens(query)))
     if not query_tokens:
         raise ValueError("memory query must contain at least one token of 2+ characters")
     if not isinstance(scope, str) or not scope.strip():
         raise ValueError("memory scope must not be empty")
-    limit = max(1, min(int(limit), 50))
-    candidate_limit = max(limit, min(int(candidate_limit), 500))
-    max_content_chars = max(100, min(int(max_content_chars), 20_000))
-    lexical_weight = float(lexical_weight)
-    if not math.isfinite(lexical_weight) or not 0.0 <= lexical_weight <= 1.0:
-        raise ValueError("lexical_weight must be between 0 and 1")
+    limit = _bounded_int(limit, label="limit", low=1, high=50)
+    candidate_limit = max(
+        limit, _bounded_int(candidate_limit, label="candidate_limit", low=1, high=500)
+    )
+    max_content_chars = _bounded_int(
+        max_content_chars, label="max_content_chars", low=100, high=20_000
+    )
+    lexical_weight = _bounded_float(lexical_weight, label="lexical_weight", low=0.0, high=1.0)
     if embedder is not None and (lexical_weight <= 0.0 or lexical_weight >= 1.0):
         raise ValueError("hybrid retrieval requires lexical_weight strictly between 0 and 1")
-    min_score = float(min_score)
-    if not math.isfinite(min_score) or not 0.0 <= min_score <= 1.25:
-        raise ValueError("min_score must be between 0 and 1.25")
+    min_score = _bounded_float(min_score, label="min_score", low=0.0, high=1.25)
+    if embedder is not None and not callable(getattr(embedder, "embed", None)):
+        raise ValueError("embedder must provide a callable embed")
+    if not isinstance(pt_en_expansion, bool):
+        raise ValueError("pt_en_expansion must be a boolean")
     if embed_chunk_chars is not None:
         if embedder is None:
             raise ValueError("embed_chunk_chars requires an embedder")
-        embed_chunk_chars = int(embed_chunk_chars)
+        if isinstance(embed_chunk_chars, bool) or not isinstance(embed_chunk_chars, int):
+            raise ValueError("embed_chunk_chars must be an integer")
         if not 50 <= embed_chunk_chars <= 20_000:
             raise ValueError("embed_chunk_chars must be between 50 and 20000")
 
     candidates = store.search("", scope=scope, limit=candidate_limit)
+    # The store is a pluggable backend: malformed or over-limit output must
+    # fail loudly, not crash with AttributeError, silently coerce content,
+    # leak another scope, or defeat the candidate bound (hybrid mode embeds
+    # every candidate). Duplicate ids are deduped after ranking below.
+    if isinstance(candidates, (str, bytes, Mapping)) or not isinstance(candidates, Sequence):
+        raise ValueError("memory store search must return a sequence of records")
+    if len(candidates) > candidate_limit:
+        raise ValueError("memory store search returned over candidate_limit records")
+    for record in candidates:
+        if not isinstance(record, Mapping):
+            raise ValueError("each memory record must be a mapping")
+        record_id = record.get("id")
+        if isinstance(record_id, bool) or not isinstance(record_id, (int, str)):
+            raise ValueError("each memory record id must be an integer or string")
+        if not isinstance(record.get("content"), str):
+            raise ValueError("each memory record content must be a string")
+        if "scope" in record and record["scope"] != scope:
+            raise ValueError("memory store search returned a record outside the scope")
     query_set = set(query_tokens)
     query_phrase = " ".join(query_tokens)
     embed_query = expand_query_text(query, query_tokens) if pt_en_expansion else query
-    query_vector = _vector(embedder.embed(embed_query), label="query") if embedder else None
+    query_vector = (
+        _vector(embedder.embed(embed_query), label="query") if embedder is not None else None
+    )
     equivalents = (
         {token: pt_en_equivalents(token) for token in query_tokens}
         if pt_en_expansion else {}
@@ -160,7 +208,7 @@ def retrieve_memories(
     ranked: list[tuple[float, int, dict[str, Any]]] = []
 
     for record in candidates:
-        content = str(record.get("content", ""))
+        content = record["content"]
         content_tokens = _tokens(content)
         content_set = set(content_tokens)
         matched = [
@@ -209,25 +257,66 @@ def retrieve_memories(
         ranked.append((score, recency, item))
 
     ranked.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
-    return [entry[2] for entry in ranked if entry[0] >= min_score][:limit]
+    # Duplicate ids keep their best-ranked occurrence and must not occupy
+    # limit slots (as in evaluate_retrieval); unique-id ranking unchanged.
+    results: list[dict[str, Any]] = []
+    seen_ids: set[int | str] = set()
+    for score, _recency, item in ranked:
+        if score < min_score or item["id"] in seen_ids:
+            continue
+        seen_ids.add(item["id"])
+        results.append(item)
+        if len(results) >= limit:
+            break
+    return results
 
 
 def evaluate_retrieval(
     results: Sequence[dict[str, Any]], relevant_ids: set[int | str], *, k: int = 5
 ) -> dict[str, float | int]:
-    """Calculate lightweight retrieval metrics against manually labeled relevant IDs."""
-    if k < 1:
-        raise ValueError("k must be at least 1")
-    top = list(results[:k])
-    found = [index for index, record in enumerate(top, start=1) if record.get("id") in relevant_ids]
-    relevant_found = sum(1 for record in top if record.get("id") in relevant_ids)
+    """Calculate lightweight retrieval metrics against manually labeled relevant IDs.
+
+    Duplicate ids count once, at first rank (as in
+    aurix.evaluation.retrieval_quality); counting them per occurrence
+    inflated recall above 1.0. Malformed input raises ValueError.
+    """
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+        raise ValueError("k must be an integer at least 1")
+    if isinstance(results, (str, bytes, Mapping)) or not isinstance(results, Sequence):
+        raise ValueError("results must be a sequence of records")
+    if isinstance(relevant_ids, (str, bytes, Mapping)) or not isinstance(
+        relevant_ids, (set, frozenset, list, tuple)
+    ):
+        raise ValueError("relevant_ids must be a collection of ids")
+    relevant = set()
+    for rid in relevant_ids:
+        if isinstance(rid, bool) or not isinstance(rid, (int, str)):
+            raise ValueError("relevant_ids must be integer or string ids")
+        relevant.add(rid)
+    top: list[int | str] = []
+    seen: set[int | str] = set()
+    for raw_count, record in enumerate(results, start=1):
+        if len(top) >= k:
+            break
+        if raw_count > 10_000:
+            raise ValueError("results returned over 10000 records")
+        if not isinstance(record, Mapping):
+            raise ValueError("each result must be a mapping with an id")
+        rid = record.get("id")
+        if isinstance(rid, bool) or not isinstance(rid, (int, str)):
+            raise ValueError("each result id must be an integer or string")
+        if rid not in seen:
+            seen.add(rid)
+            top.append(rid)
+    found = [index for index, rid in enumerate(top, start=1) if rid in relevant]
+    relevant_found = len(found)
     precision = relevant_found / k
-    recall = relevant_found / len(relevant_ids) if relevant_ids else 0.0
+    recall = relevant_found / len(relevant) if relevant else 0.0
     reciprocal_rank = 1.0 / found[0] if found else 0.0
     return {
         f"precision_at_{k}": round(precision, 4),
         f"recall_at_{k}": round(recall, 4),
         "reciprocal_rank": round(reciprocal_rank, 4),
         "relevant_found": relevant_found,
-        "relevant_total": len(relevant_ids),
+        "relevant_total": len(relevant),
     }

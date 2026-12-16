@@ -4,7 +4,11 @@ import json
 import os
 from typing import Any
 
-from aurix.memory.schema import validate_metadata
+from aurix.memory.schema import (
+    validate_metadata,
+    validate_optional_scope,
+    validate_search_params,
+)
 
 
 class PostgresMemory:
@@ -48,10 +52,11 @@ class PostgresMemory:
     def search(
         self, query: str, *, scope: str | None = None, limit: int = 10
     ) -> list[dict[str, Any]]:
-        limit = max(1, min(int(limit), 500))
+        limit = validate_search_params(query, limit)
+        scope = validate_optional_scope(scope)
         pattern = "%" + query.strip().replace("%", r"\%").replace("_", r"\_") + "%"
         with self._connect() as conn:
-            if scope:
+            if scope is not None:
                 rows = conn.execute(
                     "SELECT id,scope,content,metadata,created_at FROM aurix_memories WHERE scope=%s AND content ILIKE %s AND (metadata->>'ttl_seconds' IS NULL OR created_at + (metadata->>'ttl_seconds')::bigint * interval '1 second' > now()) ORDER BY id DESC LIMIT %s",
                     (scope, pattern, limit),
@@ -74,6 +79,7 @@ class PostgresMemory:
 
     def purge_expired(self, *, scope: str | None = None) -> int:
         """Delete records whose ttl_seconds has elapsed; return the count."""
+        scope = validate_optional_scope(scope)
         condition = (
             "metadata->>'ttl_seconds' IS NOT NULL AND "
             "created_at + (metadata->>'ttl_seconds')::bigint * interval '1 second' <= now()"
@@ -90,6 +96,7 @@ class PostgresMemory:
     def delete(self, memory_id: int, *, scope: str | None = None) -> bool:
         if isinstance(memory_id, bool) or not isinstance(memory_id, int) or memory_id < 1:
             raise ValueError("memory_id must be a positive integer")
+        scope = validate_optional_scope(scope)
         with self._connect() as conn:
             cursor = conn.execute(
                 "DELETE FROM aurix_memories WHERE id = %s"
@@ -100,6 +107,7 @@ class PostgresMemory:
             return cursor.rowcount == 1
 
     def clear(self, *, scope: str | None = None) -> int:
+        scope = validate_optional_scope(scope)
         with self._connect() as conn:
             cursor = conn.execute(
                 "DELETE FROM aurix_memories"

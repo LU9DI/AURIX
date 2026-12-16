@@ -30,10 +30,12 @@ def evaluate_retrieval(
         raise ValueError("search must be callable")
     if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= 100:
         raise ValueError("k must be an integer between 1 and 100")
-    if not cases or len(cases) > 1000:
+    if isinstance(cases, (str, bytes)) or not cases or len(cases) > 1000:
         raise ValueError("cases must contain 1-1000 labelled queries")
     per_case: list[dict[str, Any]] = []
     for case in cases:
+        if not isinstance(case, Mapping):
+            raise ValueError("each case must be a mapping with query/relevant")
         query = case.get("query")
         relevant = case.get("relevant")
         if not isinstance(query, str) or not query.strip():
@@ -46,8 +48,30 @@ def evaluate_retrieval(
             raise ValueError(f"Case {query!r}: relevant must be non-empty integer ids")
         relevant_set = set(relevant)
         ranked: list[int] = []
-        for record_id in search(query, k):
-            if record_id not in ranked:
+        seen: set[int] = set()
+        # Bound raw consumption: a search returning an unbounded or
+        # malformed ranking must fail loudly, not hang or silently
+        # score non-integer ids (e.g. True == 1) as hits.
+        returned = search(query, k)
+        if isinstance(returned, (str, bytes)):
+            raise ValueError(f"Case {query!r}: search must return integer ids")
+        try:
+            iterator = iter(returned)
+        except TypeError:
+            raise ValueError(
+                f"Case {query!r}: search must return integer ids"
+            ) from None
+        for raw_count, record_id in enumerate(iterator, start=1):
+            if raw_count > 10_000:
+                raise ValueError(
+                    f"Case {query!r}: search returned over 10000 ids"
+                )
+            if isinstance(record_id, bool) or not isinstance(record_id, int):
+                raise ValueError(
+                    f"Case {query!r}: search must return integer ids"
+                )
+            if record_id not in seen:
+                seen.add(record_id)
                 ranked.append(record_id)
         top = ranked[:k]
         hits = [record_id for record_id in top if record_id in relevant_set]
