@@ -143,3 +143,19 @@ corpus pequeno; a razão limita regressão real em escala. Isso
 completa o gate pré-registrado (critérios 1-4 medíveis; 5 segue
 decisão explícita do mantenedor) sem promover nada: padrão
 `current`, bm25/idf opt-in, nenhum corpus real carregado.
+
+## Limiar de relevância binário (2026-12-16)
+
+Um corpus real legítimo provavelmente chega com qrels binários
+(grade máximo 1, formato BEIR/MS MARCO). Até aqui `evaluate`
+media MRR/top1 só em grade 2: num corpus binário ambos liam
+exatamente zero para qualquer ranking e os critérios de
+não-regressão do gate passavam por vacuidade. Correção
+pré-registrada antes de qualquer corpus real:
+`relevance_threshold` = 2 se existir algum julgamento grade 2
+(medições graduadas/sintéticas registradas não se movem), senão
+1; `evaluate` reporta `top1_relevant` nesse limiar e
+`promotion_gate` lê esse campo quando presente (dicts legados
+sem ele mantêm `top1_grade2`). O limiar deriva só dos qrels,
+nunca da saída de um ranking. Nada promovido: padrão `current`,
+bm25/idf opt-in, nenhum corpus real carregado.
