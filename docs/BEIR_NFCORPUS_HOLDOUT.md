@@ -231,3 +231,22 @@ alterar a busca: `empty_query`, `all_oov`, `some_oov` ou
 `all_present`, com termos presentes/OOV; tipo inválido é
 recusado. O próximo gargalo segue sendo vocabulário, medido
 contra estes números e com conjunto novo, não este.
+
+## All-OOV: sugestão honesta, sem expansão inventada (2026-12-16)
+
+Os all-OOV residuais (14/200 = 7,0% no holdout; 11/123 = 8,9% nas
+reservadas) seguem retornando `[]` em todo ranking/modo.
+`ContentIndex.suggest_terms(query)` adiciona apenas um
+"você quis dizer" a partir do vocabulário real do índice:
+para cada termo OOV, os termos existentes mais próximos
+(distância de Levenshtein limitada: 1 até 4 caracteres, senão 2),
+com frequência documental, ordem determinística e trabalho
+limitado (≤20 termos únicos; poda por comprimento). Termo sem
+vizinho próximo mapeia para `[]` — nenhuma relevância é
+inventada e aplicar a sugestão é decisão explícita do chamador.
+Isto não é medido no holdout/reservadas (ambos gastos; reusá-los
+para tuning queimaria a confirmação): a eficácia em queries
+reais (typos/morfologia) só pode ser medida em conjunto novo.
+A decisão de promoção (relaxed/bm25/padrão) foi consultada ao
+GPT na issue #147 com os números dos dois conjuntos e o gate
+pré-registrado; nada é promovido sem essa decisão.

@@ -158,3 +158,43 @@ def test_all_oov_returns_empty_without_invented_expansion():
     assert idx.vocabulary_report(
         "inexistente outro")["status"] == "all_oov"
     assert idx.search("vacina painel") == []  # default still AND
+
+
+def test_suggest_terms_recovers_typo_from_real_vocabulary():
+    idx = _index()
+    # "vacna" (deletion) and "painell" (insertion) are all-OOV;
+    # search stays honestly empty, suggestions name real terms.
+    assert idx.search("vacna painell", candidates="relaxed") == []
+    suggestions = idx.suggest_terms("vacna painell")
+    assert suggestions["vacna"][0] == {
+        "term": "vacina", "distance": 1, "document_frequency": 1}
+    assert suggestions["painell"][0]["term"] == "painel"
+    assert suggestions["painell"][0]["distance"] == 1
+    # Applying a suggestion is the caller's explicit choice.
+    assert idx.search(suggestions["vacna"][0]["term"])
+
+
+def test_suggest_terms_omits_present_and_admits_no_close_term():
+    idx = _index()
+    suggestions = idx.suggest_terms("vacina inexistente")
+    assert "vacina" not in suggestions  # present: nothing to fix
+    assert suggestions["inexistente"] == []  # no close real term
+    assert idx.suggest_terms("vacina saude") == {}
+    assert idx.suggest_terms("") == {}
+
+
+def test_suggest_terms_deterministic_bounded_and_validated():
+    idx = _index()
+    first = idx.suggest_terms("guiaa energai", limit=2)
+    assert first == idx.suggest_terms("guiaa energai", limit=2)
+    assert all(len(v) <= 2 for v in first.values())
+    assert first["guiaa"][0]["term"] == "guia"
+    # Short terms only tolerate distance 1 ("sol" -> "solar" is 2).
+    assert idx.suggest_terms("sol") == {"sol": []}
+    for bad_limit in (0, 11, True, "3"):
+        with pytest.raises(ValueError):
+            idx.suggest_terms("vacna", limit=bad_limit)
+    with pytest.raises(ValueError):
+        idx.suggest_terms(None)
+    with pytest.raises(ValueError):
+        idx.suggest_terms(" ".join(f"termo{i}" for i in range(21)))
