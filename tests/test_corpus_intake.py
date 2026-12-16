@@ -150,6 +150,9 @@ def _metrics(**overrides):
         "current": {"ndcg10": 0.80, "mrr": 0.70, "top1_grade2": 30},
         "bm25": {"ndcg10": 0.83, "mrr": 0.71, "top1_grade2": 31},
         "bm25_vs_current_ndcg10": {"wins": 20, "losses": 8, "ties": 22},
+        # Criterion 4 evidence is required fail-closed by the gate.
+        "bm25_vs_current_criterion4": {"same_result_set": True,
+                                       "latency_not_regressed": True},
     }
     metrics.update(overrides)
     return metrics
