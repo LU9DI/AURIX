@@ -22,6 +22,9 @@ Protocol, fixed before looking at per-query results:
   ``sha256("aurix-nfcorpus-holdout-v1:<query-id>")`` order. The
   selection depends only on query ids, never on results, and the
   remaining 123 test queries stay untouched for a future check.
+  That check is ``selection="reserved"`` / ``--reserved``: the exact
+  complement, measured once with the variant frozen on the holdout
+  (bm25, ``candidates="relaxed"``), no tuning and no re-test.
 - Behavioural dedup: queries whose sorted unique token set is
   identical behave identically under AND candidate generation and
   every ranking, so duplicates are dropped (first id kept) and
@@ -101,6 +104,24 @@ def frozen_holdout(query_ids: Any, *, size: int = HOLDOUT_SIZE,
         key=lambda q: hashlib.sha256(
             f"{salt}:{q}".encode()).hexdigest())
     return sorted(ranked[:size])
+
+
+def reserved_complement(query_ids: Any, *,
+                        holdout_size: int = HOLDOUT_SIZE,
+                        salt: str = HOLDOUT_SALT) -> list[str]:
+    """The queries the frozen holdout did not take, sorted.
+
+    For NFCorpus test this is the 323-200=123 reserved set: the
+    exact complement of ``frozen_holdout``, selected by the same
+    id-only hash order, so it was fixed before any result existed.
+    """
+    ids = sorted({str(q) for q in query_ids})
+    if type(holdout_size) is not int \
+            or not 1 <= holdout_size < len(ids):
+        raise ValueError(
+            "holdout size must leave a non-empty reserved set")
+    holdout = set(frozen_holdout(ids, size=holdout_size, salt=salt))
+    return [q for q in ids if q not in holdout]
 
 
 def holdout_digest(query_ids: Any) -> str:
@@ -261,18 +282,27 @@ def beir_zip_to_manifest(zip_path: Any, *, retrieved: str,
                          spec: dict = NFCORPUS,
                          split: str = "test",
                          holdout_size: int = HOLDOUT_SIZE,
+                         selection: str = "holdout",
                          ) -> tuple[dict, dict]:
     """Convert an official BEIR archive to a corpus manifest.
 
     Verifies the published MD5 before parsing anything, selects the
     frozen holdout from the split's judged queries, drops
     behavioural duplicate queries, and returns ``(manifest, report)``.
+    ``selection="reserved"`` instead selects the exact complement
+    of the frozen holdout (NFCorpus test: 323-200=123 queries) for
+    the single pre-registered confirmation run; there behavioural
+    duplicates are counted in the report but *kept*, because the
+    registered denominator is the full reserved set, all-OOV
+    queries included.
     The manifest is the exact shape ``corpus_loader`` validates;
     query ids live only in the report, because the manifest format
     keys queries by text. Any inconsistency (missing judged
     document, grade outside 0..2, duplicate corpus id) refuses the
     whole conversion instead of repairing evidence.
     """
+    if selection not in ("holdout", "reserved"):
+        raise ValueError("selection must be 'holdout' or 'reserved'")
     raw = pathlib.Path(zip_path).read_bytes()
     if hashlib.md5(raw).hexdigest() != spec["published_md5"]:
         raise ValueError(
@@ -323,10 +353,22 @@ def beir_zip_to_manifest(zip_path: Any, *, retrieved: str,
             raise ValueError("qrel points at an unknown query")
         qrels[query_id][doc_id] = grade
     holdout_ids = frozen_holdout(qrels.keys(), size=holdout_size)
-    holdout = [{"id": qid, "query": query_text[qid],
-                "qrels": dict(sorted(qrels[qid].items()))}
-               for qid in holdout_ids]
-    kept, removed = dedup_queries(holdout)
+    if selection == "reserved":
+        selected_ids = reserved_complement(
+            qrels.keys(), holdout_size=holdout_size)
+    else:
+        selected_ids = holdout_ids
+    selected = [{"id": qid, "query": query_text[qid],
+                 "qrels": dict(sorted(qrels[qid].items()))}
+                for qid in selected_ids]
+    if selection == "reserved":
+        # Registered denominator is the whole reserved set:
+        # duplicates are reported, never removed.
+        _deduped, duplicate_ids = dedup_queries(selected)
+        kept, removed = selected, []
+    else:
+        kept, removed = dedup_queries(selected)
+        duplicate_ids = removed
     manifest_queries = [{"query": item["query"],
                          "qrels": item["qrels"]} for item in kept]
     manifest = {
@@ -353,6 +395,11 @@ def beir_zip_to_manifest(zip_path: Any, *, retrieved: str,
         "holdout_size": len(holdout_ids),
         "holdout_digest": holdout_digest(holdout_ids),
         "holdout_query_ids": holdout_ids,
+        "selection": selection,
+        "selected_size": len(selected_ids),
+        "selected_digest": holdout_digest(selected_ids),
+        "selected_query_ids": selected_ids,
+        "behavioural_duplicate_query_ids": duplicate_ids,
         "dedup_removed_query_ids": removed,
         "queries_measured": len(kept),
         "document_behaviour": document_behaviour_duplicates(entries),
@@ -477,8 +524,13 @@ def evaluate_holdout(index: Any, queries: list[dict]) -> dict:
 def main(argv: list[str] | None = None) -> int:
     """Convert + load + measure: python -m aurix.evaluation.beir ZIP
 
-    Writes the manifest next to the archive (never into the repo)
-    and prints the conversion report and holdout evaluation as JSON.
+    Prints the conversion report and holdout evaluation as JSON.
+    With ``--reserved`` it instead measures the reserved complement
+    (323-200=123) once, with the frozen bm25+relaxed variant
+    against the current-AND and bm25-AND baselines; that set is
+    not pristine for the AND baselines (the 323-query aggregate
+    was reported in the holdout record) and relaxed had never
+    been measured on it. Nothing is promoted either way.
     """
     import datetime
     import sys
@@ -487,25 +539,32 @@ def main(argv: list[str] | None = None) -> int:
     from aurix.evaluation.corpus_loader import load_real_corpus
 
     args = sys.argv[1:] if argv is None else argv
+    reserved = "--reserved" in args
+    args = [a for a in args if a != "--reserved"]
     if len(args) != 1:
-        print("usage: python -m aurix.evaluation.beir <nfcorpus.zip>",
-              file=sys.stderr)
+        print("usage: python -m aurix.evaluation.beir "
+              "<nfcorpus.zip> [--reserved]", file=sys.stderr)
         return 2
     manifest, report = beir_zip_to_manifest(
-        args[0], retrieved=datetime.date.today().isoformat())
+        args[0], retrieved=datetime.date.today().isoformat(),
+        selection="reserved" if reserved else "holdout")
     with tempfile.TemporaryDirectory() as tmp:
-        path = pathlib.Path(tmp) / "nfcorpus-holdout.json"
+        path = pathlib.Path(tmp) / "nfcorpus-manifest.json"
         path.write_text(json.dumps(manifest), encoding="utf-8")
         index, _queries, _provenance = load_real_corpus(path)
-    kept_ids = [qid for qid in report["holdout_query_ids"]
+    kept_ids = [qid for qid in report["selected_query_ids"]
                 if qid not in report["dedup_removed_query_ids"]]
     queries = [{"id": qid, "query": item["query"],
                 "qrels": item["qrels"]}
                for qid, item in zip(kept_ids, manifest["queries"])]
-    print(json.dumps(
-        {"conversion": report,
-         "evaluation": evaluate_holdout(index, queries)},
-        indent=2, sort_keys=True))
+    if reserved:
+        output = {"conversion": report,
+                  "reserved_confirmation":
+                      relaxed_report(index, queries)}
+    else:
+        output = {"conversion": report,
+                  "evaluation": evaluate_holdout(index, queries)}
+    print(json.dumps(output, indent=2, sort_keys=True))
     return 0
 
 

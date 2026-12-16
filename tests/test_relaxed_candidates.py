@@ -113,3 +113,48 @@ def test_relaxed_report_shape_and_zero_reduction():
                for c in paired["negative_controls"].values())
     assert set(paired["strata"]) == set(report["causes"])
     assert report["promotion_decision"].startswith("maintainer")
+
+
+def test_vocabulary_report_distinguishes_oov_and_empty():
+    idx = _index()
+    assert idx.vocabulary_report("vacina saude") == {
+        "status": "all_present",
+        "terms": ["vacina", "saude"],
+        "present_terms": ["vacina", "saude"],
+        "oov_terms": [],
+        "term_count": 2, "present_count": 2, "oov_count": 0}
+    some = idx.vocabulary_report("vacina inexistente vacina")
+    assert some["status"] == "some_oov"
+    assert some["present_terms"] == ["vacina"]
+    assert some["oov_terms"] == ["inexistente"]
+    assert some["term_count"] == 2  # duplicates counted once
+    all_oov = idx.vocabulary_report("inexistente outro")
+    assert all_oov["status"] == "all_oov"
+    assert all_oov["present_count"] == 0
+    assert all_oov["oov_count"] == 2
+    for empty in ("", "   ", "?!..."):
+        report = idx.vocabulary_report(empty)
+        assert report["status"] == "empty_query"
+        assert report["terms"] == [] and report["term_count"] == 0
+
+
+def test_vocabulary_report_refuses_invalid_type():
+    idx = _index()
+    for bad in (None, 42, ["vacina"], b"vacina", True):
+        with pytest.raises(ValueError):
+            idx.vocabulary_report(bad)
+
+
+def test_all_oov_returns_empty_without_invented_expansion():
+    idx = _index()
+    # Honest empty: no ranking/candidate mode fabricates results
+    # for terms the index has never seen, and the default AND
+    # behaviour is untouched.
+    for ranking in ("current", "idf", "bm25"):
+        assert idx.search("inexistente outro",
+                          ranking=ranking) == []
+        assert idx.search("inexistente outro", ranking=ranking,
+                          candidates="relaxed") == []
+    assert idx.vocabulary_report(
+        "inexistente outro")["status"] == "all_oov"
+    assert idx.search("vacina painel") == []  # default still AND
