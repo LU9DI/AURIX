@@ -529,3 +529,37 @@ def test_retrieval_bm25_rejects_non_bool_before_search():
         with pytest.raises(ValueError, match="bm25 must be a boolean"):
             retrieve_memories(CountingStore(), "auth", scope="s", bm25=bad)
     assert CountingStore.calls == 0
+
+
+def test_retrieval_bm25_k1_b_tunable_opt_in_defaults_unchanged():
+    from aurix.memory.retrieval import retrieve_memories
+
+    store = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth " + "filler " * 40},
+        {"id": 2, "scope": "s", "content": "auth fix"},
+        {"id": 3, "scope": "s", "content": "unrelated record text"},
+    ])
+    base = retrieve_memories(store, "auth", scope="s", bm25=True)
+    explicit = retrieve_memories(store, "auth", scope="s", bm25=True,
+                                 bm25_k1=1.5, bm25_b=0.75)
+    assert [(r["id"], r["bm25_score"]) for r in base] == \
+        [(r["id"], r["bm25_score"]) for r in explicit]
+    # b=0 disables length normalisation: equal tf -> equal raw score.
+    no_len = {r["id"]: r["bm25_score"] for r in retrieve_memories(
+        store, "auth", scope="s", bm25=True, bm25_b=0.0)}
+    assert no_len[1] == no_len[2] > 0
+    # k1=0: tf beyond first mention adds nothing (score == idf).
+    store_tf = _StubStore([
+        {"id": 1, "scope": "s", "content": "auth auth auth"},
+        {"id": 2, "scope": "s", "content": "auth other words"},
+        {"id": 3, "scope": "s", "content": "unrelated record text"},
+    ])
+    flat = {r["id"]: r["bm25_score"] for r in retrieve_memories(
+        store_tf, "auth", scope="s", bm25=True, bm25_k1=0.0, bm25_b=0.0)}
+    assert flat[1] == flat[2] > 0
+    # Non-default params without bm25, and out-of-range, fail before search.
+    for kwargs in ({"bm25_k1": 1.0}, {"bm25_b": 0.5},
+                   {"bm25": True, "bm25_k1": 3.1}, {"bm25": True, "bm25_b": -0.1},
+                   {"bm25": True, "bm25_k1": True}, {"bm25": True, "bm25_b": "x"}):
+        with pytest.raises(ValueError, match="bm25"):
+            retrieve_memories(store, "auth", scope="s", **kwargs)

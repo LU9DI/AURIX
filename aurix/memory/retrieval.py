@@ -107,6 +107,8 @@ def retrieve_memories(
     embed_chunk_chars: int | None = None,
     pt_en_expansion: bool = False,
     bm25: bool = False,
+    bm25_k1: float = 1.5,
+    bm25_b: float = 0.75,
 ) -> list[dict[str, Any]]:
     """Rank recent scoped records using lexical overlap, optionally blended with embeddings.
 
@@ -141,7 +143,10 @@ def retrieve_memories(
     (see ``research/retrieval-quality/run_realistic_pt_dict.py``).
 
     ``bm25`` (opt-in) replaces the coverage-fraction lexical score with
-    BM25 (k1=1.5, b=0.75) over the bounded candidate set: rare terms weigh
+    BM25 (``bm25_k1``=1.5 term-frequency saturation, ``bm25_b``=0.75 length
+    normalisation; tunable only with ``bm25=True`` so a real labelled
+    corpus can sweep them via ``compare_rankings`` without code changes)
+    over the bounded candidate set: rare terms weigh
     more (IDF), term frequency saturates, and long records are length-
     normalised. The raw score is divided by its theoretical maximum so
     ``lexical_score`` keeps the historical [0, 1.25] scale (phrase bonus
@@ -182,6 +187,10 @@ def retrieve_memories(
         raise ValueError("pt_en_expansion must be a boolean")
     if not isinstance(bm25, bool):
         raise ValueError("bm25 must be a boolean")
+    bm25_k1 = _bounded_float(bm25_k1, label="bm25_k1", low=0.0, high=3.0)
+    bm25_b = _bounded_float(bm25_b, label="bm25_b", low=0.0, high=1.0)
+    if not bm25 and (bm25_k1 != 1.5 or bm25_b != 0.75):
+        raise ValueError("bm25_k1/bm25_b require bm25=True")
     if embed_chunk_chars is not None:
         if embedder is None:
             raise ValueError("embed_chunk_chars requires an embedder")
@@ -230,7 +239,7 @@ def retrieve_memories(
             forms = (token, *equivalents.get(token, ()))
             df = sum(1 for t in all_tokens if any(f in t for f in forms))
             bm25_idf[token] = math.log(1.0 + (len(all_tokens) - df + 0.5) / (df + 0.5))
-        bm25_max = sum(bm25_idf.values()) * 2.5  # (k1 + 1), tf -> infinity
+        bm25_max = sum(bm25_idf.values()) * (bm25_k1 + 1.0)  # tf -> infinity
 
     for record, content_tokens in zip(candidates, all_tokens):
         content = record["content"]
@@ -246,8 +255,8 @@ def retrieve_memories(
                 for token in matched:
                     forms = (token, *equivalents.get(token, ()))
                     tf = sum(content_tokens.count(f) for f in forms)
-                    norm = 1.0 - 0.75 + 0.75 * len(content_tokens) / avgdl
-                    bm25_raw += bm25_idf[token] * tf * 2.5 / (tf + 1.5 * norm)
+                    norm = 1.0 - bm25_b + bm25_b * len(content_tokens) / avgdl
+                    bm25_raw += bm25_idf[token] * tf * (bm25_k1 + 1.0) / (tf + bm25_k1 * norm)
             lexical_score = bm25_raw / bm25_max if bm25_max > 0 else 0.0
         else:
             lexical_score = len(set(matched)) / len(query_set)
