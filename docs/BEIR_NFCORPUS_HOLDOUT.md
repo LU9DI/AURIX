@@ -250,3 +250,50 @@ reais (typos/morfologia) só pode ser medida em conjunto novo.
 A decisão de promoção (relaxed/bm25/padrão) foi consultada ao
 GPT na issue #147 com os números dos dois conjuntos e o gate
 pré-registrado; nada é promovido sem essa decisão.
+
+## Promoção do relaxed a baseline ativa (2026-12-16, decisão de Lucas)
+
+Lucas autorizou promover o `relaxed` a **baseline ativa**:
+`ContentIndex.search` passa a ter `candidates="relaxed"` como
+padrão. Contenção da promoção:
+
+- **Só geração de candidatos foi promovida.** O ranking padrão
+  continua `current`; `bm25`/`idf` seguem opt-in (o bm25
+  isolado não passou no gate pré-registrado de ranking:
+  ΔnDCG@10 +0,0037 no holdout e −0,0004 nas reservadas).
+- Resultado AND não-vazio é devolvido **idêntico** ao
+  comportamento histórico; a promoção só muda queries que
+  retornavam `[]`. `candidates="and"` é a rota explícita de
+  escape/rollback, e o harness de avaliação
+  (`pooling_report`, `family_report`, `empty_cause`,
+  `ranking.evaluate`) passa a pedir `and` explicitamente para
+  as baselines históricas não serem reescritas pelo novo
+  padrão.
+- All-OOV continua retornando `[]` em todo modo, sem expansão
+  inventada; `suggest_terms` segue opt-in e não auto-aplica.
+
+Evidência da decisão — **resultados já obtidos, one-shot já
+executado, nenhum holdout cego novo alegado**: holdout
+congelado de 200, bm25+relaxed nDCG@10 **0,2999**, vazias
+14/200 (**7,0%**, contra 47,5% sob AND); confirmação única
+nas 123 reservadas, nDCG@10 **0,2505**, vazias 11/123
+(**8,9%**, contra 56,1% sob AND). Holdout e reservadas estão
+**gastos**: não foram reusados para tuning nesta promoção e
+não servem como validação nova.
+
+Ressalvas que a promoção aceita explicitamente: (1) a variante
+medida foi bm25+relaxed; a baseline ativa é current+relaxed,
+combinação não medida diretamente nesses conjuntos — por
+construção o fallback só preenche AND vazio (não-vazias
+idênticas, logo sem regressão nelas, inclusive em P@10), e a
+qualidade dos resgatados sob `current` é a extrapolação
+aceita, a medir em corpus futuro intocado; (2) **P@10 não foi
+reportada** nas execuções one-shot e os conjuntos gastos não
+foram reexecutados para preenchê-la — a métrica (grade≥1,
+denominador 10) entrou no `relaxed_report` (braços explícitos
+bm25+relaxed, current+relaxed ativo, bm25 AND, current AND)
+para o próximo corpus legítimo pré-registrado, com valor
+exato travado em fixture de regressão sintética; (3) ambos os
+conjuntos são do mesmo corpus/distribuição NFCorpus —
+generalização cross-domain continua não demonstrada e é o
+próximo gate de evidência, sem bloquear a baseline ativa.

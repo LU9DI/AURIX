@@ -267,8 +267,19 @@ class ContentIndex:
 
     def search(self, query: str, *, limit: int = 20,
                ranking: str = "current",
-               candidates: str = "and") -> list[dict[str, Any]]:
-        """AND search; title hits rank above body hits, stable order.
+               candidates: str = "relaxed") -> list[dict[str, Any]]:
+        """Search; title hits rank above body hits, stable order.
+
+        Active baseline (promoted by Lucas, 2026-12-16):
+        ``ranking="current"`` with ``candidates="relaxed"``.
+        Only candidate generation was promoted; ``idf``/``bm25``
+        ranking stays opt-in (bm25 did not pass its pre-registered
+        ranking gate in isolation). A non-empty AND result is
+        returned byte-identical to the historical behaviour, so
+        the promotion changes only queries that used to return
+        ``[]``; ``candidates="and"`` is the explicit escape hatch
+        / rollback and the evaluation harness passes it wherever
+        it measures the historical AND baselines.
 
         ``ranking="idf"`` is a measured, reversible experiment
         (rare terms weigh more; see docs/ARCHITECTURE.md): opt-in
@@ -282,7 +293,8 @@ class ContentIndex:
         Also opt-in only; promotion needs the same pre-registered
         real-corpus gate as idf (docs/RANKING_IDF_DECISION.md).
 
-        ``candidates="relaxed"`` (2026-12-16, opt-in only) attacks
+        ``candidates="relaxed"`` (2026-12-16; active baseline
+        since Lucas's promotion decision the same day) attacks
         candidate generation, the measured bottleneck on the BEIR
         NFCorpus holdout (95/200 queries returned zero documents
         under AND; docs/BEIR_NFCORPUS_HOLDOUT.md): the AND result
@@ -294,8 +306,20 @@ class ContentIndex:
         discrimination, unbounded union -- unless every present
         term is majority, in which case the rarest one is used,
         so the fallback is empty only when no query term exists
-        in the index at all. Default ``candidates="and"`` keeps
-        the historical behaviour exactly; nothing is promoted.
+        in the index at all. Evidence (docs/BEIR_NFCORPUS_
+        HOLDOUT.md, both sets spent, one-shot already executed,
+        no new blind holdout claimed): bm25+relaxed nDCG@10
+        0.2999 with 14/200 (7.0%) empty on the frozen holdout
+        and 0.2505 with 11/123 (8.9%) empty on the reserved
+        confirmation, against 47.5% / 56.1% empty under AND.
+        The fallback is ranking-agnostic by construction: it
+        only fills an empty AND, so under the active ``current``
+        ranking it cannot regress a non-empty result or its
+        P@10; the rescued-set quality under ``current`` (as
+        opposed to the measured ``bm25``) is the accepted
+        extrapolation of the promotion, to be measured on a
+        future untouched corpus, never by re-tuning on the
+        spent NFCorpus sets.
         """
         if not isinstance(query, str):
             raise ValueError("query must be text")

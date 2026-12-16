@@ -158,6 +158,13 @@ def _metrics(ranked_ids: list[str], qrels: dict[str, int],
             "top1_relevant": bool(ranked_ids)
             and qrels.get(ranked_ids[0], 0) >= threshold,
             "rr": 0.0 if first_rel is None else 1 / (first_rel + 1),
+            # P@10, pre-specified definition: grade>=1 in the
+            # top 10 over a fixed denominator of 10 (short or
+            # empty rankings are not flattered). Independent of
+            # the MRR/top1 relevance threshold above.
+            "precision10": sum(
+                1 for i in ranked_ids[:10]
+                if qrels.get(i, 0) >= 1) / 10,
             "ndcg10": dcg / idcg if idcg else 0.0}
 
 # Pre-registered criterion 4 (docs/RANKING_IDF_DECISION.md): same
@@ -234,8 +241,12 @@ def evaluate(idx: ContentIndex, queries: list[dict]) -> dict[str, Any]:
         timings_ms[ranking] = []
         for q in queries:
             start = time.perf_counter()
+            # Explicit AND: ranking comparison (criterion 4)
+            # measures ordering over the same candidate set;
+            # the active relaxed default must not leak in.
             ids = [h["id"] for h in idx.search(
-                q["query"], limit=100, ranking=ranking)]
+                q["query"], limit=100, ranking=ranking,
+                candidates="and")]
             timings_ms[ranking].append(
                 (time.perf_counter() - start) * 1000)
             result_ids[ranking].append(ids)
