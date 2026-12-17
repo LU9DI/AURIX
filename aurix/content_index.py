@@ -295,7 +295,8 @@ class ContentIndex:
     def search(self, query: str, *, limit: int = 20,
                ranking: str = "current",
                candidates: str = "relaxed",
-               dedupe: str = "none") -> list[dict[str, Any]]:
+               dedupe: str = "none",
+               exclude: Any = None) -> list[dict[str, Any]]:
         """Search; title hits rank above body hits, stable order.
 
         Active baseline (promoted by Lucas, 2026-12-16):
@@ -370,6 +371,17 @@ class ContentIndex:
         synthetic/offline only (docs/TEMPORAL_DEDUPE.md);
         promotion to default needs a pre-registered gate on an
         untouched real corpus, never the spent BEIR sets.
+
+        ``exclude`` (2026-12-17, opt-in only, default ``None``
+        byte-identical) removes ``(source, id)`` keys from the
+        candidate set BEFORE the empty-AND check: if exclusion
+        empties the AND set under ``candidates="relaxed"``, the
+        OR fallback runs (excluding those keys too) instead of
+        returning a sole hit the caller then deletes post-hoc
+        into ``[]`` -- the ArguAna self-document anomaly
+        (docs/EXCLUDE_BEFORE_RELAXED.md).  Remaining AND hits
+        are returned unchanged apart from the excluded keys;
+        ``candidates="and"`` never falls back.
         """
         if not isinstance(query, str):
             raise ValueError("query must be text")
@@ -384,13 +396,35 @@ class ContentIndex:
         if dedupe not in ("none", "temporal"):
             raise ValueError(
                 "dedupe must be 'none' or 'temporal'")
+        excluded = self._validate_exclude(exclude)
         ranked = self._ranked(query, ranking=ranking,
-                              candidates=candidates)
+                              candidates=candidates,
+                              exclude=excluded)
         if dedupe == "temporal":
             return self._temporal_dedupe(ranked, limit=limit)
         return ranked[:limit]
 
-    def _ranked(self, query, *, ranking, candidates):
+    @staticmethod
+    def _validate_exclude(exclude: Any) -> frozenset:
+        if exclude is None:
+            return frozenset()
+        try:
+            pairs = list(exclude)
+        except TypeError:
+            raise ValueError(
+                "exclude must be an iterable of (source, id) pairs"
+            ) from None
+        if len(pairs) > 1000 or any(
+                not isinstance(pair, (tuple, list))
+                or len(pair) != 2
+                or not all(isinstance(part, str) for part in pair)
+                for pair in pairs):
+            raise ValueError(
+                "exclude must be at most 1000 (source, id) pairs")
+        return frozenset((pair[0], pair[1]) for pair in pairs)
+
+    def _ranked(self, query, *, ranking, candidates,
+                exclude=frozenset()):
         """Full ranked candidate list (no limit slice)."""
         terms = _tokens(query)
         if not terms:
@@ -398,13 +432,16 @@ class ContentIndex:
         postings = [self._postings.get(t, {}) for t in terms]
         if any(not p for p in postings):
             if candidates == "relaxed":
-                return self._relaxed_fallback(postings, ranking=ranking)
+                return self._relaxed_fallback(
+                    postings, ranking=ranking, exclude=exclude)
             return []
         keys = set(min(postings, key=len))
         for p in postings:
             keys &= set(p)
+        keys -= exclude
         if not keys and candidates == "relaxed":
-            return self._relaxed_fallback(postings, ranking=ranking)
+            return self._relaxed_fallback(
+                postings, ranking=ranking, exclude=exclude)
         if ranking in ("idf", "bm25"):
             n = len(self._entries)
             # BM25-style idf (standard, not fixture-tuned).
@@ -432,7 +469,8 @@ class ContentIndex:
                  "title": self._entries[k]["title"], "score": score}
                 for score, _, k in scored]
 
-    def _relaxed_fallback(self, postings, *, ranking):
+    def _relaxed_fallback(self, postings, *, ranking,
+                          exclude=frozenset()):
         """OR over present terms, only reached when AND is empty.
 
         Scores accumulate posting by posting (missing terms add
@@ -451,12 +489,16 @@ class ContentIndex:
         if ranking == "current":
             for p in capped:
                 for k, score in p.items():
+                    if k in exclude:
+                        continue
                     scores[k] = scores.get(k, 0) + score
         elif ranking == "idf":
             for p in capped:
                 weight = math.log(1 + (n - len(p) + 0.5)
                                   / (len(p) + 0.5))
                 for k, score in p.items():
+                    if k in exclude:
+                        continue
                     scores[k] = scores.get(k, 0.0) + weight * (
                         1 + math.log(score))
         else:  # bm25, same k1/b as the AND path
@@ -467,6 +509,8 @@ class ContentIndex:
                 weight = math.log(1 + (n - len(p) + 0.5)
                                   / (len(p) + 0.5))
                 for k, score in p.items():
+                    if k in exclude:
+                        continue
                     norm = norms.get(k)
                     if norm is None:
                         norm = k1 * (1 - b + b
