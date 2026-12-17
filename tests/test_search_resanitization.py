@@ -4,7 +4,8 @@ ask/open_cache ja re-sanitizavam; faltava a descoberta: o op
 search devolvia titulo/fonte crus do indice ao host (termo que
 virou privado, PII, credencial ou instrucao embutida no titulo).
 Mesma regra do ask: redige, credencial exclui sem eco, instrucao
-sai com flagged_count, ordem/score intactos e open_id endereca
+sai com flagged_count, score intacto, empate em ordem
+canonica (source,id) e open_id endereca
 pela fonte original mesmo com exibicao redigida.
 """
 import json
@@ -50,8 +51,11 @@ def test_search_redacts_private_term_and_excludes_credential():
     assert all("ProjetoX" not in h["title"] + h["source"]
                for h in hits)
     assert "segredo123" not in json.dumps(hits)
-    assert [h["id"] for h in hits] == ["a1", "a3", "a4"]
-    assert "[redigido]" in hits[0]["title"]
+    # Equal scores: canonical (source, id) tie order puts
+    # ProjetoX/a4 before web/a1,a3 (docs/PT_DETERMINISM.md).
+    assert [h["id"] for h in hits] == ["a4", "a1", "a3"]
+    assert "[redigido]" in next(
+        h for h in hits if h["id"] == "a1")["title"]
 
 
 def test_search_drops_instruction_title_with_flagged_count():
