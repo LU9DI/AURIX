@@ -1,0 +1,23 @@
+{
+  "seeds": 20,
+  "topics_per_seed": 25,
+  "queries": 500,
+  "limit": 10,
+  "unique_recall_at_10": {
+    "baseline": 0.5598,
+    "temporal_dedupe": 1.0
+  },
+  "copy_recall_at_10_harm_arm": {
+    "baseline": 0.7227,
+    "temporal_dedupe": 0.7227
+  },
+  "duplicate_slots_in_dedupe_top10": 0,
+  "false_collapses": 0,
+  "representative_newest": "449/449",
+  "default_equals_explicit_none": true,
+  "median_latency_ms": {
+    "baseline": 0.044,
+    "temporal_dedupe": 0.065
+  },
+  "gate_pass": true
+}

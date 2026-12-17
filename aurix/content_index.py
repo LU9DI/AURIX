@@ -106,6 +106,9 @@ class ContentIndex:
         self._postings: dict[str, dict[tuple[str, str], int]] = {}
         self._seq: dict[tuple[str, str], int] = {}
         self._lengths: dict[tuple[str, str], int] = {}
+        # Content fingerprint per entry (None when tokenless), for
+        # opt-in temporal dedupe at search time; see search().
+        self._fingerprints: dict[tuple[str, str], str | None] = {}
 
     def _index_entry(self, entry: dict[str, Any]) -> None:
         key = (entry["source"], entry["id"])
@@ -114,6 +117,11 @@ class ContentIndex:
         title_tokens = _tokens(entry["title"])
         body_tokens = _tokens(entry["body"])
         self._lengths[key] = len(title_tokens) + len(body_tokens)
+        self._fingerprints[key] = (
+            hashlib.sha256(
+                (" ".join(title_tokens) + "\x00"
+                 + " ".join(body_tokens)).encode()).hexdigest()
+            if title_tokens or body_tokens else None)
         for t in title_tokens:
             scores[t] += 10
         for t in body_tokens:
@@ -130,9 +138,10 @@ class ContentIndex:
         return other
 
     def _absorb(self, other: "ContentIndex") -> None:
-        self._entries, self._postings, self._seq, self._lengths = (
+        (self._entries, self._postings, self._seq, self._lengths,
+         self._fingerprints) = (
             other._entries, other._postings, other._seq,
-            other._lengths)
+            other._lengths, other._fingerprints)
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -188,6 +197,7 @@ class ContentIndex:
         del self._entries[key]
         self._seq.pop(key, None)
         self._lengths.pop(key, None)
+        self._fingerprints.pop(key, None)
 
     def get(self, source: str, content_id: str) -> dict[str, Any] | None:
         entry = self._entries.get((source, content_id))
@@ -284,7 +294,8 @@ class ContentIndex:
 
     def search(self, query: str, *, limit: int = 20,
                ranking: str = "current",
-               candidates: str = "relaxed") -> list[dict[str, Any]]:
+               candidates: str = "relaxed",
+               dedupe: str = "none") -> list[dict[str, Any]]:
         """Search; title hits rank above body hits, stable order.
 
         Active baseline (promoted by Lucas, 2026-12-16):
@@ -337,6 +348,28 @@ class ContentIndex:
         extrapolation of the promotion, to be measured on a
         future untouched corpus, never by re-tuning on the
         spent NFCorpus sets.
+
+        ``dedupe="temporal"`` (2026-12-16, opt-in only, default
+        ``"none"`` byte-identical to before) collapses exact
+        content copies -- same accent/case-folded title+body
+        token sequence, however many sources/ids re-ingested
+        them over time -- into one result slot, so copies cannot
+        flood the top-k and push distinct documents out. The
+        representative is the most recently registered copy
+        (highest ingestion sequence; a ``replace`` re-stamps
+        it), placed at the group's best rank, and carries
+        ``duplicates_suppressed`` (exact count) plus
+        ``suppressed_ids`` (``source/id``, oldest first, capped
+        at 20). Freed slots are filled from deeper candidates.
+        Nothing is deleted or merged in the index: every copy
+        stays registered, exportable and removable, and the
+        default search still returns all of them. Near-duplicates
+        (edited versions, same title different body) are NOT
+        collapsed -- only identical normalized content is, so a
+        changed version always keeps its own slot. Evidence is
+        synthetic/offline only (docs/TEMPORAL_DEDUPE.md);
+        promotion to default needs a pre-registered gate on an
+        untouched real corpus, never the spent BEIR sets.
         """
         if not isinstance(query, str):
             raise ValueError("query must be text")
@@ -348,21 +381,30 @@ class ContentIndex:
         if candidates not in ("and", "relaxed"):
             raise ValueError(
                 "candidates must be 'and' or 'relaxed'")
+        if dedupe not in ("none", "temporal"):
+            raise ValueError(
+                "dedupe must be 'none' or 'temporal'")
+        ranked = self._ranked(query, ranking=ranking,
+                              candidates=candidates)
+        if dedupe == "temporal":
+            return self._temporal_dedupe(ranked, limit=limit)
+        return ranked[:limit]
+
+    def _ranked(self, query, *, ranking, candidates):
+        """Full ranked candidate list (no limit slice)."""
         terms = _tokens(query)
         if not terms:
             return []
         postings = [self._postings.get(t, {}) for t in terms]
         if any(not p for p in postings):
             if candidates == "relaxed":
-                return self._relaxed_fallback(
-                    postings, limit=limit, ranking=ranking)
+                return self._relaxed_fallback(postings, ranking=ranking)
             return []
         keys = set(min(postings, key=len))
         for p in postings:
             keys &= set(p)
         if not keys and candidates == "relaxed":
-            return self._relaxed_fallback(
-                postings, limit=limit, ranking=ranking)
+            return self._relaxed_fallback(postings, ranking=ranking)
         if ranking in ("idf", "bm25"):
             n = len(self._entries)
             # BM25-style idf (standard, not fixture-tuned).
@@ -388,9 +430,9 @@ class ContentIndex:
         scored = sorted(raw, key=lambda x: (-x[0], x[1]))
         return [{"source": k[0], "id": k[1],
                  "title": self._entries[k]["title"], "score": score}
-                for score, _, k in scored[:limit]]
+                for score, _, k in scored]
 
-    def _relaxed_fallback(self, postings, *, limit, ranking):
+    def _relaxed_fallback(self, postings, *, ranking):
         """OR over present terms, only reached when AND is empty.
 
         Scores accumulate posting by posting (missing terms add
@@ -436,16 +478,42 @@ class ContentIndex:
         if ranking == "current":
             ranked = sorted(scores.items(),
                             key=lambda kv: (-kv[1], self._seq[kv[0]]))
-            top = [(score, k) for k, score in ranked[:limit]]
+            top = [(score, k) for k, score in ranked]
         else:
             ranked = sorted(
                 scores.items(),
                 key=lambda kv: (-round(kv[1], 4), self._seq[kv[0]]))
-            top = [(round(score, 4), k)
-                   for k, score in ranked[:limit]]
+            top = [(round(score, 4), k) for k, score in ranked]
         return [{"source": k[0], "id": k[1],
                  "title": self._entries[k]["title"], "score": score}
                 for score, k in top]
+
+    def _temporal_dedupe(self, ranked, *, limit):
+        """Collapse exact-content copies; newest copy represents.
+
+        Groups keep first-occurrence (best) rank; members are
+        ordered by ingestion sequence, so the representative is
+        the last registered copy and ``suppressed_ids`` reads
+        oldest first. Tokenless entries never group together.
+        """
+        groups: dict[Any, list[dict[str, Any]]] = {}
+        for hit in ranked:
+            key = (hit["source"], hit["id"])
+            fingerprint = self._fingerprints.get(key)
+            group_key = fingerprint if fingerprint else key
+            groups.setdefault(group_key, []).append(hit)
+        out = []
+        for members in groups.values():
+            if len(out) >= limit:
+                break
+            members.sort(
+                key=lambda h: self._seq[(h["source"], h["id"])])
+            representative = dict(members[-1])
+            representative["duplicates_suppressed"] = len(members) - 1
+            representative["suppressed_ids"] = [
+                f"{h['source']}/{h['id']}" for h in members[:-1]][:20]
+            out.append(representative)
+        return out
 
     def export_manifest(self) -> str:
         return json.dumps({"version": 1, "entries": self.entries()},
