@@ -1,7 +1,7 @@
 """Temporal dedupe: opt-in exact-copy collapse, newest represents.
 
-Design/evidence: docs/TEMPORAL_DEDUPE.md. Default search must stay
-byte-identical; nothing is deleted from the index.
+Design/evidence: docs/TEMPORAL_DEDUPE.md. Default search fields/scores must stay
+unchanged (equal-score ties canonical since PT determinism); nothing is deleted from the index.
 """
 import pytest
 
@@ -22,8 +22,13 @@ def _flooded():
 def test_default_unchanged_and_no_extra_fields():
     idx = _flooded()
     hits = idx.search("alpha beta", limit=10)
-    assert [h["id"] for h in hits] == (
-        [f"dup{i}" for i in range(8)] + ["uniq0", "uniq1"])
+    # Equal scores tie-break canonically by (source, id), not by
+    # ingestion order (docs/PT_DETERMINISM.md); fields unchanged.
+    assert [(h["source"], h["id"]) for h in hits] == [
+        ("s0", "dup0"), ("s0", "dup3"), ("s0", "dup6"),
+        ("s1", "dup1"), ("s1", "dup4"), ("s1", "dup7"),
+        ("s2", "dup2"), ("s2", "dup5"),
+        ("u", "uniq0"), ("u", "uniq1")]
     assert all(set(h) == {"source", "id", "title", "score"}
                for h in hits)
     assert idx.search("alpha beta", limit=10, dedupe="none") == hits

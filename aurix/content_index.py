@@ -103,7 +103,7 @@ class ContentIndex:
                 f"1..{_MAX_ENTRIES_CEILING}")
         self._max_entries = max_entries
         self._entries: dict[tuple[str, str], dict[str, Any]] = {}
-        # Inverted index: term -> {key: score}; _seq keeps stable order.
+        # Inverted index: term -> {key: score}; _seq is recency only
         self._postings: dict[str, dict[tuple[str, str], int]] = {}
         self._seq: dict[tuple[str, str], int] = {}
         # Next ingestion sequence; a counter, not max(_seq.values())
@@ -212,8 +212,14 @@ class ContentIndex:
                                            "links": list(entry["links"])}
 
     def entries(self) -> list[dict[str, Any]]:
-        return [{**e, "links": list(e["links"])}
-                for e in self._entries.values()]
+        # Canonical (source, id) order, not ingestion order: the
+        # same entry set exports/saves byte-identically however it
+        # was ingested (docs/PT_DETERMINISM.md).  Ingestion sequence
+        # survives only where recency is the semantics (temporal
+        # dedupe representative).
+        return [{**self._entries[key],
+                 "links": list(self._entries[key]["links"])}
+                for key in sorted(self._entries)]
 
     def vocabulary_report(self, query: str) -> dict[str, Any]:
         """Which query terms exist in the index; invents nothing.
@@ -305,6 +311,13 @@ class ContentIndex:
                dedupe: str = "none",
                exclude: Any = None) -> list[dict[str, Any]]:
         """Search; title hits rank above body hits, stable order.
+
+        Equal scores tie-break by canonical ``(source, id)``, so
+        the same entry set returns byte-identical hits for every
+        ingestion order and across executions (PT accents/case/
+        NFC-NFD fold in ``_tokens``; docs/PT_DETERMINISM.md).
+        The one recency-semantic exception is opt-in
+        ``dedupe="temporal"`` below.
 
         Active baseline (promoted by Lucas, 2026-12-16):
         ``ranking="current"`` with ``candidates="relaxed"``.
@@ -470,7 +483,7 @@ class ContentIndex:
             if ranking == "idf":
                 raw = ((round(sum(w * (1 + math.log(p[k]))
                                    for w, p in zip(weights, postings)), 4),
-                        self._seq[k], k) for k in keys)
+                        k) for k in keys)
             else:
                 avgdl = (sum(self._lengths.values()) / n) if n else 0.0
                 k1, b = 1.2, 0.75
@@ -480,10 +493,13 @@ class ContentIndex:
                     return round(sum(
                         w * p[k] * (k1 + 1) / (p[k] + norm)
                         for w, p in zip(weights, postings)), 4)
-                raw = ((bm25(k), self._seq[k], k) for k in keys)
+                raw = ((bm25(k), k) for k in keys)
         else:
-            raw = ((sum(p[k] for p in postings), self._seq[k], k)
-                   for k in keys)
+            raw = ((sum(p[k] for p in postings), k) for k in keys)
+        # Tie-break is the canonical (source, id) key, never the
+        # ingestion sequence: equal scores order identically for
+        # every ingestion order.  Scores/ranking are unchanged;
+        # only equal-score order is canonicalised.
         if top is None:
             scored = sorted(raw, key=lambda x: (-x[0], x[1]))
         else:
@@ -491,7 +507,7 @@ class ContentIndex:
                 top, raw, key=lambda x: (-x[0], x[1]))
         return [{"source": k[0], "id": k[1],
                  "title": self._entries[k]["title"], "score": score}
-                for score, _, k in scored]
+                for score, k in scored]
 
     def _relaxed_fallback(self, postings, *, ranking,
                           exclude=frozenset(), top=None):
@@ -548,14 +564,14 @@ class ContentIndex:
         # selection/materialisation is bounded when ``top`` set.
         if ranking == "current":
             def key(kv):
-                return (-kv[1], self._seq[kv[0]])
+                return (-kv[1], kv[0])
             ranked = (sorted(scores.items(), key=key) if top is None
                       else heapq.nsmallest(top, scores.items(),
                                            key=key))
             hits = [(score, k) for k, score in ranked]
         else:
             def key(kv):
-                return (-round(kv[1], 4), self._seq[kv[0]])
+                return (-round(kv[1], 4), kv[0])
             ranked = (sorted(scores.items(), key=key) if top is None
                       else heapq.nsmallest(top, scores.items(),
                                            key=key))
@@ -783,7 +799,12 @@ class ContentIndex:
             staged.register(entry["source"], entry["id"],
                             title=entry["title"], body=entry["body"],
                             links=entry["links"])  # duplicate -> refuse
-        if self._digest(staged.entries()) != data["sha256"]:
+        # Current files digest the canonical entries() order;
+        # pre-canonicalisation files digested ingestion order, so
+        # also accept the digest of the stored list as-is.  Either
+        # way the checksum still binds the exact stored content.
+        if data["sha256"] not in (self._digest(staged.entries()),
+                                  self._digest(data["entries"])):
             raise ValueError("index checksum mismatch; nothing loaded")
         self._absorb(staged)
         return len(staged)

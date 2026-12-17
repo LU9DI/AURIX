@@ -6,7 +6,7 @@ candidate only to slice ``limit <= 100``; bulk ingestion scanned
 bounded/counter-based with byte-identical results: these tests
 pin equivalence against the full-list path (``top=None``) across
 rankings, candidate modes, excludes and score ties, and pin the
-relative ingestion order after remove/replace/import.
+canonical tie order after remove/replace/import.
 """
 import random
 
@@ -46,7 +46,7 @@ def test_topk_matches_full_list_every_mode():
 
 def test_topk_matches_full_list_with_exclude_and_ties():
     idx = ContentIndex()
-    for i in range(50):  # identical scores: pure seq tie-break
+    for i in range(50):  # identical scores: canonical key tie-break
         idx.register("s", f"d{i}", title="alpha", body="beta")
     exclude = [("s", f"d{i}") for i in range(0, 50, 2)]
     for ranking in ("current", "idf", "bm25"):
@@ -56,8 +56,9 @@ def test_topk_matches_full_list_with_exclude_and_ties():
         got = idx.search("alpha beta", limit=10, ranking=ranking,
                          exclude=exclude)
         assert got == full[:10]
-        assert [h["id"] for h in got] == [
-            f"d{i}" for i in range(1, 20, 2)]
+        # Canonical (source, id) string order, not ingestion order.
+        assert [h["id"] for h in got] == sorted(
+            f"d{i}" for i in range(1, 50, 2))[:10]
 
 
 def test_dedupe_still_refills_from_deeper_candidates():
@@ -70,7 +71,7 @@ def test_dedupe_still_refills_from_deeper_candidates():
     assert hits[0]["duplicates_suppressed"] == 14
 
 
-def test_ingestion_order_after_remove_replace_import():
+def test_canonical_tie_order_after_remove_replace_import():
     idx = ContentIndex()
     for name in ("a", "b", "c"):
         idx.register("s", name, title="alpha", body="beta")
@@ -78,12 +79,11 @@ def test_ingestion_order_after_remove_replace_import():
     idx.register("s", "d", title="alpha", body="beta")
     assert [h["id"] for h in idx.search("alpha")] == ["a", "b", "d"]
     idx.replace("s", "a", title="alpha", body="beta")
-    assert [h["id"] for h in idx.search("alpha")] == ["b", "d", "a"]
+    # Canonical tie order (docs/PT_DETERMINISM.md): replace/remove/
+    # re-register no longer move an entry within equal scores.
+    assert [h["id"] for h in idx.search("alpha")] == ["a", "b", "d"]
     clone = ContentIndex()
     clone.import_manifest(idx.export_manifest())
     clone.register("s", "e", title="alpha", body="beta")
-    # Pre-existing manifest semantics: import re-registers in
-    # manifest (entries-dict) order, so ties follow that order;
-    # the new entry is still strictly last.
     assert [h["id"] for h in clone.search("alpha")] == [
         "a", "b", "d", "e"]
