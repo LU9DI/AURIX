@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import heapq
 import json
 import math
 import os
@@ -105,6 +106,11 @@ class ContentIndex:
         # Inverted index: term -> {key: score}; _seq keeps stable order.
         self._postings: dict[str, dict[tuple[str, str], int]] = {}
         self._seq: dict[tuple[str, str], int] = {}
+        # Next ingestion sequence; a counter, not max(_seq.values())
+        # per register (that scan made bulk ingestion O(n^2)).
+        # Monotonic values preserve the same relative order the old
+        # max+1 rule produced, including after remove/replace.
+        self._next_seq = 0
         self._lengths: dict[tuple[str, str], int] = {}
         # Content fingerprint per entry (None when tokenless), for
         # opt-in temporal dedupe at search time; see search().
@@ -112,7 +118,8 @@ class ContentIndex:
 
     def _index_entry(self, entry: dict[str, Any]) -> None:
         key = (entry["source"], entry["id"])
-        self._seq[key] = max(self._seq.values(), default=-1) + 1
+        self._seq[key] = self._next_seq
+        self._next_seq += 1
         scores: Counter = Counter()
         title_tokens = _tokens(entry["title"])
         body_tokens = _tokens(entry["body"])
@@ -139,9 +146,9 @@ class ContentIndex:
 
     def _absorb(self, other: "ContentIndex") -> None:
         (self._entries, self._postings, self._seq, self._lengths,
-         self._fingerprints) = (
+         self._fingerprints, self._next_seq) = (
             other._entries, other._postings, other._seq,
-            other._lengths, other._fingerprints)
+            other._lengths, other._fingerprints, other._next_seq)
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -397,9 +404,14 @@ class ContentIndex:
             raise ValueError(
                 "dedupe must be 'none' or 'temporal'")
         excluded = self._validate_exclude(exclude)
-        ranked = self._ranked(query, ranking=ranking,
-                              candidates=candidates,
-                              exclude=excluded)
+        # Without dedupe only the first ``limit`` hits are ever
+        # returned, so selection is bounded to that top-k (exact:
+        # same hits, scores and tie order as sorting everything);
+        # dedupe may need deeper candidates to refill freed slots.
+        ranked = self._ranked(
+            query, ranking=ranking, candidates=candidates,
+            exclude=excluded,
+            top=None if dedupe == "temporal" else limit)
         if dedupe == "temporal":
             return self._temporal_dedupe(ranked, limit=limit)
         return ranked[:limit]
@@ -424,8 +436,15 @@ class ContentIndex:
         return frozenset((pair[0], pair[1]) for pair in pairs)
 
     def _ranked(self, query, *, ranking, candidates,
-                exclude=frozenset()):
-        """Full ranked candidate list (no limit slice)."""
+                exclude=frozenset(), top=None):
+        """Ranked candidates; ``top`` bounds selection exactly.
+
+        ``top=None`` returns the full list (dedupe refill). A
+        positive ``top`` returns precisely the first ``top`` hits
+        of that full list via ``heapq.nsmallest`` -- O(candidates
+        log top) instead of sorting and materialising every hit
+        only to slice ``limit <= 100`` of them away.
+        """
         terms = _tokens(query)
         if not terms:
             return []
@@ -433,7 +452,8 @@ class ContentIndex:
         if any(not p for p in postings):
             if candidates == "relaxed":
                 return self._relaxed_fallback(
-                    postings, ranking=ranking, exclude=exclude)
+                    postings, ranking=ranking, exclude=exclude,
+                    top=top)
             return []
         keys = set(min(postings, key=len))
         for p in postings:
@@ -441,7 +461,7 @@ class ContentIndex:
         keys -= exclude
         if not keys and candidates == "relaxed":
             return self._relaxed_fallback(
-                postings, ranking=ranking, exclude=exclude)
+                postings, ranking=ranking, exclude=exclude, top=top)
         if ranking in ("idf", "bm25"):
             n = len(self._entries)
             # BM25-style idf (standard, not fixture-tuned).
@@ -464,13 +484,17 @@ class ContentIndex:
         else:
             raw = ((sum(p[k] for p in postings), self._seq[k], k)
                    for k in keys)
-        scored = sorted(raw, key=lambda x: (-x[0], x[1]))
+        if top is None:
+            scored = sorted(raw, key=lambda x: (-x[0], x[1]))
+        else:
+            scored = heapq.nsmallest(
+                top, raw, key=lambda x: (-x[0], x[1]))
         return [{"source": k[0], "id": k[1],
                  "title": self._entries[k]["title"], "score": score}
                 for score, _, k in scored]
 
     def _relaxed_fallback(self, postings, *, ranking,
-                          exclude=frozenset()):
+                          exclude=frozenset(), top=None):
         """OR over present terms, only reached when AND is empty.
 
         Scores accumulate posting by posting (missing terms add
@@ -519,18 +543,26 @@ class ContentIndex:
                         norms[k] = norm
                     scores[k] = scores.get(k, 0.0) + weight * score \
                         * (k1 + 1) / (score + norm)
+        # Score accumulation still visits the whole OR union (a
+        # document may match several terms); only the final
+        # selection/materialisation is bounded when ``top`` set.
         if ranking == "current":
-            ranked = sorted(scores.items(),
-                            key=lambda kv: (-kv[1], self._seq[kv[0]]))
-            top = [(score, k) for k, score in ranked]
+            def key(kv):
+                return (-kv[1], self._seq[kv[0]])
+            ranked = (sorted(scores.items(), key=key) if top is None
+                      else heapq.nsmallest(top, scores.items(),
+                                           key=key))
+            hits = [(score, k) for k, score in ranked]
         else:
-            ranked = sorted(
-                scores.items(),
-                key=lambda kv: (-round(kv[1], 4), self._seq[kv[0]]))
-            top = [(round(score, 4), k) for k, score in ranked]
+            def key(kv):
+                return (-round(kv[1], 4), self._seq[kv[0]])
+            ranked = (sorted(scores.items(), key=key) if top is None
+                      else heapq.nsmallest(top, scores.items(),
+                                           key=key))
+            hits = [(round(score, 4), k) for k, score in ranked]
         return [{"source": k[0], "id": k[1],
                  "title": self._entries[k]["title"], "score": score}
-                for score, k in top]
+                for score, k in hits]
 
     def _temporal_dedupe(self, ranked, *, limit):
         """Collapse exact-content copies; newest copy represents.
