@@ -79,6 +79,7 @@ def _corpus(n=5000, synthetic=False):
         }
     corpus = copy.deepcopy(_CACHE[n])
     corpus["synthetic"] = synthetic
+    corpus["corpus_role"] = "real-use"
     return corpus
 
 

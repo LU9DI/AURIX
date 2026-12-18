@@ -395,6 +395,7 @@ def build_public_corpus(out_dir: pathlib.Path, *,
     declaration = {
         "corpus_id": f"aurix-public-common-corpus-{today:%Y-%m}",
         "synthetic": False,
+        "corpus_role": "public-shadow",
         "controller": "AURIX maintainer (public shadow corpus; "
                       "definitive controller naming pending)",
         "rights_channel": ORIGIN,
@@ -429,6 +430,7 @@ def build_public_corpus(out_dir: pathlib.Path, *,
             "queries/qrels (REAL_CORPUS_PROMOTION_SPEC section 1)"),
         "validator_promotion_eligible_arithmetic":
             report["promotion_eligible"],
+        "corpus_role": report.get("corpus_role"),
         "metrics": report["metrics"],
         "counters": counters,
         "by_source": dict(sorted(collections.Counter(

@@ -15,7 +15,11 @@ dedup arithmetic). It cannot prove consent was really given or
 that hashes match real documents; that verification is the
 maintainer's intake step. A manifest declared ``synthetic: true``
 can pass every structural check and still never be promotion
-evidence -- ``promotion_eligible`` stays False. Passing the gate
+evidence -- ``promotion_eligible`` stays False. Same for a
+``corpus_role`` other than ``real-use`` (public-shadow corpora and
+undeclared roles, fail-closed): structural pass is not promotion
+evidence without the maintainer's real use + judged queries/qrels
+(spec section 1). Passing the gate
 produces a recommendation, never a promotion (spec section 8).
 
 CLI: ``python -m aurix.evaluation.consented_corpus MANIFEST.json``
@@ -62,10 +66,12 @@ REQUIRED_EXCLUSIONS = {"sensitive", "minors", "secrets",
                        "third-party-no-consent"}
 PURPOSE = "retrieval promotion measurement only"
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
+CORPUS_ROLES = {"real-use", "public-shadow"}
 _TOP_KEYS = {"version", "kind", "corpus_id", "synthetic", "purpose",
              "controller", "rights_channel",
              "retention_days_after_decision", "created_at",
              "sources", "exclusions", "revocations", "documents"}
+_TOP_OPTIONAL = {"corpus_role"}
 _SOURCE_KEYS = {"source", "consent_basis", "license_or_consent_ref",
                 "collected_at", "origin"}
 _DOC_KEYS = {"id", "source", "language", "category", "collected_at",
@@ -152,11 +158,17 @@ def validate_consented_manifest(manifest: Any) -> dict[str, Any]:
         if code not in kills:
             kills.append(code)
 
-    if not isinstance(manifest, dict) or set(manifest) != _TOP_KEYS \
+    if not isinstance(manifest, dict) \
+            or not _TOP_KEYS <= set(manifest) \
+            or set(manifest) - _TOP_KEYS - _TOP_OPTIONAL \
             or manifest.get("version") != 1 \
             or manifest.get("kind") != "aurix-consented-corpus":
         return {"verdict": "refused", "kill_criteria": ["shape"],
                 "promotion_eligible": False, "metrics": {}}
+    corpus_role = manifest.get("corpus_role", "undeclared")
+    if corpus_role not in CORPUS_ROLES | {"undeclared"}:
+        kill("corpus-role")
+        corpus_role = "undeclared"  # fail closed: never real-use
     synthetic = manifest["synthetic"]
     if not isinstance(synthetic, bool):
         kill("synthetic-undeclared")
@@ -368,8 +380,9 @@ def validate_consented_manifest(manifest: Any) -> dict[str, Any]:
 
     verdict = "pass" if not kills else "refused"
     return {"verdict": verdict, "kill_criteria": kills,
-            "synthetic": synthetic,
-            "promotion_eligible": verdict == "pass" and not synthetic,
+            "synthetic": synthetic, "corpus_role": corpus_role,
+            "promotion_eligible": verdict == "pass" and not synthetic
+            and corpus_role == "real-use",
             "min_documents": MIN_DOCUMENTS, "metrics": metrics}
 
 
