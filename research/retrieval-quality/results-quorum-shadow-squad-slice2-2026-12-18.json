@@ -1,0 +1,50 @@
+{
+  "protocol": "quorum shadow SQuAD slice 2 (hash % 5 == 2, slices 3/4 untouched)",
+  "documents": 2067,
+  "questions_total": 10570,
+  "sampled": 2134,
+  "ineligible_over_20_terms": 10,
+  "eligible": 2124,
+  "quorum_fired": 35,
+  "failing_queries": 935,
+  "failing_shadow_recall_at_10": 0.0021390374331550803,
+  "passing_queries": 1189,
+  "passing_shadow_recall_at_10": 0.9957947855340622,
+  "passing_regressions": 5,
+  "overall_baseline_recall_at_10": 0.5597928436911488,
+  "overall_shadow_recall_at_10": 0.5583804143126178,
+  "delta_recall_at_10_fired": -0.08571428571428572,
+  "delta_fired_bootstrap_ci95": [
+    -0.22857142857142856,
+    0.05714285714285714
+  ],
+  "only_shadow": 2,
+  "only_baseline": 5,
+  "nonfired_identical": 2089,
+  "nonfired_total": 2089,
+  "default_unchanged": 2124,
+  "shadow_p95_ms": 15.944858000011664,
+  "gate": {
+    "fired_at_least_80": false,
+    "baseline_failures_at_least_100": true,
+    "delta_fired_at_least_0_02": false,
+    "bootstrap_ci95_lower_above_0": false,
+    "passing_regressions_at_most_0_5pct": true,
+    "nonfired_identical_all": true,
+    "default_unchanged_all": true,
+    "p95_below_80ms": true
+  },
+  "gate_met": false,
+  "promotion": "blocked: shadow only, default unchanged; promotion needs Lucas's real consenting corpus with judged queries/qrels and his explicit decision",
+  "corpus": {
+    "dataset": "squad-v1.1-dev",
+    "source": "SQuAD v1.1 dev (Rajpurkar et al. 2016)",
+    "source_url": "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json",
+    "license": "CC-BY-SA-4.0",
+    "consent_basis": "public-license",
+    "documents": 2067,
+    "questions": 10570,
+    "archive_bytes": 4854279,
+    "archive_sha256": "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9"
+  }
+}
