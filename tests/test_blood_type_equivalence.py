@@ -29,7 +29,7 @@ def test_rescue_only_on_empty_and_capped_annotated():
 
 def test_nonempty_and_untouched():
     original = [{'id': 'x'}]
-    out = search_with_blood_type_rescue(lambda q, l: original, 'sangue o positivo', 10)
+    out = search_with_blood_type_rescue(lambda q, lim: original, 'sangue o positivo', 10)
     assert out is original and 'blood_type_equivalence' not in out[0]
 if __name__ == '__main__':
     tests = [v for k, v in sorted(globals().items()) if k.startswith('test_')]
