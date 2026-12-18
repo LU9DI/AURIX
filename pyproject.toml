@@ -16,6 +16,7 @@ neon = ["psycopg[binary,pool]>=3.2,<4"]
 documents = ["pypdf>=5,<7"]
 cpu-lm = ["numpy>=1.26"]
 signing = ["cryptography>=51,<52"]
+corpus = ["pyarrow>=17,<27"]
 
 [project.scripts]
 aurix = "aurix.cli:main"
