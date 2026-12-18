@@ -31,20 +31,26 @@ from typing import Any
 from aurix.content_index import ContentIndex
 from aurix.evaluation.stopword_shadow import (
     MAX_TERMS, SAMPLE_SALT, SQUAD_DEV, _unique_terms, parse_squad)
-from aurix.quorum_search import search_quorum
+from aurix.quorum_search import quorum_audit, search_quorum
 
 __all__ = ["SQUAD_DEV", "evaluate_quorum_shadow",
-           "in_slice2_sample", "parse_squad"]
+           "in_slice_sample", "in_slice2_sample", "parse_squad"]
 
 _BOOTSTRAP_SEED = 20261218
 _BOOTSTRAP_RESAMPLES = 10_000
 
 
-def in_slice2_sample(query_id: str) -> bool:
-    """Reserve slice 2: disjoint from spent slices 0 and 1."""
+def in_slice_sample(query_id: str, slice_index: int) -> bool:
+    if type(slice_index) is not int or not 0 <= slice_index <= 4:
+        raise ValueError("slice_index must be an int in 0..4")
     digest = hashlib.sha256(
         f"{SAMPLE_SALT}:{query_id}".encode()).hexdigest()
-    return int(digest[:8], 16) % 5 == 2
+    return int(digest[:8], 16) % 5 == slice_index
+
+
+def in_slice2_sample(query_id: str) -> bool:
+    """Reserve slice 2: disjoint from spent slices 0 and 1."""
+    return in_slice_sample(query_id, 2)
 
 
 def _bootstrap_ci95(deltas: list[int]) -> tuple[float, float]:
@@ -60,15 +66,17 @@ def _bootstrap_ci95(deltas: list[int]) -> tuple[float, float]:
                       int(0.975 * _BOOTSTRAP_RESAMPLES))])
 
 
-def evaluate_quorum_shadow(data: Any, *, limit: int = 10
+def evaluate_quorum_shadow(data: Any, *, limit: int = 10,
+                           slice_index: int = 2
                            ) -> dict[str, Any]:
-    """Run the frozen slice-2 protocol on parsed SQuAD-shaped data."""
+    """Run the frozen protocol; raw paired records for fired queries."""
     documents, questions = parse_squad(data)
     index = ContentIndex(max_entries=max(10000, len(documents)))
     for doc in documents:
         index.register("squad-dev", doc["id"], title=doc["title"],
                        body=doc["body"])
-    sampled = [q for q in questions if in_slice2_sample(q["id"])]
+    sampled = [q for q in questions
+               if in_slice_sample(q["id"], slice_index)]
     eligible = [q for q in sampled
                 if len(_unique_terms(q["query"])) <= MAX_TERMS]
     fired = failing = passing = 0
@@ -78,6 +86,7 @@ def evaluate_quorum_shadow(data: Any, *, limit: int = 10
     default_unchanged = 0
     base_hits = shadow_hits = 0
     fired_deltas: list[int] = []
+    fired_records: list[dict[str, Any]] = []
     latencies_ms: list[float] = []
     for item in eligible:
         query, gold = item["query"], item["gold"]
@@ -97,6 +106,20 @@ def evaluate_quorum_shadow(data: Any, *, limit: int = 10
         if applied:
             fired += 1
             fired_deltas.append(int(shadow_hit) - int(base_hit))
+            audit = quorum_audit(index, query)
+            fired_records.append({
+                "query_id": item["id"], "query": query,
+                "gold": gold,
+                "present_terms": audit["present_terms"],
+                "quorum": audit["quorum"],
+                "quorum_candidate_count":
+                    audit["quorum_candidate_count"],
+                "baseline_ids": baseline, "shadow_ids": shadow_ids,
+                "baseline_rank": (baseline.index(gold) + 1
+                                  if base_hit else None),
+                "shadow_rank": (shadow_ids.index(gold) + 1
+                                if shadow_hit else None),
+                "delta": int(shadow_hit) - int(base_hit)})
         else:
             nonfired_total += 1
             nonfired_identical += shadow_ids == baseline
@@ -128,8 +151,10 @@ def evaluate_quorum_shadow(data: Any, *, limit: int = 10
         "p95_below_80ms": p95 < 80,
     }
     return {
-        "protocol": "quorum shadow SQuAD slice 2 "
-                    "(hash % 5 == 2, slices 3/4 untouched)",
+        "protocol": f"quorum shadow SQuAD slice {slice_index} "
+                    f"(hash % 5 == {slice_index})",
+        "slice_index": slice_index,
+        "fired_records": fired_records,
         "documents": len(documents),
         "questions_total": len(questions),
         "sampled": len(sampled),
