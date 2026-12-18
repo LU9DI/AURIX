@@ -143,3 +143,55 @@ sentinela/caminho ausentes, recusas fail-closed cobertas e
 manifesto sintético segue `promotion_eligible: false`. Veredito:
 limiar atingido localmente, pendente CI verde no PR. Nenhum corpus
 real existe ou é alegado.
+
+## Porteira única `evidence_manifest/v1` (pré-registro 2026-12-18, antes de implementar)
+
+Decisão: feature que depende de corpus real fica **segurada**
+(default intocado) até existir corpus; a única porteira para
+corpus/promoção é um manifesto `evidence_manifest/v1` validado
+fail-closed, ligando intake + validador + gate existentes — nenhum
+caminho paralelo, nenhum corpus inventado. Sem manifesto, sem
+corpus ou sem evidência de promoção = **bloqueado**, que é o estado
+atual (não existe corpus real).
+
+Esquema (chaves exatas, desconhecida/ausente = bloqueado):
+`schema="evidence_manifest/v1"`, `feature` (nome não vazio),
+`corpus_manifest` (manifesto do intake/validador acima, inline) e
+`promotion_evidence` (dict de medição agregada ou `null`).
+A evidência é amarrada ao corpus: exige `corpus_id` igual ao do
+manifesto e `corpus_manifest_sha256` = SHA-256 do JSON canônico do
+`corpus_manifest` — trocar o corpus depois de medir bloqueia.
+Relatório declarado não é aceito: o validador recalcula
+`validate_consented_manifest` e `consented_promotion_gate` ele mesmo.
+
+Vereditos (só três):
+- `blocked`: forma/esquema inválidos, corpus recusado ou sintético,
+  evidência ausente/malformada (tipo, faixa, NaN/infinito, chave
+  desconhecida), amarração corpus↔evidência quebrada, ou qualquer
+  critério do gate §7 não atingido. Feature segue segurada.
+- `pass_with_restrictions`: corpus `promotion_eligible` e gate
+  atingido, mas com restrição derivada dos números (nunca
+  autodeclarada): revogações aplicadas > 0, quase-duplicatas > 0,
+  uma só língua, maior share de fonte > 50%, mediana de tokens
+  < 100, subgrupo pré-declarado < 50 consultas (não medido),
+  regressões > 0 fora de `additive-rescue`, ou p95 > baseline +10%.
+- `pass`: elegível, gate atingido e nenhuma restrição derivada.
+
+`pass`/`pass_with_restrictions` são recomendação para decisão
+explícita do mantenedor (spec §8), nunca promoção nem ativação
+automática da feature. Limiar pré-fixado do ciclo: >= 14 testes
+novos; fixtures sintéticas rotuladas (inclusive o caminho `pass`,
+que usa manifesto sintético declarado não-sintético só dentro do
+teste para exercitar a aritmética — isso não cria corpus nem
+evidência); testes existentes de validador/intake sem regressão;
+ruff limpo; CLI exit 0 = pass, 3 = pass com restrições, 2 =
+bloqueado. Nenhum corpus real é criado ou alegado.
+
+Resultado do ciclo (2026-12-18): implementado conforme o
+pré-registro acima em `aurix/evaluation/evidence_manifest.py`
+(`validate_evidence_manifest`, `build_evidence_manifest` ligado ao
+intake, CLI exit 0/3/2); 15 testes novos passando localmente
+(>= 14 pré-fixado), validador/intake existentes sem regressão
+(43/43 nos três arquivos), ruff limpo nos arquivos novos. Estado
+real segue **bloqueado**: não existe corpus real nem evidência de
+promoção, e nenhuma feature foi ativada por este ciclo.
