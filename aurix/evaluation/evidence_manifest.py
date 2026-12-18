@@ -228,6 +228,10 @@ def validate_evidence_manifest(manifest: Any) -> dict:
         blockers.append("corpus-refused")
     elif report.get("synthetic"):
         blockers.append("corpus-synthetic")
+    elif report.get("corpus_role") != "real-use":
+        # Public-shadow / undeclared role: shadow measurement only,
+        # never promotion evidence (spec section 1, no qrels/real use).
+        blockers.append("corpus-not-real-use")
     evidence = manifest["promotion_evidence"]
     blockers.extend(_evidence_blockers(evidence, corpus_manifest))
     if blockers:

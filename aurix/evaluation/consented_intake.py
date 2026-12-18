@@ -34,6 +34,7 @@ from urllib.parse import urlparse
 
 from aurix.evaluation.consented_corpus import (
     CONSENT_BASES,
+    CORPUS_ROLES,
     PURPOSE,
     REQUIRED_EXCLUSIONS,
     shingle_hashes,
@@ -43,6 +44,7 @@ _TOKEN_RE = re.compile(r"[^\W_]+", flags=re.UNICODE)
 _DECL_KEYS = {"corpus_id", "synthetic", "controller", "rights_channel",
               "retention_days_after_decision", "created_at",
               "sources", "revocations"}
+_DECL_OPTIONAL = {"corpus_role"}
 _SOURCE_KEYS = {"source", "consent_basis", "license_or_consent_ref",
                 "collected_at", "origin", "files"}
 _FILE_KEYS = {"path", "category", "language", "collected_at"}
@@ -102,8 +104,12 @@ def _read_document(root: pathlib.Path, rel: Any) -> str:
 def build_manifest(declaration: Any, root: str | pathlib.Path) -> dict:
     """Build the manifest dict or raise IntakeError (code only)."""
     if not isinstance(declaration, dict) \
-            or set(declaration) != _DECL_KEYS:
+            or not _DECL_KEYS <= set(declaration) \
+            or set(declaration) - _DECL_KEYS - _DECL_OPTIONAL:
         raise IntakeError("shape")
+    if declaration.get("corpus_role", "public-shadow") \
+            not in CORPUS_ROLES:
+        raise IntakeError("corpus-role")
     if not isinstance(declaration["synthetic"], bool):
         raise IntakeError("synthetic-undeclared")
     for field in ("corpus_id", "controller", "rights_channel"):
@@ -184,6 +190,8 @@ def build_manifest(declaration: Any, root: str | pathlib.Path) -> dict:
         "kind": "aurix-consented-corpus",
         "corpus_id": declaration["corpus_id"],
         "synthetic": declaration["synthetic"],
+        # Absent role stamps public-shadow: never real-use by default.
+        "corpus_role": declaration.get("corpus_role", "public-shadow"),
         "purpose": PURPOSE,
         "controller": declaration["controller"],
         "rights_channel": declaration["rights_channel"],
