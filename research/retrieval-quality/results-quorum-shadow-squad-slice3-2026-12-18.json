@@ -1,0 +1,1144 @@
+{
+  "protocol": "quorum shadow SQuAD slice 3 (hash % 5 == 3)",
+  "slice_index": 3,
+  "fired_records": [
+    {
+      "query_id": "56be4db0acb8001400a502ef",
+      "query": "Which NFL team won Super Bowl 50?",
+      "gold": "p0",
+      "present_terms": [
+        "which",
+        "nfl",
+        "team",
+        "won",
+        "super",
+        "bowl",
+        "50"
+      ],
+      "quorum": 6,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p53",
+        "p22",
+        "p8",
+        "p0",
+        "p24",
+        "p11",
+        "p42",
+        "p3",
+        "p25",
+        "p10"
+      ],
+      "shadow_ids": [
+        "p12"
+      ],
+      "baseline_rank": 4,
+      "shadow_rank": null,
+      "delta": -1
+    },
+    {
+      "query_id": "56bf36b93aeaaa14008c9563",
+      "query": "Who won Super Bowl XLIX?",
+      "gold": "p16",
+      "present_terms": [
+        "who",
+        "won",
+        "super",
+        "bowl",
+        "xlix"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p53",
+        "p22",
+        "p8",
+        "p24",
+        "p42",
+        "p0",
+        "p10",
+        "p11",
+        "p3",
+        "p1"
+      ],
+      "shadow_ids": [
+        "p12"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "56bebad93aeaaa14008c92fb",
+      "query": "What team lost Super Bowl XXXIII?",
+      "gold": "p22",
+      "present_terms": [
+        "what",
+        "team",
+        "lost",
+        "super",
+        "bowl",
+        "xxxiii"
+      ],
+      "quorum": 5,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p53",
+        "p22",
+        "p8",
+        "p24",
+        "p42",
+        "p0",
+        "p11",
+        "p3",
+        "p1",
+        "p10"
+      ],
+      "shadow_ids": [
+        "p22"
+      ],
+      "baseline_rank": 2,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "56de17f9cffd8e1900b4b5e3",
+      "query": "Who was the hostage?",
+      "gold": "p126",
+      "present_terms": [
+        "who",
+        "was",
+        "the",
+        "hostage"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 3,
+      "baseline_ids": [
+        "p1449",
+        "p1493",
+        "p1480",
+        "p1460",
+        "p1475",
+        "p1484",
+        "p1498",
+        "p1445",
+        "p1485",
+        "p1497"
+      ],
+      "shadow_ids": [
+        "p1484",
+        "p1449",
+        "p1469"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "56de3d594396321400ee26cc",
+      "query": "Who made Ralph earl?",
+      "gold": "p128",
+      "present_terms": [
+        "who",
+        "made",
+        "ralph",
+        "earl"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1493",
+        "p1480",
+        "p1462",
+        "p1497",
+        "p1449",
+        "p1475",
+        "p1456",
+        "p1457",
+        "p1460",
+        "p1481"
+      ],
+      "shadow_ids": [
+        "p122"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "56e057e1231d4119001ac044",
+      "query": "What is the IEEE?",
+      "gold": "p168",
+      "present_terms": [
+        "what",
+        "is",
+        "the",
+        "ieee"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 4,
+      "baseline_ids": [
+        "p2028",
+        "p1281",
+        "p872",
+        "p1754",
+        "p2050",
+        "p276",
+        "p1742",
+        "p2034",
+        "p755",
+        "p1031"
+      ],
+      "shadow_ids": [
+        "p55",
+        "p872",
+        "p1281",
+        "p846"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "56e12005cd28a01900c67618",
+      "query": "Who did he fire?",
+      "gold": "p227",
+      "present_terms": [
+        "who",
+        "did",
+        "he",
+        "fire"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1493",
+        "p1470",
+        "p1480",
+        "p1497",
+        "p1475",
+        "p1481",
+        "p1485",
+        "p1447",
+        "p1448",
+        "p1451"
+      ],
+      "shadow_ids": [
+        "p1186"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "56e761d037bdd419002c3f15",
+      "query": "What do these teachers NOT do?",
+      "gold": "p313",
+      "present_terms": [
+        "what",
+        "do",
+        "these",
+        "teachers",
+        "not"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p340",
+        "p2034",
+        "p313",
+        "p339",
+        "p776",
+        "p924",
+        "p1300",
+        "p752",
+        "p759",
+        "p761"
+      ],
+      "shadow_ids": [
+        "p2034"
+      ],
+      "baseline_rank": 3,
+      "shadow_rank": null,
+      "delta": -1
+    },
+    {
+      "query_id": "56e76de800c9c71400d77124",
+      "query": "What follows secondary education?",
+      "gold": "p327",
+      "present_terms": [
+        "what",
+        "follows",
+        "secondary",
+        "education"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 2,
+      "baseline_ids": [
+        "p1408",
+        "p1639",
+        "p327",
+        "p1410",
+        "p1357",
+        "p1637",
+        "p1331",
+        "p1340",
+        "p1636",
+        "p295"
+      ],
+      "shadow_ids": [
+        "p327",
+        "p1357"
+      ],
+      "baseline_rank": 3,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "56f8aa749b226e1400dd0da7",
+      "query": "What sacrament accords Christians renewed life?",
+      "gold": "p424",
+      "present_terms": [
+        "what",
+        "sacrament",
+        "christians",
+        "renewed",
+        "life"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p424",
+        "p422",
+        "p1939",
+        "p1942",
+        "p318",
+        "p426",
+        "p1112",
+        "p1122",
+        "p1281",
+        "p1295"
+      ],
+      "shadow_ids": [
+        "p424"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "57113c6da58dae1900cd6d33",
+      "query": "Who conceptualized the aeolipile?",
+      "gold": "p582",
+      "present_terms": [
+        "who",
+        "the",
+        "aeolipile"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 10,
+      "baseline_ids": [
+        "p1493",
+        "p1480",
+        "p1497",
+        "p1475",
+        "p1456",
+        "p1457",
+        "p1462",
+        "p1485",
+        "p1492",
+        "p1498"
+      ],
+      "shadow_ids": [
+        "p1484",
+        "p1449",
+        "p1480",
+        "p1467",
+        "p1469",
+        "p12",
+        "p1482",
+        "p1571",
+        "p341",
+        "p1512"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "5726c5a9f1498d1400e8eac4",
+      "query": "Which newspaper's parent company could not evade tax by shifting its residence to the Netherlands?",
+      "gold": "p784",
+      "present_terms": [
+        "which",
+        "newspaper",
+        "s",
+        "parent",
+        "company",
+        "could",
+        "not",
+        "evade",
+        "tax",
+        "by",
+        "shifting",
+        "its",
+        "residence",
+        "to",
+        "the",
+        "netherlands"
+      ],
+      "quorum": 15,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p784",
+        "p1070",
+        "p1082",
+        "p1135",
+        "p1056",
+        "p1096",
+        "p1067",
+        "p1109",
+        "p761",
+        "p1055"
+      ],
+      "shadow_ids": [
+        "p784"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "5725c57a89a1e219009abe5f",
+      "query": "What can a simultaneous hermaphrodite do?",
+      "gold": "p808",
+      "present_terms": [
+        "what",
+        "can",
+        "a",
+        "simultaneous",
+        "do"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1833",
+        "p752",
+        "p795",
+        "p921",
+        "p924",
+        "p1281",
+        "p1728",
+        "p1751",
+        "p1824",
+        "p2034"
+      ],
+      "shadow_ids": [
+        "p759"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "5726415bec44d21400f3dcd1",
+      "query": "What is a hermaphrodite?",
+      "gold": "p808",
+      "present_terms": [
+        "what",
+        "is",
+        "a"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 27,
+      "baseline_ids": [
+        "p2028",
+        "p1281",
+        "p1754",
+        "p2050",
+        "p276",
+        "p872",
+        "p1742",
+        "p2034",
+        "p755",
+        "p1031"
+      ],
+      "shadow_ids": [
+        "p2050",
+        "p257",
+        "p872",
+        "p252",
+        "p2028",
+        "p1743",
+        "p253",
+        "p243",
+        "p776",
+        "p634"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57265aaf5951b619008f706c",
+      "query": "What are auricles?",
+      "gold": "p822",
+      "present_terms": [
+        "what",
+        "are",
+        "auricles"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 6,
+      "baseline_ids": [
+        "p1673",
+        "p1968",
+        "p808",
+        "p1818",
+        "p823",
+        "p921",
+        "p1748",
+        "p1963",
+        "p2043",
+        "p497"
+      ],
+      "shadow_ids": [
+        "p823",
+        "p1748",
+        "p1728",
+        "p318",
+        "p759",
+        "p96"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572681c1dd62a815002e8799",
+      "query": "Where do platycenida live?",
+      "gold": "p826",
+      "present_terms": [
+        "where",
+        "do",
+        "live"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 11,
+      "baseline_ids": [
+        "p1112",
+        "p921",
+        "p1422",
+        "p1713",
+        "p1841",
+        "p751",
+        "p758",
+        "p913",
+        "p924",
+        "p1046"
+      ],
+      "shadow_ids": [
+        "p921",
+        "p1422",
+        "p1713",
+        "p1841",
+        "p751",
+        "p1058",
+        "p1269",
+        "p1314",
+        "p1632",
+        "p1727"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572634a789a1e219009ac56f",
+      "query": "How is packet switching characterized ",
+      "gold": "p866",
+      "present_terms": [
+        "how",
+        "is",
+        "packet",
+        "switching",
+        "characterized"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p872",
+        "p870",
+        "p866",
+        "p871",
+        "p865",
+        "p867",
+        "p868",
+        "p869",
+        "p875",
+        "p873"
+      ],
+      "shadow_ids": [
+        "p872"
+      ],
+      "baseline_rank": 3,
+      "shadow_rank": null,
+      "delta": -1
+    },
+    {
+      "query_id": "57263c78ec44d21400f3dc7d",
+      "query": "WHat does UserDatagram Protocol gaurentee",
+      "gold": "p873",
+      "present_terms": [
+        "what",
+        "does",
+        "protocol"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 7,
+      "baseline_ids": [
+        "p872",
+        "p770",
+        "p873",
+        "p1281",
+        "p1295",
+        "p1416",
+        "p1650",
+        "p1666",
+        "p177",
+        "p189"
+      ],
+      "shadow_ids": [
+        "p872",
+        "p1416",
+        "p219",
+        "p282",
+        "p422",
+        "p453",
+        "p775"
+      ],
+      "baseline_rank": 3,
+      "shadow_rank": null,
+      "delta": -1
+    },
+    {
+      "query_id": "57263c78ec44d21400f3dc7e",
+      "query": "X.25 uses what type network type ",
+      "gold": "p873",
+      "present_terms": [
+        "x",
+        "25",
+        "uses",
+        "what",
+        "type",
+        "network"
+      ],
+      "quorum": 5,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p872",
+        "p1268",
+        "p873",
+        "p881",
+        "p880",
+        "p878",
+        "p177",
+        "p882",
+        "p1053",
+        "p271"
+      ],
+      "shadow_ids": [
+        "p873"
+      ],
+      "baseline_rank": 3,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "572677e7708984140094c723",
+      "query": "What is petrology?",
+      "gold": "p925",
+      "present_terms": [
+        "what",
+        "is",
+        "petrology"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 9,
+      "baseline_ids": [
+        "p2028",
+        "p1281",
+        "p1754",
+        "p2050",
+        "p276",
+        "p872",
+        "p1742",
+        "p2034",
+        "p755",
+        "p1031"
+      ],
+      "shadow_ids": [
+        "p1281",
+        "p2050",
+        "p2034",
+        "p55",
+        "p257",
+        "p846",
+        "p1748",
+        "p2036",
+        "p553"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57267de1f1498d1400e8e195",
+      "query": "What is \"The Gate\"?",
+      "gold": "p960",
+      "present_terms": [
+        "what",
+        "is",
+        "the",
+        "gate"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 3,
+      "baseline_ids": [
+        "p2028",
+        "p1281",
+        "p1754",
+        "p2050",
+        "p276",
+        "p872",
+        "p1742",
+        "p2034",
+        "p755",
+        "p1031"
+      ],
+      "shadow_ids": [
+        "p55",
+        "p1281",
+        "p846"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57269c06708984140094cba1",
+      "query": "Who was the designer of the Oriental Courts?",
+      "gold": "p997",
+      "present_terms": [
+        "who",
+        "was",
+        "the",
+        "designer",
+        "of",
+        "oriental",
+        "courts"
+      ],
+      "quorum": 6,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1449",
+        "p1493",
+        "p1480",
+        "p1460",
+        "p1475",
+        "p1484",
+        "p1498",
+        "p1445",
+        "p1485",
+        "p1497"
+      ],
+      "shadow_ids": [
+        "p997"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": 1,
+      "delta": 1
+    },
+    {
+      "query_id": "5726efdbdd62a815002e95c8",
+      "query": "Who were the creators of the Flintstones?",
+      "gold": "p1069",
+      "present_terms": [
+        "who",
+        "were",
+        "the",
+        "of",
+        "flintstones"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1493",
+        "p1480",
+        "p1497",
+        "p1462",
+        "p1471",
+        "p1475",
+        "p1500",
+        "p1506",
+        "p1449",
+        "p1456"
+      ],
+      "shadow_ids": [
+        "p1512"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57274cac708984140094dbdf",
+      "query": "In August 1994, which Flint, Michigan affiliate did ABC purchase?",
+      "gold": "p1101",
+      "present_terms": [
+        "in",
+        "august",
+        "1994",
+        "which",
+        "flint",
+        "michigan",
+        "affiliate",
+        "did",
+        "abc",
+        "purchase"
+      ],
+      "quorum": 9,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1136",
+        "p1101",
+        "p1143",
+        "p1070",
+        "p1082",
+        "p1103",
+        "p1135",
+        "p1145",
+        "p1077",
+        "p1121"
+      ],
+      "shadow_ids": [
+        "p1101"
+      ],
+      "baseline_rank": 2,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "572812142ca10214002d9d2e",
+      "query": "Who was reintroduced for the 50th Anniversary special?",
+      "gold": "p1473",
+      "present_terms": [
+        "who",
+        "was",
+        "reintroduced",
+        "for",
+        "the",
+        "50th",
+        "anniversary",
+        "special"
+      ],
+      "quorum": 7,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1449",
+        "p1493",
+        "p1484",
+        "p1479",
+        "p1460",
+        "p1480",
+        "p1495",
+        "p1475",
+        "p1496",
+        "p1498"
+      ],
+      "shadow_ids": [
+        "p1484"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572843304b864d190016484b",
+      "query": "Who disliked the affiliate program?",
+      "gold": "p1512",
+      "present_terms": [
+        "who",
+        "disliked",
+        "the",
+        "affiliate",
+        "program"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1493",
+        "p1480",
+        "p1497",
+        "p1475",
+        "p691",
+        "p700",
+        "p1456",
+        "p1457",
+        "p1462",
+        "p1485"
+      ],
+      "shadow_ids": [
+        "p1512"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": 1,
+      "delta": 1
+    },
+    {
+      "query_id": "572914441d04691400779026",
+      "query": "Why was this bill nessecary? ",
+      "gold": "p1613",
+      "present_terms": [
+        "why",
+        "was",
+        "this",
+        "bill"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p997",
+        "p783",
+        "p776",
+        "p779",
+        "p1449",
+        "p781",
+        "p1004",
+        "p1550",
+        "p756",
+        "p850"
+      ],
+      "shadow_ids": [
+        "p756"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57295a116aef051400154d48",
+      "query": "What is floridean?",
+      "gold": "p1677",
+      "present_terms": [
+        "what",
+        "is",
+        "floridean"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 9,
+      "baseline_ids": [
+        "p2028",
+        "p1281",
+        "p1754",
+        "p2050",
+        "p276",
+        "p872",
+        "p1742",
+        "p2034",
+        "p755",
+        "p1031"
+      ],
+      "shadow_ids": [
+        "p1281",
+        "p2050",
+        "p2034",
+        "p55",
+        "p257",
+        "p846",
+        "p1748",
+        "p2036",
+        "p553"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57296fd71d04691400779443",
+      "query": "What are frets?",
+      "gold": "p1707",
+      "present_terms": [
+        "what",
+        "are",
+        "frets"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 5,
+      "baseline_ids": [
+        "p1673",
+        "p1968",
+        "p808",
+        "p1818",
+        "p921",
+        "p1748",
+        "p1963",
+        "p2043",
+        "p497",
+        "p981"
+      ],
+      "shadow_ids": [
+        "p1748",
+        "p1728",
+        "p318",
+        "p759",
+        "p96"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572976791d046914007794b0",
+      "query": "When does photorespiration happen?",
+      "gold": "p1724",
+      "present_terms": [
+        "when",
+        "does",
+        "photorespiration",
+        "happen"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p872",
+        "p1312",
+        "p757",
+        "p1232",
+        "p1470",
+        "p157",
+        "p22",
+        "p399",
+        "p753",
+        "p779"
+      ],
+      "shadow_ids": [
+        "p757"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572976cfaf94a219006aa493",
+      "query": "Where do chloroplasts make amino acids?",
+      "gold": "p1725",
+      "present_terms": [
+        "where",
+        "do",
+        "chloroplasts",
+        "make",
+        "amino",
+        "acids"
+      ],
+      "quorum": 5,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1713",
+        "p1714",
+        "p1670",
+        "p1676",
+        "p1715",
+        "p1725",
+        "p1672",
+        "p1678",
+        "p1272",
+        "p1716"
+      ],
+      "shadow_ids": [
+        "p1725"
+      ],
+      "baseline_rank": 6,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "5733da01d058e614000b63fb",
+      "query": "What tribes supported British?",
+      "gold": "p1987",
+      "present_terms": [
+        "what",
+        "tribes",
+        "supported",
+        "british"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1987",
+        "p1980",
+        "p2022",
+        "p1384",
+        "p1995",
+        "p2000",
+        "p1162",
+        "p1275",
+        "p1380",
+        "p1601"
+      ],
+      "shadow_ids": [
+        "p1987"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    }
+  ],
+  "documents": 2067,
+  "questions_total": 10570,
+  "sampled": 2096,
+  "ineligible_over_20_terms": 14,
+  "eligible": 2082,
+  "quorum_fired": 32,
+  "failing_queries": 912,
+  "failing_shadow_recall_at_10": 0.0021929824561403508,
+  "passing_queries": 1170,
+  "passing_shadow_recall_at_10": 0.9965811965811966,
+  "passing_regressions": 4,
+  "overall_baseline_recall_at_10": 0.5619596541786743,
+  "overall_shadow_recall_at_10": 0.5609990393852066,
+  "delta_recall_at_10_fired": -0.0625,
+  "delta_fired_bootstrap_ci95": [
+    -0.21875,
+    0.09375
+  ],
+  "only_shadow": 2,
+  "only_baseline": 4,
+  "nonfired_identical": 2050,
+  "nonfired_total": 2050,
+  "default_unchanged": 2082,
+  "shadow_p95_ms": 16.165308999916306,
+  "gate": {
+    "fired_at_least_80": false,
+    "baseline_failures_at_least_100": true,
+    "delta_fired_at_least_0_02": false,
+    "bootstrap_ci95_lower_above_0": false,
+    "passing_regressions_at_most_0_5pct": true,
+    "nonfired_identical_all": true,
+    "default_unchanged_all": true,
+    "p95_below_80ms": true
+  },
+  "gate_met": false,
+  "promotion": "blocked: shadow only, default unchanged; promotion needs Lucas's real consenting corpus with judged queries/qrels and his explicit decision",
+  "corpus": {
+    "dataset": "squad-v1.1-dev",
+    "source": "SQuAD v1.1 dev (Rajpurkar et al. 2016)",
+    "source_url": "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json",
+    "license": "CC-BY-SA-4.0",
+    "consent_basis": "public-license",
+    "documents": 2067,
+    "questions": 10570,
+    "archive_bytes": 4854279,
+    "archive_sha256": "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9"
+  }
+}

@@ -1,0 +1,1199 @@
+{
+  "protocol": "raw paired audit of slice2 35 fired, deterministic re-extraction, verdict unchanged",
+  "fired_records": [
+    {
+      "query_id": "56e0b94b7aa994140058e6b7",
+      "query": "When was Nikola Tesla born?",
+      "gold": "p148",
+      "present_terms": [
+        "when",
+        "was",
+        "nikola",
+        "tesla",
+        "born"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p157",
+        "p207",
+        "p185",
+        "p152",
+        "p153",
+        "p194",
+        "p163",
+        "p174",
+        "p200",
+        "p223"
+      ],
+      "shadow_ids": [
+        "p157"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "56e11a16cd28a01900c675b8",
+      "query": "Who served his dinner?",
+      "gold": "p217",
+      "present_terms": [
+        "who",
+        "served",
+        "his",
+        "dinner"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 2,
+      "baseline_ids": [
+        "p1493",
+        "p1448",
+        "p1480",
+        "p1475",
+        "p1497",
+        "p157",
+        "p1466",
+        "p1467",
+        "p1471",
+        "p1481"
+      ],
+      "shadow_ids": [
+        "p1550",
+        "p1186"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "56e7673a37bdd419002c3f57",
+      "query": "Who conducted this survey?",
+      "gold": "p319",
+      "present_terms": [
+        "who",
+        "conducted",
+        "this",
+        "survey"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1493",
+        "p1480",
+        "p1456",
+        "p1497",
+        "p1455",
+        "p1475",
+        "p1500",
+        "p1457",
+        "p1462",
+        "p1467"
+      ],
+      "shadow_ids": [
+        "p1456"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57096c95200fba1400367fbc",
+      "query": "What do some encrypted broadcasts require to view?",
+      "gold": "p497",
+      "present_terms": [
+        "what",
+        "do",
+        "some",
+        "encrypted",
+        "broadcasts",
+        "require",
+        "to",
+        "view"
+      ],
+      "quorum": 7,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p497",
+        "p759",
+        "p1295",
+        "p1824",
+        "p2034",
+        "p752",
+        "p760",
+        "p830",
+        "p96",
+        "p1328"
+      ],
+      "shadow_ids": [
+        "p497"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "5710ed7bb654c5140001fa2b",
+      "query": "When was the Dutch Revolt?",
+      "gold": "p559",
+      "present_terms": [
+        "when",
+        "was",
+        "the",
+        "dutch",
+        "revolt"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p783",
+        "p779",
+        "p559",
+        "p1449",
+        "p776",
+        "p997",
+        "p1550",
+        "p781",
+        "p895",
+        "p1004"
+      ],
+      "shadow_ids": [
+        "p779"
+      ],
+      "baseline_rank": 3,
+      "shadow_rank": null,
+      "delta": -1
+    },
+    {
+      "query_id": "5725ca4389a1e219009abeb8",
+      "query": "When do treaties apply?",
+      "gold": "p747",
+      "present_terms": [
+        "when",
+        "do",
+        "treaties",
+        "apply"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 2,
+      "baseline_ids": [
+        "p747",
+        "p759",
+        "p744",
+        "p2034",
+        "p757",
+        "p758",
+        "p760",
+        "p1312",
+        "p1470",
+        "p157"
+      ],
+      "shadow_ids": [
+        "p757",
+        "p760"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": null,
+      "delta": -1
+    },
+    {
+      "query_id": "572695285951b619008f774c",
+      "query": "What can block a legislation?",
+      "gold": "p754",
+      "present_terms": [
+        "what",
+        "can",
+        "block",
+        "a",
+        "legislation"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p725",
+        "p752",
+        "p754",
+        "p1833",
+        "p746",
+        "p795",
+        "p1281",
+        "p1728",
+        "p1751",
+        "p1959"
+      ],
+      "shadow_ids": [
+        "p754"
+      ],
+      "baseline_rank": 3,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "5726431d271a42140099d7f6",
+      "query": "What are phytoplankton?",
+      "gold": "p809",
+      "present_terms": [
+        "what",
+        "are",
+        "phytoplankton"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 5,
+      "baseline_ids": [
+        "p1673",
+        "p1968",
+        "p808",
+        "p1818",
+        "p921",
+        "p1748",
+        "p1963",
+        "p2043",
+        "p497",
+        "p981"
+      ],
+      "shadow_ids": [
+        "p1748",
+        "p1728",
+        "p318",
+        "p759",
+        "p96"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57264b1ddd62a815002e80a2",
+      "query": "What is the throat called?",
+      "gold": "p815",
+      "present_terms": [
+        "what",
+        "is",
+        "the",
+        "throat",
+        "called"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1281",
+        "p2028",
+        "p2050",
+        "p1742",
+        "p1754",
+        "p276",
+        "p872",
+        "p2034",
+        "p755",
+        "p1031"
+      ],
+      "shadow_ids": [
+        "p1281"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57264cfa708984140094c1c4",
+      "query": "Combs are called what?",
+      "gold": "p816",
+      "present_terms": [
+        "combs",
+        "are",
+        "called",
+        "what"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p921",
+        "p1673",
+        "p1968",
+        "p1271",
+        "p808",
+        "p1818",
+        "p816",
+        "p1238",
+        "p1244",
+        "p1263"
+      ],
+      "shadow_ids": [
+        "p816"
+      ],
+      "baseline_rank": 7,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "572655e5f1498d1400e8dc62",
+      "query": "What is a statocyst?",
+      "gold": "p818",
+      "present_terms": [
+        "what",
+        "is",
+        "a",
+        "statocyst"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 2,
+      "baseline_ids": [
+        "p2028",
+        "p1281",
+        "p1754",
+        "p2050",
+        "p276",
+        "p872",
+        "p1742",
+        "p2034",
+        "p755",
+        "p1031"
+      ],
+      "shadow_ids": [
+        "p2050",
+        "p257"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572658daf1498d1400e8dcad",
+      "query": "What are colloblasts?",
+      "gold": "p820",
+      "present_terms": [
+        "what",
+        "are",
+        "colloblasts"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 8,
+      "baseline_ids": [
+        "p1673",
+        "p1968",
+        "p808",
+        "p820",
+        "p1818",
+        "p921",
+        "p1748",
+        "p1963",
+        "p2043",
+        "p497"
+      ],
+      "shadow_ids": [
+        "p820",
+        "p1748",
+        "p1728",
+        "p318",
+        "p759",
+        "p807",
+        "p830",
+        "p96"
+      ],
+      "baseline_rank": 4,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "57263b1638643c19005ad335",
+      "query": "What supplanted Frame Relay and X.25 ",
+      "gold": "p872",
+      "present_terms": [
+        "what",
+        "supplanted",
+        "frame",
+        "relay",
+        "and",
+        "x",
+        "25"
+      ],
+      "quorum": 6,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p872",
+        "p881",
+        "p1750",
+        "p177",
+        "p880",
+        "p178",
+        "p271",
+        "p272",
+        "p873",
+        "p878"
+      ],
+      "shadow_ids": [
+        "p872"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "57263ea0271a42140099d7c3",
+      "query": "What is  DECnet",
+      "gold": "p876",
+      "present_terms": [
+        "what",
+        "is",
+        "decnet"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 9,
+      "baseline_ids": [
+        "p2028",
+        "p1281",
+        "p1754",
+        "p2050",
+        "p276",
+        "p872",
+        "p1742",
+        "p2034",
+        "p755",
+        "p1031"
+      ],
+      "shadow_ids": [
+        "p1281",
+        "p2050",
+        "p2034",
+        "p55",
+        "p257",
+        "p846",
+        "p1748",
+        "p2036",
+        "p553"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57264228ec44d21400f3dcf9",
+      "query": "Telnet was sold to ",
+      "gold": "p879",
+      "present_terms": [
+        "was",
+        "sold",
+        "to"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 22,
+      "baseline_ids": [
+        "p783",
+        "p1449",
+        "p779",
+        "p776",
+        "p997",
+        "p1550",
+        "p1387",
+        "p207",
+        "p770",
+        "p781"
+      ],
+      "shadow_ids": [
+        "p783",
+        "p779",
+        "p777",
+        "p1449",
+        "p776",
+        "p207",
+        "p781",
+        "p992",
+        "p756",
+        "p1017"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572643de5951261400b5195b",
+      "query": "Who developed DATAPAC",
+      "gold": "p881",
+      "present_terms": [
+        "who",
+        "developed",
+        "datapac"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 4,
+      "baseline_ids": [
+        "p1493",
+        "p1480",
+        "p1497",
+        "p1475",
+        "p1456",
+        "p1457",
+        "p1462",
+        "p1485",
+        "p1492",
+        "p1498"
+      ],
+      "shadow_ids": [
+        "p1494",
+        "p11",
+        "p881",
+        "p1539"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": 3,
+      "delta": 1
+    },
+    {
+      "query_id": "5726446a89cfff1900a8404e",
+      "query": "What did AUSTPAC support ",
+      "gold": "p882",
+      "present_terms": [
+        "what",
+        "did",
+        "austpac",
+        "support"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p2000",
+        "p553",
+        "p882",
+        "p1186",
+        "p1281",
+        "p759",
+        "p776",
+        "p1182",
+        "p1273",
+        "p1295"
+      ],
+      "shadow_ids": [
+        "p553"
+      ],
+      "baseline_rank": 3,
+      "shadow_rank": null,
+      "delta": -1
+    },
+    {
+      "query_id": "57266dd4f1498d1400e8df79",
+      "query": "What are chares?",
+      "gold": "p944",
+      "present_terms": [
+        "what",
+        "are",
+        "chares"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 5,
+      "baseline_ids": [
+        "p1673",
+        "p1968",
+        "p808",
+        "p1818",
+        "p921",
+        "p1748",
+        "p1963",
+        "p2043",
+        "p497",
+        "p981"
+      ],
+      "shadow_ids": [
+        "p1748",
+        "p1728",
+        "p318",
+        "p759",
+        "p96"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57269656708984140094cb01",
+      "query": "When could V&A Dundee?",
+      "gold": "p995",
+      "present_terms": [
+        "when",
+        "could",
+        "v",
+        "a",
+        "dundee"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p779",
+        "p784",
+        "p995",
+        "p783",
+        "p761",
+        "p759",
+        "p775",
+        "p757",
+        "p776",
+        "p1347"
+      ],
+      "shadow_ids": [
+        "p779"
+      ],
+      "baseline_rank": 3,
+      "shadow_rank": null,
+      "delta": -1
+    },
+    {
+      "query_id": "5726a9ff708984140094cd4d",
+      "query": "Who designed the Entrance Hall and Rotunda?",
+      "gold": "p1002",
+      "present_terms": [
+        "who",
+        "designed",
+        "the",
+        "entrance",
+        "hall",
+        "and",
+        "rotunda"
+      ],
+      "quorum": 6,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1493",
+        "p1480",
+        "p1497",
+        "p1475",
+        "p1456",
+        "p1457",
+        "p1462",
+        "p1481",
+        "p1485",
+        "p1492"
+      ],
+      "shadow_ids": [
+        "p1004"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "5726afeb708984140094cddb",
+      "query": "Who designed the new Medieval and Renaissance galleries which opened in 2009?",
+      "gold": "p1004",
+      "present_terms": [
+        "who",
+        "designed",
+        "the",
+        "new",
+        "medieval",
+        "and",
+        "renaissance",
+        "galleries",
+        "which",
+        "opened",
+        "in",
+        "2009"
+      ],
+      "quorum": 11,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1004",
+        "p1493",
+        "p1480",
+        "p1478",
+        "p997",
+        "p1446",
+        "p1471",
+        "p1497",
+        "p1500",
+        "p1447"
+      ],
+      "shadow_ids": [
+        "p1004"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "5727590df1498d1400e8f6b9",
+      "query": "What talk show replaced One Life to Live?",
+      "gold": "p1112",
+      "present_terms": [
+        "what",
+        "talk",
+        "show",
+        "replaced",
+        "one",
+        "life",
+        "to",
+        "live"
+      ],
+      "quorum": 7,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1112",
+        "p1123",
+        "p1096",
+        "p1576",
+        "p2036",
+        "p261",
+        "p301",
+        "p8",
+        "p1012",
+        "p1061"
+      ],
+      "shadow_ids": [
+        "p1112"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "5726a4a9708984140094ccba",
+      "query": "When was Tem\u00fcjin's half-brother Begter killed?",
+      "gold": "p1150",
+      "present_terms": [
+        "when",
+        "was",
+        "temujin",
+        "s",
+        "half",
+        "brother",
+        "begter",
+        "killed"
+      ],
+      "quorum": 7,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1150",
+        "p1156",
+        "p779",
+        "p1449",
+        "p1400",
+        "p783",
+        "p1562",
+        "p1879",
+        "p2005",
+        "p776"
+      ],
+      "shadow_ids": [
+        "p1150"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "5728d63c4b864d1900164f1c",
+      "query": "What was Ghandi's work called?",
+      "gold": "p1277",
+      "present_terms": [
+        "what",
+        "was",
+        "s",
+        "work",
+        "called"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p431",
+        "p783",
+        "p1449",
+        "p776",
+        "p997",
+        "p422",
+        "p779",
+        "p1096",
+        "p1484",
+        "p1879"
+      ],
+      "shadow_ids": [
+        "p422"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57273d8bf1498d1400e8f500",
+      "query": "Infrastructure is often called what?",
+      "gold": "p1303",
+      "present_terms": [
+        "infrastructure",
+        "is",
+        "often",
+        "called",
+        "what"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1281",
+        "p2028",
+        "p2050",
+        "p1742",
+        "p1754",
+        "p276",
+        "p872",
+        "p2034",
+        "p253",
+        "p341"
+      ],
+      "shadow_ids": [
+        "p1281"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "57274b35f1498d1400e8f5d6",
+      "query": "How are erg\u00e4nzungsschulen funded?",
+      "gold": "p1331",
+      "present_terms": [
+        "how",
+        "are",
+        "erganzungsschulen",
+        "funded"
+      ],
+      "quorum": 3,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1331",
+        "p1673",
+        "p1968",
+        "p808",
+        "p1818",
+        "p515",
+        "p921",
+        "p981",
+        "p1963",
+        "p2043"
+      ],
+      "shadow_ids": [
+        "p1331"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "572881022ca10214002da416",
+      "query": "Who were otachi?",
+      "gold": "p1580",
+      "present_terms": [
+        "who",
+        "were",
+        "otachi"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 11,
+      "baseline_ids": [
+        "p1493",
+        "p1480",
+        "p1497",
+        "p1462",
+        "p1471",
+        "p1475",
+        "p1500",
+        "p1506",
+        "p1449",
+        "p1456"
+      ],
+      "shadow_ids": [
+        "p1471",
+        "p1458",
+        "p1461",
+        "p1477",
+        "p1399",
+        "p1391",
+        "p11",
+        "p1580",
+        "p1550",
+        "p103"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": 8,
+      "delta": 1
+    },
+    {
+      "query_id": "57288428ff5b5019007da290",
+      "query": "Who founded the Ming dynasty?",
+      "gold": "p1587",
+      "present_terms": [
+        "who",
+        "founded",
+        "the",
+        "ming",
+        "dynasty"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1571",
+        "p1546",
+        "p1493",
+        "p1547",
+        "p1558",
+        "p1576",
+        "p1480",
+        "p1550",
+        "p1556",
+        "p1585"
+      ],
+      "shadow_ids": [
+        "p1571"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572909ebaf94a219006a9fc7",
+      "query": "Who is the executive power?",
+      "gold": "p1606",
+      "present_terms": [
+        "who",
+        "is",
+        "the",
+        "executive",
+        "power"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1493",
+        "p1480",
+        "p1497",
+        "p1475",
+        "p1456",
+        "p1466",
+        "p1500",
+        "p1467",
+        "p1471",
+        "p1474"
+      ],
+      "shadow_ids": [
+        "p1571"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572963876aef051400154dd4",
+      "query": "What is Plasmodium?",
+      "gold": "p1682",
+      "present_terms": [
+        "what",
+        "is",
+        "plasmodium"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 9,
+      "baseline_ids": [
+        "p2028",
+        "p1281",
+        "p1754",
+        "p2050",
+        "p276",
+        "p872",
+        "p1742",
+        "p2034",
+        "p755",
+        "p1031"
+      ],
+      "shadow_ids": [
+        "p1281",
+        "p2050",
+        "p2034",
+        "p55",
+        "p257",
+        "p846",
+        "p1748",
+        "p2036",
+        "p553"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "5729714daf94a219006aa430",
+      "query": "What are phycobilisomes?",
+      "gold": "p1711",
+      "present_terms": [
+        "what",
+        "are",
+        "phycobilisomes"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 6,
+      "baseline_ids": [
+        "p1673",
+        "p1968",
+        "p808",
+        "p1818",
+        "p921",
+        "p1748",
+        "p1963",
+        "p2043",
+        "p497",
+        "p981"
+      ],
+      "shadow_ids": [
+        "p1673",
+        "p1748",
+        "p1728",
+        "p318",
+        "p759",
+        "p96"
+      ],
+      "baseline_rank": null,
+      "shadow_rank": null,
+      "delta": 0
+    },
+    {
+      "query_id": "572ffa79a23a5019007fcbed",
+      "query": "What pushed up the Pyrenees?",
+      "gold": "p1788",
+      "present_terms": [
+        "what",
+        "pushed",
+        "up",
+        "the",
+        "pyrenees"
+      ],
+      "quorum": 4,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1788",
+        "p1477",
+        "p189",
+        "p336",
+        "p11",
+        "p1133",
+        "p1172",
+        "p1189",
+        "p1277",
+        "p1281"
+      ],
+      "shadow_ids": [
+        "p1788"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "57302ad804bcaa1900d772b1",
+      "query": "What was Zia-ul-Haq's official state ideology?",
+      "gold": "p1879",
+      "present_terms": [
+        "what",
+        "was",
+        "zia",
+        "ul",
+        "haq",
+        "s",
+        "official",
+        "state",
+        "ideology"
+      ],
+      "quorum": 8,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p1879",
+        "p783",
+        "p761",
+        "p1449",
+        "p431",
+        "p776",
+        "p779",
+        "p781",
+        "p784",
+        "p878"
+      ],
+      "shadow_ids": [
+        "p1879"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    },
+    {
+      "query_id": "5733f5264776f419006615a5",
+      "query": "Was the plan formalized?",
+      "gold": "p2002",
+      "present_terms": [
+        "was",
+        "the",
+        "plan"
+      ],
+      "quorum": 2,
+      "quorum_candidate_count": 25,
+      "baseline_ids": [
+        "p1449",
+        "p779",
+        "p783",
+        "p776",
+        "p997",
+        "p1550",
+        "p1004",
+        "p1387",
+        "p2002",
+        "p207"
+      ],
+      "shadow_ids": [
+        "p1004",
+        "p783",
+        "p997",
+        "p1484",
+        "p1576",
+        "p1449",
+        "p756",
+        "p779",
+        "p850",
+        "p1469"
+      ],
+      "baseline_rank": 9,
+      "shadow_rank": null,
+      "delta": -1
+    },
+    {
+      "query_id": "5737804dc3c5551400e51f11",
+      "query": "What force acts between electric charges?",
+      "gold": "p2044",
+      "present_terms": [
+        "what",
+        "force",
+        "acts",
+        "between",
+        "electric",
+        "charges"
+      ],
+      "quorum": 5,
+      "quorum_candidate_count": 1,
+      "baseline_ids": [
+        "p2044",
+        "p2055",
+        "p2051",
+        "p2057",
+        "p2058",
+        "p2063",
+        "p2066",
+        "p2031",
+        "p2034",
+        "p2036"
+      ],
+      "shadow_ids": [
+        "p2044"
+      ],
+      "baseline_rank": 1,
+      "shadow_rank": 1,
+      "delta": 0
+    }
+  ],
+  "summary": {
+    "eligible": 2124,
+    "quorum_fired": 35,
+    "delta_recall_at_10_fired": -0.08571428571428572,
+    "only_shadow": 2,
+    "only_baseline": 5
+  }
+}

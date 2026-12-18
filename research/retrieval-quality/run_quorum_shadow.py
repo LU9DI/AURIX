@@ -27,6 +27,7 @@ _EXPECTED_SHA256 = (
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--path", help="local dev-v1.1.json copy")
+    parser.add_argument("--slice", type=int, default=2)
     args = parser.parse_args()
     if args.path:
         raw = Path(args.path).read_bytes()
@@ -41,7 +42,8 @@ def main() -> None:
         raise SystemExit(
             f"corpus SHA-256 {digest} != pre-registered "
             f"{_EXPECTED_SHA256}; refusing to measure")
-    result = evaluate_quorum_shadow(json.loads(raw.decode("utf-8")))
+    result = evaluate_quorum_shadow(json.loads(raw.decode("utf-8")),
+                               slice_index=args.slice)
     result["corpus"] = {**SQUAD_DEV, "archive_bytes": len(raw),
                         "archive_sha256": digest}
     print(json.dumps(result, indent=2))
