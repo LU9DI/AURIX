@@ -115,3 +115,31 @@ pública não concede permissão de copiar/modificar/redistribuir até
 a licença final ser escolhida e adicionada. Este registro não cria
 direito nem oferta comercial; termos, preços e a licença pública
 final são decisão posterior do mantenedor.
+
+## Intake local (pré-registro 2026-12-18, antes de implementar)
+
+Gap: o validador confere o manifesto declarado, mas nada gerava o
+manifesto a partir dos arquivos locais do mantenedor sem copiar
+conteúdo — passo manual propenso a vazar texto/id e a divergir do
+esquema. Ciclo: `aurix/evaluation/consented_intake.py` lê uma
+declaração JSON local (fontes com base de consentimento + arquivos
+por fonte com categoria/idioma) e emite só o manifesto
+(hashes/shingles/contagem), nunca conteúdo nem caminho de arquivo;
+ids determinísticos por hash de conteúdo+fonte.
+
+Limiar pré-fixado (tudo ou reprova): >=12 testes novos passando;
+manifesto sintético gerado de fixtures rotuladas passa na aritmética
+do validador mas segue `promotion_eligible: false`; sentinela de
+conteúdo e caminho ausentes do manifesto; recusa fail-closed de
+symlink, não-UTF8, arquivo vazio, fonte sem ref (exceto owner),
+base inválida, arquivo fora da raiz declarada e duplicata exata na
+mesma fonte; testes existentes do validador sem regressão; ruff
+limpo. Nenhum corpus real é criado ou alegado por este ciclo.
+
+Resultado do ciclo (2026-12-18): implementado conforme o
+pré-registro acima; 14 testes novos passando localmente (harness
+manual, sem pytest no ambiente; CI é a verificação completa),
+sentinela/caminho ausentes, recusas fail-closed cobertas e
+manifesto sintético segue `promotion_eligible: false`. Veredito:
+limiar atingido localmente, pendente CI verde no PR. Nenhum corpus
+real existe ou é alegado.
