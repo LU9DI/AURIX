@@ -88,6 +88,17 @@ def _validate(source: Any, content_id: Any, title: Any, body: Any,
             not all(isinstance(x, str) and _ID_RE.fullmatch(x)
                     for x in links):
         raise ValueError("content links must be <= 200 local ids")
+    # Lone surrogates pass isinstance/len but explode later, in
+    # fingerprint encoding -- after register/replace/import had
+    # already mutated the index (partial, non-atomic).  Refuse
+    # here, before any caller mutates anything (fault injection,
+    # docs/FAULT_INJECTION.md).
+    try:
+        title.encode("utf-8")
+        body.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError(
+            "content title/body must be valid Unicode text") from None
     return {"source": source, "id": content_id, "title": title,
             "body": body, "links": list(links)}
 
@@ -160,6 +171,18 @@ class ContentIndex:
 
     def sources(self) -> list[str]:
         return sorted({source for source, _ in self._entries})
+
+    def _live_df(self, term: str) -> int:
+        """Document frequency over live entries only.
+
+        Partial in-memory corruption can leave postings pointing
+        at entries that no longer exist; those ghosts must not
+        count as present, rank, or crash search (fault injection,
+        docs/FAULT_INJECTION.md).  Uncorrupted indexes are
+        unaffected: every posting key is a live entry.
+        """
+        return sum(1 for key in self._postings.get(term, {})
+                   if key in self._entries)
 
     def register(self, source: str, content_id: str, *, title: str,
                  body: str, links: list[str] | None = None) -> None:
@@ -236,8 +259,8 @@ class ContentIndex:
         if not isinstance(query, str):
             raise ValueError("query must be text")
         terms = list(dict.fromkeys(_tokens(query)))
-        present = [t for t in terms if self._postings.get(t)]
-        oov = [t for t in terms if not self._postings.get(t)]
+        present = [t for t in terms if self._live_df(t)]
+        oov = [t for t in terms if not self._live_df(t)]
         if not terms:
             status = "empty_query"
         elif not present:
@@ -284,7 +307,7 @@ class ContentIndex:
             raise ValueError("query must have at most 20 unique terms")
         suggestions: dict[str, list[dict[str, Any]]] = {}
         for term in terms:
-            if self._postings.get(term):
+            if self._live_df(term):
                 continue
             if len(term) > 64:
                 suggestions[term] = []
@@ -294,10 +317,14 @@ class ContentIndex:
             for candidate, posting in self._postings.items():
                 if abs(len(candidate) - len(term)) > max_distance:
                     continue
+                live_df = sum(1 for key in posting
+                              if key in self._entries)
+                if not live_df:
+                    continue
                 distance = _edit_distance_capped(
                     term, candidate, max_distance)
                 if distance is not None:
-                    scored.append((distance, -len(posting), candidate))
+                    scored.append((distance, -live_df, candidate))
             scored.sort()
             suggestions[term] = [
                 {"term": candidate, "distance": distance,
@@ -472,14 +499,18 @@ class ContentIndex:
         for p in postings:
             keys &= set(p)
         keys -= exclude
+        keys = {k for k in keys if k in self._entries}
         if not keys and candidates == "relaxed":
             return self._relaxed_fallback(
                 postings, ranking=ranking, exclude=exclude, top=top)
         if ranking in ("idf", "bm25"):
             n = len(self._entries)
             # BM25-style idf (standard, not fixture-tuned).
-            weights = [math.log(1 + (n - len(p) + 0.5)
-                                / (len(p) + 0.5)) for p in postings]
+            weights = []
+            for p in postings:
+                df = sum(1 for k in p if k in self._entries)
+                weights.append(math.log(1 + (n - df + 0.5)
+                                        / (df + 0.5)))
             if ranking == "idf":
                 raw = ((round(sum(w * (1 + math.log(p[k]))
                                    for w, p in zip(weights, postings)), 4),
@@ -519,25 +550,27 @@ class ContentIndex:
         wins under idf/bm25 exactly as it would under AND.
         """
         n = len(self._entries)
-        present = [p for p in postings if p]
+        present = [(p, sum(1 for k in p if k in self._entries))
+                   for p in postings if p]
+        present = [(p, df) for p, df in present if df]
         if not present or not n:
             return []
-        capped = [p for p in present if len(p) * 2 <= n]
+        capped = [p for p, df in present if df * 2 <= n]
         if not capped:
-            capped = [min(present, key=len)]
+            capped = [min(present, key=lambda pd: pd[1])[0]]
         scores: dict[tuple[str, str], float] = {}
         if ranking == "current":
             for p in capped:
                 for k, score in p.items():
-                    if k in exclude:
+                    if k in exclude or k not in self._entries:
                         continue
                     scores[k] = scores.get(k, 0) + score
         elif ranking == "idf":
             for p in capped:
-                weight = math.log(1 + (n - len(p) + 0.5)
-                                  / (len(p) + 0.5))
+                df = sum(1 for k in p if k in self._entries)
+                weight = math.log(1 + (n - df + 0.5) / (df + 0.5))
                 for k, score in p.items():
-                    if k in exclude:
+                    if k in exclude or k not in self._entries:
                         continue
                     scores[k] = scores.get(k, 0.0) + weight * (
                         1 + math.log(score))
@@ -546,10 +579,10 @@ class ContentIndex:
             k1, b = 1.2, 0.75
             norms: dict[tuple[str, str], float] = {}
             for p in capped:
-                weight = math.log(1 + (n - len(p) + 0.5)
-                                  / (len(p) + 0.5))
+                df = sum(1 for k in p if k in self._entries)
+                weight = math.log(1 + (n - df + 0.5) / (df + 0.5))
                 for k, score in p.items():
-                    if k in exclude:
+                    if k in exclude or k not in self._entries:
                         continue
                     norm = norms.get(k)
                     if norm is None:
