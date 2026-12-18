@@ -1,5 +1,8 @@
 # Contributing to AURIX
 
+**External code contributions are closed for now** to keep dual licensing clean. Bug reports and ideas via issues are welcome; please do not submit code/patches/PRs until this changes. Intended model: restrictive public license + paid commercial license; final text after legal validation.
+
+
 Thanks for helping build an open, auditable engineering agent.
 
 - Open an issue before major architectural changes.

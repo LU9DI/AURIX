@@ -363,6 +363,8 @@ See `docs/ARCHITECTURE.md`, `docs/SAFETY.md`, and `CONTRIBUTING.md`.
 
 The **AGPL is recorded as the probable choice** of open-source license, but it is **not applied for now** — the final decision comes at the end. No open-source license file or license declaration in package metadata has been adopted yet; until a license is chosen and added, public visibility does not itself grant permission to copy, modify, or redistribute the code. Earlier commits, releases, copies, and forks may remain subject to terms that applied when they were obtained; removing a license file does not retroactively revoke previously granted rights.
 
+**Dual licensing is the recorded direction** (2026-12-18): a restrictive public license plus a paid commercial license as the alternative for those who cannot or do not want to comply with the public terms. This is a recorded direction, not an applied license — no `LICENSE` file exists yet, no commercial terms or prices are offered, and the final public license (AGPL remains the probable candidate) is decided at the end. See [docs/CONSENTED_CORPUS_VALIDATOR.md](docs/CONSENTED_CORPUS_VALIDATOR.md) for the same record alongside the consented-corpus validator.
+
 ### Sustainability goals (recorded 2026-12-14, not implemented — no billing exists)
 
 Goal: earn **without necessarily charging the end user**. Recorded priority order:
