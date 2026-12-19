@@ -1,0 +1,66 @@
+{
+  "protocol": "quorum diagnosis fixed dev slices 2+3 (spent); slice 4 untouched reserve",
+  "dev_slices": [
+    2,
+    3
+  ],
+  "eligible": 4206,
+  "fired_current": 67,
+  "fired_relaxed": 388,
+  "recall_at_10": {
+    "baseline": 0.5608654303376129,
+    "current_n_minus_1": 0.5596766524013315,
+    "relaxed_n_minus_2": 0.5589633856395625
+  },
+  "hits": {
+    "baseline": 2359,
+    "current_n_minus_1": 2354,
+    "relaxed_n_minus_2": 2351
+  },
+  "wins_vs_baseline": {
+    "current": 4,
+    "relaxed": 49
+  },
+  "regressions_vs_baseline": {
+    "current": 9,
+    "relaxed": 57
+  },
+  "lever": "pruning margin n_present-1 -> max(2, n_present-2); ranking untouched",
+  "promotion_blockers": [
+    "real consented corpus absent: no LGPD consent_basis manifest for Lucas real-use sources",
+    "sealed qrels absent: no sha256_qrels_sealed",
+    "slice 4 reserve not measured; dev result cannot promote"
+  ],
+  "promotion": "blocked",
+  "diagnosis_196_197": {
+    "fired": 67,
+    "wins": 4,
+    "losses": 9,
+    "ties": 54,
+    "losses_pruning": 8,
+    "losses_ordering_or_pruning": 1,
+    "loss_candidate_counts": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      7,
+      25
+    ],
+    "verdict": "pruning"
+  },
+  "corpus": {
+    "dataset": "squad-v1.1-dev",
+    "source": "SQuAD v1.1 dev (Rajpurkar et al. 2016)",
+    "source_url": "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json",
+    "license": "CC-BY-SA-4.0",
+    "consent_basis": "public-license",
+    "documents": 2067,
+    "questions": 10570,
+    "archive_bytes": 4854279,
+    "archive_sha256": "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9"
+  }
+}
