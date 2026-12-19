@@ -921,6 +921,17 @@ The lock is covered by a subprocess-level regression test and uses best-effort d
 Use `aurix --workspace PATH --inspect-operation-lock --json` to inspect the workspace operation lock without deleting or changing it. A reported PID status is advisory only; it does not prove that a lock is stale. Inspect repository and transaction state before any manual cleanup.
 
 
+## Test-speed protocol
+
+`benchmarks/test-speed/` holds the staged test-triage protocol (smoke 1k →
+medium 5k → large 20k, early stop, hash-invalidated synthetic-corpus cache,
+CPU-vs-wall verdicts). `INCONCLUSIVE_HOST` (host stall) retries the same
+stage at most 3 times (pre-fixed cap); exhausted, it becomes the terminal
+`INCONCLUSIVE_HOST_EXHAUSTED` with exit code 3 — a visible CI failure, never
+an infinite retry or a pass/fail of the code. Triage never approves a gate.
+Details: [benchmarks/test-speed/README.md](benchmarks/test-speed/README.md);
+tests: `tests/test_test_speed_protocol.py`.
+
 ## Repository layout (normalized)
 
 The Python package (`aurix/`), tests (`tests/`), project configuration, and CI workflow live at the repository root; the root working tree is the canonical development copy. Research and historical material lives under `research/` (experiments in `research/agent-harnesses/`, `research/coverage-study/`, and `research/patch-lm-lab/`; audit/recovery reports in `research/reports/`). `AURIX-backup-work/` and `AURIX-complete-backup-v0.85.0-2026-10-09.zip` remain at the repository root for now as recovery evidence and historical archives: they are large binary archives, and moving them under `research/` still requires a direct Git push (the API-based tooling used for this reorganization cannot relocate binary files). Nothing was deleted in the reorganization.

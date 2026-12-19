@@ -16,3 +16,4 @@ build/
 
 # checkpoints locais de pesquisa (resume, nao evidencia)
 research/slotfill/.*-checkpoint.jsonl
+benchmarks/test-speed/.cache/
