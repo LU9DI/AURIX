@@ -217,7 +217,8 @@ def run_stage(name: str, n: int, cache_dir: Path, use_cache: bool,
 
     wall_s = time.perf_counter() - wall0
     cpu_s = time.process_time() - cpu0
-    p95 = lambda xs: sorted(xs)[max(0, math.ceil(0.95 * len(xs)) - 1)] if xs else 0.0
+    def p95(xs):
+        return sorted(xs)[max(0, math.ceil(0.95 * len(xs)) - 1)] if xs else 0.0
     result = {
         "stage": name, "n": n, "cache_hit": hit,
         "recall_at_100": round(statistics.mean(recalls), 4) if recalls else 0.0,
