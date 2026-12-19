@@ -18,7 +18,10 @@ are byte-identical).  Only on an empty AND with at least 3 present
 terms: per-term candidates (pool <= 100/term) must match at least
 ``n_present - 1`` distinct terms (configurable ``min_matched``,
 2..n-1), ranked by matched count, summed per-term score, then
-(source, id).  Empty quorum set, non-empty AND, or fewer than 3
+(source, id).  Optional ``fill_with_baseline`` completes a short
+quorum list from the baseline top-limit instead of replacing it
+whole (docs/QUORUM_ADDITIVE_FILL_DEV.md).  Empty quorum set,
+non-empty AND, or fewer than 3
 present terms -> baseline relaxed result, annotated.  Bounded:
 at most 20 distinct query terms, limit 1..100.  Evidence/gate:
 docs/QUORUM_FALLBACK.md; promotion needs a real consenting corpus
@@ -89,17 +92,48 @@ def _analyze(index: Any, query: str, *, ranking: str,
 
 def search_quorum(index: Any, query: str, *, limit: int = 10,
                   ranking: str = "current",
-                  min_matched: int | None = None
+                  min_matched: int | None = None,
+                  fill_with_baseline: bool = False
                   ) -> list[dict[str, Any]]:
-    """Baseline, unless empty AND + quorum candidates exist. Opt-in."""
+    """Baseline, unless empty AND + quorum candidates exist. Opt-in.
+
+    ``fill_with_baseline`` (opt-in, default off = previous behavior
+    byte-identical): when quorum candidates exist but number fewer
+    than ``limit``, remaining slots are filled from the baseline
+    top-``limit`` in baseline order, skipping (source, id) already
+    shown.  Filled hits carry ``baseline_fill=True``; quorum hits
+    ``baseline_fill=False``.  No document outside quorum-top-limit
+    union baseline-top-limit can enter.
+    """
     _validate(query, limit, ranking, min_matched)
+    if type(fill_with_baseline) is not bool:
+        raise ValueError("fill_with_baseline must be a bool")
     state = _analyze(index, query, ranking=ranking,
                      min_matched=min_matched)
     if state["candidates"]:
-        return [{**hit, "quorum_applied": True,
+        hits = [{**hit, "quorum_applied": True,
                  "quorum": state["quorum"],
                  "present_term_count": len(state["present"])}
                 for hit in state["candidates"][:limit]]
+        if not fill_with_baseline:
+            return hits
+        for hit in hits:
+            hit["baseline_fill"] = False
+        if len(hits) < limit:
+            seen = {(h["source"], h["id"]) for h in hits}
+            for hit in index.search(query, limit=limit,
+                                    ranking=ranking):
+                if len(hits) >= limit:
+                    break
+                if (hit["source"], hit["id"]) in seen:
+                    continue
+                seen.add((hit["source"], hit["id"]))
+                hits.append({**hit, "quorum_applied": True,
+                             "quorum": state["quorum"],
+                             "present_term_count":
+                                 len(state["present"]),
+                             "baseline_fill": True})
+        return hits
     hits = index.search(query, limit=limit, ranking=ranking)
     return [{**hit, "quorum_applied": False,
              "quorum": state["quorum"],

@@ -1,0 +1,60 @@
+{
+  "protocol": "quorum additive fill fixed dev slices 2+3 (spent); slice 4 untouched reserve",
+  "dev_slices": [
+    2,
+    3
+  ],
+  "eligible": 4206,
+  "fired": 67,
+  "filled_queries": 61,
+  "filled_slots": 468,
+  "recall_at_10": {
+    "baseline": 0.5608654303376129,
+    "current_replace": 0.5596766524013315,
+    "additive_fill": 0.5615786970993818
+  },
+  "hits": {
+    "baseline": 2359,
+    "current_replace": 2354,
+    "additive_fill": 2362
+  },
+  "wins_vs_baseline": {
+    "current": 4,
+    "additive": 4
+  },
+  "regressions_vs_baseline": {
+    "current": 9,
+    "additive": 1
+  },
+  "lever": "quorum candidates first, fill remaining slots from baseline top-limit; margin/ranking untouched",
+  "threshold_preregistered": {
+    "min_net_hits_vs_baseline": 1,
+    "must_beat_current": true,
+    "max_regressions_vs_baseline": 4,
+    "min_wins_vs_baseline": 4
+  },
+  "checks": {
+    "net_hits_vs_baseline": 3,
+    "beats_current": true,
+    "regressions_ok": true,
+    "wins_ok": true
+  },
+  "verdict": "dev_pass",
+  "promotion_blockers": [
+    "real consented corpus absent: no LGPD consent_basis manifest for Lucas real-use sources",
+    "sealed qrels absent: no sha256_qrels_sealed",
+    "slice 4 reserve not measured; dev result cannot promote"
+  ],
+  "promotion": "blocked",
+  "corpus": {
+    "dataset": "squad-v1.1-dev",
+    "source": "SQuAD v1.1 dev (Rajpurkar et al. 2016)",
+    "source_url": "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json",
+    "license": "CC-BY-SA-4.0",
+    "consent_basis": "public-license",
+    "documents": 2067,
+    "questions": 10570,
+    "archive_bytes": 4854279,
+    "archive_sha256": "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9"
+  }
+}
