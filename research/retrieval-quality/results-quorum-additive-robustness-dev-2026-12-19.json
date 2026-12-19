@@ -1,0 +1,118 @@
+{
+  "protocol": "additive fill robustness, spent dev slices 2+3; slice 4 untouched reserve",
+  "dev_slices": [
+    2,
+    3
+  ],
+  "overall": {
+    "eligible": 4206,
+    "fired": 67,
+    "hits": {
+      "baseline": 2359,
+      "current": 2354,
+      "additive": 2362
+    },
+    "net_additive_vs_baseline": 3,
+    "wins_additive": 4,
+    "regressions_additive": 1,
+    "regressions_current": 9
+  },
+  "per_slice": {
+    "2": {
+      "eligible": 2124,
+      "fired": 35,
+      "hits": {
+        "baseline": 1189,
+        "current": 1186,
+        "additive": 1190
+      },
+      "net_additive_vs_baseline": 1,
+      "wins_additive": 2,
+      "regressions_additive": 1,
+      "regressions_current": 5
+    },
+    "3": {
+      "eligible": 2082,
+      "fired": 32,
+      "hits": {
+        "baseline": 1170,
+        "current": 1168,
+        "additive": 1172
+      },
+      "net_additive_vs_baseline": 2,
+      "wins_additive": 2,
+      "regressions_additive": 0,
+      "regressions_current": 4
+    }
+  },
+  "bootstrap_additive_vs_baseline": {
+    "observed_net": 3,
+    "discordant_pos": 4,
+    "discordant_neg": 1,
+    "p_delta_gt_0": 0.8756,
+    "ci95_net_hits": [
+      -1,
+      8
+    ],
+    "resamples": 10000,
+    "seed": 20261219
+  },
+  "bootstrap_additive_vs_current": {
+    "observed_net": 8,
+    "discordant_pos": 8,
+    "discordant_neg": 0,
+    "p_delta_gt_0": 0.9996,
+    "ci95_net_hits": [
+      3,
+      14
+    ],
+    "resamples": 10000,
+    "seed": 20261219
+  },
+  "permuted_control": {
+    "hits": 2355,
+    "net_vs_baseline": -4,
+    "additive_minus_permuted": 7,
+    "seed": 20261219
+  },
+  "invariant_failures": {
+    "nonfired_differs": 0,
+    "duplicates": 0,
+    "outside_union": 0
+  },
+  "loo_min_net_vs_baseline": 2,
+  "threshold_preregistered": {
+    "per_slice_min_net_vs_baseline": 0,
+    "bootstrap_min_p_additive_gt_baseline": 0.8,
+    "bootstrap_min_p_additive_gt_current": 0.99,
+    "permuted_max_net_vs_baseline": 0,
+    "min_additive_minus_permuted_hits": 3,
+    "loo_min_net_vs_baseline": 2
+  },
+  "checks": {
+    "per_slice_net_ok": true,
+    "bootstrap_vs_baseline_ok": true,
+    "bootstrap_vs_current_ok": true,
+    "permuted_control_ok": true,
+    "invariants_ok": true,
+    "loo_ok": true
+  },
+  "verdict": "robust_dev_signal",
+  "promotion": "blocked",
+  "promotion_blockers": [
+    "real consented corpus absent: no LGPD consent_basis manifest for Lucas real-use sources",
+    "sealed qrels absent: no sha256_qrels_sealed",
+    "slice 4 reserve not measured; dev result cannot promote"
+  ],
+  "corpus": {
+    "dataset": "squad-v1.1-dev",
+    "source": "SQuAD v1.1 dev (Rajpurkar et al. 2016)",
+    "source_url": "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json",
+    "license": "CC-BY-SA-4.0",
+    "consent_basis": "public-license",
+    "documents": 2067,
+    "questions": 10570,
+    "archive_bytes": 4854279,
+    "archive_sha256": "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9"
+  }
+}
