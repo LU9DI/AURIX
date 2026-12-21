@@ -1,0 +1,94 @@
+{
+  "corpus": "publico-tecnico-pt-br",
+  "date": "2026-12-21",
+  "promotion_eligible": false,
+  "promotion_reason": "corpus público + queries known-item de heading não são uso real (spec §1); coleta shadow/âncora, sem promoção",
+  "sources": [
+    {
+      "source": "kubernetes-pt-br",
+      "repo": "kubernetes/website",
+      "commit": "d10165c25f39a0f549dd7a7ec09b84fd7c6dab0d",
+      "license": "CC-BY-4.0",
+      "license_file": "LICENSE"
+    },
+    {
+      "source": "vue-docs-pt",
+      "repo": "vuejs-translations/docs-pt",
+      "commit": "782d14bbeb375e1877f02a0562e7d89644b89021",
+      "license": "CC-BY-4.0",
+      "license_file": "LICENSE"
+    },
+    {
+      "source": "react-docs-pt-br",
+      "repo": "reactjs/pt-br.react.dev",
+      "commit": "7e227ae25c28043dd45069c62b8be1d643671abf",
+      "license": "CC-BY-4.0",
+      "license_file": "LICENSE-DOCS.md"
+    },
+    {
+      "source": "nodejs-docs-pt-br",
+      "repo": "nodejs/nodejs.org",
+      "commit": "21d5dd04a17fa5394b2b826e1ccc7033a1f171e9",
+      "license": "MIT",
+      "license_file": "LICENSE"
+    },
+    {
+      "source": "nodejs-docs-en",
+      "repo": "nodejs/nodejs.org",
+      "commit": "21d5dd04a17fa5394b2b826e1ccc7033a1f171e9",
+      "license": "MIT",
+      "license_file": "LICENSE"
+    },
+    {
+      "source": "kubernetes-en",
+      "repo": "kubernetes/website",
+      "commit": "d10165c25f39a0f549dd7a7ec09b84fd7c6dab0d",
+      "license": "CC-BY-4.0",
+      "license_file": "LICENSE"
+    }
+  ],
+  "pages_fetched": {
+    "kubernetes-pt-br": 248,
+    "vue-docs-pt": 99,
+    "react-docs-pt-br": 183,
+    "nodejs-docs-pt-br": 7,
+    "nodejs-docs-en": 9,
+    "kubernetes-en": 400
+  },
+  "counters": {
+    "chunks_scanned": 7539,
+    "excluded_tokens": 1641,
+    "excluded_email": 10,
+    "excluded_duplicate": 30,
+    "excluded_not_pt": 10,
+    "kept": 5848
+  },
+  "documents": 5848,
+  "documents_by_source": {
+    "kubernetes-en": 2803,
+    "kubernetes-pt-br": 1184,
+    "nodejs-docs-en": 11,
+    "nodejs-docs-pt-br": 9,
+    "react-docs-pt-br": 1148,
+    "vue-docs-pt": 693
+  },
+  "documents_sha256": "67396508b7b6c6782ebc9af922b0fd4b2f7b8b9dfc51cd9c0b0622edccbbe582",
+  "queries": 1124,
+  "dev_n": 524,
+  "heldout_n": 600,
+  "dev_min_met": true,
+  "heldout_min_met": true,
+  "pool_top10_rows": 11231,
+  "folha_rows": 11231,
+  "anchor_queries": 20,
+  "anchor_rows": 200,
+  "judgments_invented": 0,
+  "good_views": {
+    "reference": "Balestriero & LeCun, arXiv:2610.39302; braco shadow futuro PR #201, fora da validacao atual",
+    "by_type": {
+      "codigo+doc": 2793,
+      "doc+resumo": 5848,
+      "pt+en-candidato": 5848
+    }
+  }
+}
