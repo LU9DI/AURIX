@@ -1,7 +1,21 @@
 # Plano de coleta de qrels reais (dev ≥300 / held-out ≥600)
 
 Estado: ferramenta pronta (`coleta.py`), **zero julgamentos coletados**.
-Nenhum dado é inventado; sem fonte+juiz definidos por Lucas, não há coleta.
+Nenhum dado é inventado.
+
+## Decisões de Lucas (2026-12-21) e corpus montado
+- **Fonte**: corpus público técnico com licença clara, incluindo PT-BR
+  (`corpus_tecnico.py`, fontes pinadas por commit; agregado em
+  `corpus_tecnico_agregado.json`). Corpus/manifesto/folhas ficam
+  **fora do repo** (spec §3); aqui só código + agregado sem texto.
+- **Pool top-10**, Lucas julga amostra âncora/held-out na folha cega;
+  modelo não julga held-out sozinho.
+- Queries são known-item derivadas de headings PT — calibração/coleta
+  shadow, **não** uso real nem evidência de promoção (spec §1).
+- Pares "good views" marcados no manifesto local (doc+resumo,
+  código+doc, PT+EN candidato) p/ futuro braço shadow JEPA pequeno
+  (PR #201; Balestriero & LeCun, arXiv:2610.39302 — alinhamento de
+  representação, não capacidade geral), fora da validação atual.
 
 ## Aritmética (split 33/67 de `selar.py`)
 - Para dev ≥300 **e** held-out ≥600 no split por hash: coletar **~910–950
