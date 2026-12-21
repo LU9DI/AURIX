@@ -130,7 +130,8 @@ def ingerir(folhas):
 
 
 def _load_jsonl(path):
-    return [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    return [json.loads(linha) for linha in open(path, encoding="utf-8")
+            if linha.strip()]
 
 
 if __name__ == "__main__":
