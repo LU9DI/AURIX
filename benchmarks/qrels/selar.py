@@ -8,7 +8,9 @@ dois lados, e re-rodar não muda a partição. Julgamentos graduados 0-3.
 Gate de promoção (registrado, não aplicado aqui): delta nDCG@10 >=+0,010
 com IC95 inferior >0 no held-out, RSS <=0,4 GiB, recall exato.
 """
-import hashlib, json, sys
+import hashlib
+import json
+import sys
 from collections import Counter
 
 DEV_MIN, HELDOUT_MIN = 300, 600
