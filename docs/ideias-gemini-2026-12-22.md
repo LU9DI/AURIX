@@ -37,3 +37,10 @@ sketch32 (recall 0,995, 8,2×) + recentes/H2O (ΔNLL +0,019): contexto quente ex
 
 ## Alavancas recall inicial (dentro/fora núcleo)
 Ponte bilíngue/glossário estático (<5 MB, <1 ms — mas 0 cross-lingual, não priorizar), pool mais largo top-50/100, embedding estático multilingual (Model2Vec atual inglês 8/30), múltiplas sub-queries entrada (alto IDF, sem stopwords, sinônimo/tradução) com união.
+
+## Atualização 2026-12-22 — hierárquico, superados e falsificação
+- Índice hierárquico completo: título → seção → bloco, com ponteiro para pai **e irmãos**.
+- **Superado:** chunking cego (flat blind chunking).
+- Trava de 0,4 GiB CPU-only vale **só** para o núcleo determinístico rápido, não para a camada semântica completa.
+- **Falsificação 2026-12-22:** multi-sub-queries (47/60 screening) NÃO replicaram no split cego (oracle +1, top-10 empatou em 9/60) — heurística de sub-query descartada, parar de tunar. Teste sketch também deu FAIL, fora da fila.
+- Atacar erros com índice hierárquico + camada semântica real.
