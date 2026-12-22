@@ -1,5 +1,4 @@
 import sys, unittest
-sys.path.insert(0, "aurix-shadow-pr")
 from aurix.evaluation.semantic_shadow import SemanticShadow, shadow_enabled, guard_reason, MAX_QUERY_CHARS
 ON={"AURIX_SEMANTIC_SHADOW":"1"}
 class T(unittest.TestCase):
