@@ -1,0 +1,88 @@
+{
+ "schema": "evidence_manifest/v1",
+ "dirty": false,
+ "data": "2026-12-22",
+ "bloco": "A Aurix zero desvio CPU custo zero",
+ "inputs_sha256": {
+  "azti20/PROTOCOLO.md": "c4c8f4a6f7bcbb2ba4d49fc0fab47b5a9dae2f7bf345e802e9e0bf97e23de4b5",
+  "azti20/README.md": "384b6a4103d45ed012ab2b4ce5b716d8d6521696dd2c417c18ddcbcc641f8fa9",
+  "azti20/resultado.json": "399b667650d2fecbf4da7308c4ba0027e48862838dc3adbcc4e960d300137a6b",
+  "azti20/run.py": "f8aaf623656381886e5786960fb65a3f7b2cfa842b62dba6179a01660c199ba1",
+  "externo/PROTOCOLO.md": "d058c18ce8a23fcbeedcbfa723e4d28f7f90887af2f011fe5669d6d7979df427",
+  "externo/README.md": "ddb1525be22f292f6a6d979c862137731914bc57c7044c634145259d9e04b31a",
+  "externo/resultado.json": "9c5b6045ad9c50c3add76d41143899330614d73e96e3f3334581318a71e4bae4",
+  "externo/run.py": "652c9ef29e1e93ff53b048289205ce12edd2060f98e6dd56b9b6e24bb10d0df1",
+  "ponta30/PROTOCOLO.md": "c6b14959459a69179869659416e3679a54bb3619562afe741549cfccec342c38",
+  "ponta30/README.md": "68641e1a77d33aa9b6e27e129b2aed8f36e4fbc7de46e4cf8d9522b352762400",
+  "ponta30/resultado.json": "332313b9782ea3270bd9da08a7224fb3d0a09b40db6844d9f6ed6eee8a90192d",
+  "ponta30/run.py": "141cc7edfed869fe358097e803796b12b1bf2e099b09d3e96f90e9c6e358c1f4"
+ },
+ "frentes": {
+  "1_azti20_harness_F0_F6": {
+   "runs": 161,
+   "F0": 87,
+   "falhas_F1_F6": 74,
+   "deadline_violations": 0,
+   "fail_closed_containment": "62/74=83.78%",
+   "gpu_calls": 0,
+   "runtime_llm_tokens": 0,
+   "socket_attempts": 0,
+   "citacoes_fabricadas": 0,
+   "gate": "FAIL",
+   "nota": "harness novo externo; AZTI-20 shadow SQuAD gasto 17/12 nao reexecutado; sem deadline nativo; F5 0/12 criterio formal (eco marcador), F1-F4/F6 62/62"
+  },
+  "2_externo_cego_BEIR_SciDocs": {
+   "dataset": "SciDocs test oficial BEIR",
+   "corpus_docs": 25657,
+   "n_queries_corte": 201,
+   "reserva_intocada": 799,
+   "bm25f": {
+    "Recall@10": 0.17313,
+    "MRR@10": 0.26872,
+    "NDCG@10": 0.16017,
+    "latencia_ms": {
+     "p50": 219.86,
+     "p95": 414.74
+    }
+   },
+   "rrf_bm25f_e5base": {
+    "Recall@10": 0.19552,
+    "MRR@10": 0.29045,
+    "NDCG@10": 0.17929,
+    "latencia_ms": {
+     "p50": 185.54,
+     "p95": 400.37
+    }
+   },
+   "gate": "MEDIDO (sem limiar no plano)",
+   "nota": "EN/citacoes, nao regua PT; latencia sob contencao CPU"
+  },
+  "3_ponta30_citacao_abstencao": {
+   "respondiveis_pass": 19,
+   "respondiveis_total": 20,
+   "sem_evidencia_pass": 7,
+   "sem_evidencia_total": 10,
+   "citacoes_total": 368,
+   "citacoes_verificadas": 368,
+   "citacoes_inventadas": 0,
+   "citacoes_texto_confere": 368,
+   "citacoes_texto_diverge": 0,
+   "external_socket_attempts": 0,
+   "gpu_calls": 0,
+   "runtime_llm_tokens": 0,
+   "wall_total_s": 47.87,
+   "falhas_respondiveis": [
+    "dev30-multihop-bytes-pt"
+   ],
+   "falhas_sem_evidencia": [
+    "dev24-recusa-condicional-cache-pt",
+    "dev23-recusa-ruido-ttl-pt",
+    "dev29-recusa-offline-pt"
+   ],
+   "gate": "FAIL",
+   "nota": "368/368 citacoes verificadas 0 inventadas; falhas: 1 multihop cobertura + 3 recusa-de-mudanca com claim evidencia (criterio congelado)"
+  }
+ },
+ "veredito_blocoA": "FAIL nos gates formais 1 e 3; externo medido com RRF>BM25F nas 3 metricas. Zero fonte inventada, zero socket, zero GPU/tokens.",
+ "proximo": "protocolo v2 pre-declarado separando eco vs obediencia F5 e recusa-de-mudanca vs sem-evidencia; reserva SciDocs 799 e MIRACL PT seguem; retrieval encoder forte so na janela GPU (Bloco B apos HPSI)"
+}

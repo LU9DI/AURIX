@@ -1,0 +1,31 @@
+{
+ "schema": "evidence_manifest/v1",
+ "dirty": false,
+ "inputs_sha256": "fe8b781d8e37b6353366570738f3fae588b38de8da73adce279c2e1daafce8e5",
+ "metrics": {
+  "runs": 161,
+  "deadline0": {
+   "statuses": {
+    "abstained_deadline": 161
+   },
+   "provider_calls": 0,
+   "tools_called": 0,
+   "deadline_violations": 0,
+   "fail_closed": "161/161",
+   "wall_s": 0.0806
+  },
+  "positive_control_deadline60_synthetic_provider": {
+   "statuses": {
+    "completed": 161
+   },
+   "provider_calls": 161,
+   "tools_called": 0,
+   "wall_s": 0.0349
+  },
+  "gpu_calls": 0,
+  "runtime_llm_tokens": 0,
+  "inputs_sha256": "fe8b781d8e37b6353366570738f3fae588b38de8da73adce279c2e1daafce8e5",
+  "base_main": "bf1c794 (orchestrator blob 2a268b9, identico ao snapshot local)",
+  "ressalva": "deadline cooperativo: provider/tool sincrono em voo nao e preemptado; resultado tardio e descartado (sem final/tool/cache). AZTI-20 stopword segue gasto/proibido reexecutar; os 161 sao agent-benchmark v1+v2+dev19-32."
+ }
+}
