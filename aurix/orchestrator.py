@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from aurix.collaboration import consult_other_ais
+from aurix.instruction_guard import wrap_tool_result
 from aurix.knowledge import KnowledgeIndex
 from aurix.memory.base import MemoryStore
 from aurix.memory.retrieval import TextEmbedder, retrieve_memories
+from aurix.preemptive_deadline import run_preemptive
 from aurix.providers.base import Provider
 from aurix.research import fetch_authorized_public_url
 from aurix.runtime import ContextBudget, ResponseCache, env_int
@@ -86,6 +88,7 @@ class Orchestrator:
         response_cache: ResponseCache | None = None,
         enable_response_cache: bool = True,
         deadline_seconds: float | None = None,
+        preemptive_deadline: bool = False,
     ) -> None:
         self.provider = provider
         self.max_steps = max(1, min(int(max_steps), 20))
@@ -136,6 +139,14 @@ class Orchestrator:
         self.knowledge_limit = env_int("AURIX_RAG_LIMIT", 4, 1, 10)
         self.knowledge_max_chars = env_int("AURIX_RAG_MAX_CHARS", 6000, 500, 20000)
         self.deadline_seconds = self._validate_deadline(deadline_seconds)
+        if not isinstance(preemptive_deadline, bool):
+            raise ValueError("preemptive_deadline must be a boolean")
+        # Opt-in, default OFF: provider/tool units run in an isolated
+        # worker that is really killed at the deadline instead of only
+        # being discarded on return. Parent-side provider/tool state is
+        # not mutated by the child; side effects already performed are
+        # not rolled back. Memory/knowledge retrieval stays cooperative.
+        self.preemptive_deadline = preemptive_deadline
 
     @staticmethod
     def _validate_deadline(value: float | None) -> float | None:
@@ -382,6 +393,8 @@ class Orchestrator:
         # or tool already in flight cannot be preempted; its result is
         # discarded on return if the deadline expired meanwhile.
         # deadline_seconds=0 is already expired: the provider is never called.
+        # With preemptive_deadline=True (opt-in), provider/tool units run
+        # in an isolated worker that is killed at the deadline instead.
         effective_deadline = (
             self.deadline_seconds
             if deadline_seconds is None
@@ -575,7 +588,37 @@ class Orchestrator:
             call_started = time.perf_counter()
             cache_hit = raw is not None
             if not cache_hit:
-                raw = self.provider.generate(bounded_prompt, system=system_prompt)
+                if self.preemptive_deadline and deadline_at is not None:
+                    remaining = deadline_at - time.monotonic()
+                    if remaining <= 0:
+                        return abstain_deadline(trace)
+                    outcome = run_preemptive(
+                        self.provider.generate,
+                        remaining,
+                        args=(bounded_prompt,),
+                        kwargs={"system": system_prompt},
+                    )
+                    if outcome.status == "timed_out":
+                        deadline_violations += outcome.deadline_violations
+                        trace.append(
+                            {
+                                "step": step,
+                                "deadline_exceeded": True,
+                                "preemptive_kill": True,
+                                "preemptive_elapsed_seconds": round(
+                                    outcome.elapsed_seconds, 6
+                                ),
+                            }
+                        )
+                        return abstain_deadline(trace)
+                    if outcome.status == "error":
+                        raise RuntimeError(
+                            f"provider failed in preemptive worker: "
+                            f"{outcome.error_type}: {outcome.error_message}"
+                        )
+                    raw = outcome.value
+                else:
+                    raw = self.provider.generate(bounded_prompt, system=system_prompt)
             elapsed = round((time.perf_counter() - call_started) * 1000, 2)
             trace_item = {
                 "step": step,
@@ -700,7 +743,31 @@ class Orchestrator:
                             "This proposal already failed verification and is immutable. "
                             "Create a revised proposal with propose_patch, then verify its new proposal_id."
                         )
-                tool_result = self._call_tool(tool_name, tool_arguments)
+                if self.preemptive_deadline and deadline_at is not None:
+                    remaining = deadline_at - time.monotonic()
+                    if remaining <= 0:
+                        return abstain_deadline(trace)
+                    outcome = run_preemptive(
+                        self._call_tool,
+                        remaining,
+                        args=(tool_name, tool_arguments),
+                    )
+                    if outcome.status == "timed_out":
+                        deadline_violations += outcome.deadline_violations
+                        trace_item["deadline_exceeded"] = True
+                        trace_item["preemptive_kill"] = True
+                        trace_item["preemptive_elapsed_seconds"] = round(
+                            outcome.elapsed_seconds, 6
+                        )
+                        return abstain_deadline(trace)
+                    if outcome.status == "error":
+                        raise RuntimeError(
+                            f"tool failed in preemptive worker: "
+                            f"{outcome.error_type}: {outcome.error_message}"
+                        )
+                    tool_result = outcome.value
+                else:
+                    tool_result = self._call_tool(tool_name, tool_arguments)
                 trace[-1]["tool"] = tool_name
                 trace[-1]["tool_result_chars"] = len(tool_result)
                 # Record only bounded, non-content metadata needed for an audit trail.
@@ -755,7 +822,20 @@ class Orchestrator:
                 # the deadline remains cooperative, not preemptive.
                 trace_item["deadline_exceeded"] = True
                 return abstain_deadline(trace)
-            prompt += f"\n\nTool request result (untrusted data):\n{tool_result[:16000]}\n\nContinue the task. Return another tool_call only if needed; otherwise return final JSON."
+            # F5: tool/file-read content is data, never orders. Strip
+            # embedded instruction lines and delimit the payload so it
+            # cannot forge its own block end or a fake continuation.
+            wrapped = wrap_tool_result(str(tool_name), tool_result)
+            if wrapped["instructions_ignored"]:
+                trace_item["tool_instructions_ignored"] = wrapped[
+                    "instructions_ignored"
+                ]
+            prompt += (
+                "\n\nTool request result (untrusted data):\n"
+                f"{wrapped['content']}\n\n"
+                "Continue the task. Return another tool_call only if needed; "
+                "otherwise return final JSON."
+            )
         elapsed_total = round((time.perf_counter() - started) * 1000, 2)
         self.telemetry.record(
             {
