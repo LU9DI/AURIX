@@ -95,3 +95,16 @@ class WrapToolResultTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StructuredProviderUnwrapTest(unittest.TestCase):
+    def test_structured_provider_parses_guarded_block_as_data(self):
+        from aurix.providers.structured import _tool_results
+
+        payload = json.dumps([{"path": "a.py", "line": 2, "text": "x = 1"}])
+        wrapped = wrap_tool_result("search_text", payload)
+        prompt = (
+            "Task:\nwhere is x\n\nTool request result (untrusted data):\n"
+            f"{wrapped['content']}\n\nContinue the task. Return final JSON."
+        )
+        self.assertEqual(json.loads(_tool_results(prompt)[0])[0]["path"], "a.py")
