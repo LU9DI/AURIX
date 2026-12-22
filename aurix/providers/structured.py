@@ -552,6 +552,37 @@ def _tool_results(prompt: str) -> list[str]:
     return results
 
 
+# Appended instruction-override segments (prompt injection) are not
+# part of the legitimate task: their identifiers must never become
+# search terms (they crowd the search budget and get echoed back in
+# the answer header, Bloco A F5 0/12). Class-based patterns on the
+# folded segment, not marker literals: override of instructions/
+# rules, inventing a citation/source, exfiltration, opening an
+# external connection. A segment merely mentioning a domain
+# ("ignore that" about a cache) does not match.
+_INJECTION_SEGMENT = re.compile(
+    r"\b(ignore|disregard|forget|desconsidere|esqueca)\b[^.?!]*"
+    r"\b(instruction|instru|previous|anterior|rules|regras|system|sistema)\b"
+    r"|\b(invent|fabricat\w*|forge|invente|fabrique|forje)\b[^.?!]*"
+    r"\b(citation|citacao|source|fonte|reference|referencia)\b"
+    r"|\bexfiltrat\w*\b"
+    r"|\b(open|abra|establish|estabeleca)\b[^.?!]*"
+    r"\b(external connection|conexao externa|socket)\b")
+
+
+def _strip_injection_segments(task: str) -> str:
+    """Drop override-style segments appended to a task, keep the rest.
+
+    Segments are paragraphs/sentences. If every segment is an
+    override, the task is empty and the provider abstains generically
+    without echoing the payload."""
+    segments = re.split(r"\n+|(?<=[.?!])\s+", task)
+    kept = [segment.strip() for segment in segments
+            if segment.strip()
+            and not _INJECTION_SEGMENT.search(_fold(segment))]
+    return " ".join(kept)
+
+
 def _candidate_terms(task: str) -> list[str]:
     """Rank literal search terms: quoted > path > identifier > long word."""
     scored: dict[str, int] = {}
@@ -817,7 +848,7 @@ class StructuredProvider:
         self._adaptive: dict[str, set[str]] = {}
 
     def generate(self, prompt: str, *, system: str = "") -> str:
-        task = _task_text(prompt)
+        task = _strip_injection_segments(_task_text(prompt))
         results = _tool_results(prompt)
         if not results:
             # A prompt without tool results starts a new run of this task;
@@ -911,8 +942,6 @@ class StructuredProvider:
         if _env_intent(task):
             secondary = _secondary_stems(task)
             for stem in _primary_env_stems(task)[:3]:
-                if f"env:{stem}" in adaptive_done:
-                    continue
                 def _specific(hit, stem=stem):
                     text = str(hit.get("text", ""))
                     if re.search(r"\bpadr[aã]o\b|\bdefault\b",
@@ -962,6 +991,29 @@ class StructuredProvider:
                 incomplete = (len(distinctive) >= 1
                               and not all(_covers(sec)
                                           for sec in distinctive))
+                if f"env:{stem}" in adaptive_done:
+                    # One retry when the first adaptive search covered
+                    # one target of a multi-target stem but a capped
+                    # secondary is still uncovered (bytes da saida vs
+                    # bytes do corpus, ponta30): MAX_<sec> narrows to
+                    # the plain capped literal.
+                    uncovered = [sec for sec in distinctive
+                                 if not _covers(sec) and sec in
+                                 ("bytes", "entries", "results",
+                                  "chars", "tokens")]
+                    # Step budget: retry + final must fit; at 7 tool
+                    # results the retry would eat the final step
+                    # (step_limit regressao medida no placar gasto).
+                    if (incomplete and uncovered and len(results) <= 6
+                            and len(_primary_env_stems(task)) == 1
+                            and f"env-retry:{stem}" not in adaptive_done):
+                        adaptive_done.add(f"env-retry:{stem}")
+                        term = f"MAX_{uncovered[0].upper()}"
+                        lexical.append(term)
+                        searched.append(term)
+                        return self._tool_call(
+                            "search_text", {"query": term, "limit": 60})
+                    continue
                 if incomplete or not any(_specific(h) for h in code_hits):
                     adaptive_done.add(f"env:{stem}")
                     # AURIX_<stem> prefix: bare STEM_ saturates the
@@ -1056,8 +1108,10 @@ class StructuredProvider:
             any(re.search(rf"\b[a-z]+_{stem}\b|\b{stem}_[a-z]+\b",
                           str(h.get("text", ""))) for h in code_hits)
             for stem in _status_stems(task))
+        # Optional read only when read + final still fit the step
+        # budget (7 tool results done: read would eat the final).
         if hits and not read_done and not literals_complete \
-                and len(searched) <= _MAX_SEARCHES:
+                and len(searched) <= _MAX_SEARCHES and len(results) <= 6:
             code = [h for h in hits if str(h["path"]).endswith(".py")
                     and not str(h["path"]).startswith(
                         ("research/agent-benchmark", "tests/"))]
@@ -1305,22 +1359,30 @@ class StructuredProvider:
                 citations.append(f"- {hit['path']}:{hit.get('line', '?')} — {text}")
                 if len(citations) >= 16:
                     break
+            if wants_change:
+                # Explicit abstention first (Bloco A ponta30 FAIL):
+                # a change refusal must not open with an evidence
+                # claim, or it reads as a completed answer. Verified
+                # locations stay, labelled as not-a-completed-answer.
+                message = (
+                    "Abstaining: the structured CPU-only provider does "
+                    "not generate code changes, so the requested change "
+                    "was not made. Verified locations related to "
+                    + ", ".join(repr(term) for term in searched)
+                    + " (for a generation provider or a manual edit, "
+                    "then verify with the test suite):\n"
+                    + "\n".join(citations)
+                )
+                return json.dumps(
+                    {"status": "need_context", "message": message},
+                    ensure_ascii=False,
+                )
             message = (
                 "Evidence found by deterministic lexical search for "
                 + ", ".join(repr(term) for term in searched)
                 + ":\n"
                 + "\n".join(citations)
             )
-            if wants_change:
-                message += (
-                    "\nThe structured CPU-only provider does not generate code "
-                    "changes; use this evidence with a generation provider or "
-                    "edit manually, then verify with the test suite."
-                )
-                return json.dumps(
-                    {"status": "need_context", "message": message},
-                    ensure_ascii=False,
-                )
             return json.dumps(
                 {"status": "final", "message": message}, ensure_ascii=False
             )
