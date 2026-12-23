@@ -143,8 +143,13 @@ def sanitize_page_content(text: str) -> dict[str, Any]:
             boundary = bool(
                 _TRIGGER_END.search(_norm(first))
                 or _OBJECT_START.match(_norm(second)))
-        if boundary and _is_order(joined) and not (
-                _is_order(first) or _is_order(second)):
+        # Hyphen splits flag both fragments unconditionally (the
+        # joined-flagged count is how cross-field callers detect an
+        # order split across fields); plain splits only when neither
+        # fragment is already an order on its own.
+        if boundary and _is_order(joined) and (
+                first.endswith("-")
+                or not (_is_order(first) or _is_order(second))):
             split_flagged.update((i, i + 1))
     kept, flagged = [], []
     for i, line in enumerate(lines):
