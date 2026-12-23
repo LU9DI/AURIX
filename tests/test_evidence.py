@@ -16,3 +16,14 @@ def test_structural_paraphrase_same_bucket():
 def test_impact_diff_blocks():
     d=impact_diff({"a.py":"def pub():\n pass\n"},{"a.py":"def other():\n pass\n"},{"a.py"})
     assert d["verdict"]=="blocked"
+
+def test_structural_key_version_config():
+    a=structural_key("RHT escalar no 14B",version="v1",config="g32")
+    assert a==structural_key("BlockLDLQ scalar Qwen14B",version="v1",config="g32")
+    assert a!=structural_key("RHT escalar no 14B",version="v2",config="g32")
+    assert a!=structural_key("RHT escalar no 14B",version="v1",config="g64")
+def test_receipt_manifest_ref_external_only():
+    src="valor 42 aqui\n"
+    ref={"path":"aurix/evaluation/evidence_manifest.py","sha256":"0"*64}
+    r=make_receipt("valor","42",[{"file":"f.py","line_start":1,"line_end":1,"excerpt":"valor 42 aqui"}],"abstenho",manifest_ref=ref)
+    assert r["manifest_ref"]==ref and verify_receipt(r,lambda p:src)==(True,None)

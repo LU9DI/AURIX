@@ -1,0 +1,11 @@
+{
+  "proof_valid": "30/30",
+  "tampered_accepted": "0/40",
+  "negative_repeat_blocked": "10/10",
+  "negative_novel_blocked": "0/10",
+  "impact_safe_blocked": "0/10",
+  "impact_danger_allowed": "0/10",
+  "receipt_latency_ms_per": 0.112,
+  "rss_mb": 16.9,
+  "verdict": "PASS_TRIAGEM"
+}

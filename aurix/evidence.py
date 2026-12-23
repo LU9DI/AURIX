@@ -67,14 +67,15 @@ from dataclasses import dataclass, field
 def _h(s: str) -> str: return hashlib.sha256(s.encode()).hexdigest()
 
 # ---------- 1. Proof-carrying answers ----------
-def make_receipt(claim: str, value: str, citations: list[dict], abstention_rule: str) -> dict:
+def make_receipt(claim: str, value: str, citations: list[dict], abstention_rule: str, manifest_ref: dict | None = None) -> dict:
+    """manifest_ref: external reference only {path, sha256} to aurix/evaluation/evidence_manifest.py validator output; that module stays intact/sole gatekeeper, receipt never redefines its verdict."""
     """citations: [{file, line_start, line_end, excerpt}] excerpt = exact file lines joined."""
     cites = []
     for c in citations:
         cites.append({**c, "sha256": _h(c["excerpt"])})
     packet = {"schema": "evidence_manifest/v1", "claim": claim, "value": value, "citations": cites,
               "verifier_assertion": f"value {value!r} occurs verbatim in a cited excerpt whose sha256 matches and whose lines match the file",
-              "abstention_rule": abstention_rule}
+              "abstention_rule": abstention_rule, "manifest_ref": manifest_ref}
     packet["packet_sha256"] = _h(json.dumps({k: packet[k] for k in sorted(packet)}, sort_keys=True))
     return packet
 
@@ -193,7 +194,7 @@ def _pick(text,rules,default):
         if re.search(pat,text): return val
     return default
 QUANT_FAM={"transformada-escalar","beam-arredondamento","codebook","precisao-mista","magr","awq","gptq"}
-def structural_key(text,component=None,family=None,metric=None):
+def structural_key(text,component=None,family=None,metric=None,version="*",config="*"):
     t=" ".join(_norm(text)); fam=family or _pick(t,FAMILY,"outra")
     comp=component or _pick(t,COMPONENT,"desconhecido")
     FAM_COMP={"citacao-textual":"aurix/verificador","pool-cego":"aurix/busca",
@@ -202,7 +203,7 @@ def structural_key(text,component=None,family=None,metric=None):
     if comp=="desconhecido" and fam in FAM_COMP: comp=FAM_COMP[fam]
     if fam in QUANT_FAM and comp in ("desconhecido","hpsi/resumo"):
         comp="hpsi/quantizacao-14b"
-    return (comp,fam,metric or _pick(t,METRIC,"geral"))
+    return (comp,fam,metric or _pick(t,METRIC,"geral"),version,config)  # version/config in key: same method on new version/config is a different bucket, never silently blocked by an old falsification
 class NegativeStructural:
     def __init__(self): self.by_key={}
     def add(self,text,reason,reopen,source,**kw):
@@ -214,7 +215,7 @@ class NegativeStructural:
         if k in self.by_key:
             e=self.by_key[k][0]; return {"verdict":"blocked","key":k,**e}
         for kk,v in self.by_key.items():
-            if kk[:2]==k[:2]:
+            if kk[:2]==k[:2] and kk[3:]==k[3:]:
                 return {"verdict":"allowed_with_warning","key":k,"reason":v[0]["reason"],"source":v[0]["source"]}
         return {"verdict":"allowed","key":k}
 SEED=[

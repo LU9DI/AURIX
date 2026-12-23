@@ -1,0 +1,32 @@
+{
+ "manifest": "4c53157de706c78aa786193f73f560747e1a6afd9efff24e517b87e4f7486300",
+ "distill": {
+  "esc_before": 30,
+  "esc_after": 0,
+  "drop": 1.0,
+  "false_rules": 0,
+  "rules": {
+   "buscar config porta #": "grep_config"
+  }
+ },
+ "f5_accept": 0,
+ "tx_rollback": "10/10",
+ "anytime_unverified": 0,
+ "anytime_abstain": 10,
+ "parallel_deterministic": true,
+ "parallel_top": [
+  [
+   "d2",
+   3
+  ],
+  [
+   "d0",
+   2
+  ],
+  [
+   "d1",
+   2
+  ]
+ ],
+ "pass": true
+}

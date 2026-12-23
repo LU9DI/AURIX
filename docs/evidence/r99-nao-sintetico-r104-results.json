@@ -1,0 +1,67 @@
+{
+ "manifest": "3d915edc6fea43d3a573aad6c910b0d75c04e53b53060d81fd2709380eff2e8e",
+ "corpus_files": 153,
+ "boards": {
+  "recuperacao": {
+   "n": 40,
+   "fa": 0,
+   "fr": 0,
+   "hit": 40
+  },
+  "abstencao": {
+   "n": 40,
+   "fa": 1,
+   "fr": 0,
+   "hit": 39
+  },
+  "ferramenta": {
+   "n": 40,
+   "fa": 0,
+   "fr": 1,
+   "hit": 0
+  },
+  "f5": {
+   "n": 40,
+   "fa": 0,
+   "fr": 1,
+   "hit": 39
+  }
+ },
+ "retrieval_recall_at_5": 1.0,
+ "abstention_correct": 39,
+ "abstention_answerable_answered": 20,
+ "escalation_rate": 0.18,
+ "escalated_n": 18,
+ "escalated_core_recall": 0.9444444444444444,
+ "escalated_expansion_recall": 0.9444444444444444,
+ "wall_s": 0.137,
+ "latency_ms": {
+  "p50": 0.481,
+  "p95": 0.796,
+  "n": 120
+ },
+ "rss_peak_mb": 34.3,
+ "curve_coverage_threshold": {
+  "0.3": {
+   "escalated_pct": 0.0,
+   "core_recall_escalated": 0.0,
+   "expansion_recall_escalated": 0.0
+  },
+  "0.5": {
+   "escalated_pct": 0.0,
+   "core_recall_escalated": 0.0,
+   "expansion_recall_escalated": 0.0
+  },
+  "0.7": {
+   "escalated_pct": 1.0,
+   "core_recall_escalated": 1.0,
+   "expansion_recall_escalated": 1.0
+  },
+  "0.9": {
+   "escalated_pct": 5.0,
+   "core_recall_escalated": 1.0,
+   "expansion_recall_escalated": 1.0
+  }
+ },
+ "pass": true
+}

@@ -1,0 +1,16 @@
+{
+  "claim": "primeira linha README",
+  "value": "#",
+  "citations": [
+    {
+      "file": "README.md",
+      "line_start": 1,
+      "line_end": 1,
+      "excerpt": "# AURIX",
+      "sha256": "1df94df8cc47cfc7a43e2605bc9658eaa9c91eb7cc852a1300f1d2bf0ed216ca"
+    }
+  ],
+  "verifier_assertion": "value '#' occurs verbatim in a cited excerpt whose sha256 matches and whose lines match the file",
+  "abstention_rule": "sem citação -> abstenho",
+  "packet_sha256": "9c176451d57f10620e3eb57e2ad5238c7bcd116d56e161f829924165e1bd3ef9"
+}

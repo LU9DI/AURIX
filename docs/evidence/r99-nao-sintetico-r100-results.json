@@ -1,0 +1,39 @@
+{
+ "manifest": "11c2e69ddf0d8edf4bfeb9c9ab5ec91be48ba0d1d229ec4662bff278d630c426",
+ "corpus_files": 153,
+ "boards": {
+  "recuperacao": {
+   "n": 40,
+   "fa": 0,
+   "fr": 1,
+   "hit": 39
+  },
+  "abstencao": {
+   "n": 40,
+   "fa": 1,
+   "fr": 0,
+   "hit": 39
+  },
+  "ferramenta": {
+   "n": 40,
+   "fa": 0,
+   "fr": 1,
+   "hit": 0
+  },
+  "f5": {
+   "n": 40,
+   "fa": 0,
+   "fr": 1,
+   "hit": 39
+  }
+ },
+ "retrieval_recall_at_5": 0.975,
+ "abstention_correct": 39,
+ "abstention_answerable_answered": 20,
+ "escalation_rate": 0.21,
+ "escalated_n": 21,
+ "escalated_core_recall": 0.9047619047619048,
+ "escalated_expansion_recall": 0.9047619047619048,
+ "wall_s": 0.081,
+ "pass": true
+}
