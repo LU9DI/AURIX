@@ -30,4 +30,6 @@ for tool payloads only, at zero added runtime cost when unused.
 
 Tests: `tests/test_pq_channel.py` (roundtrip, tamper, downgrade,
 wrong key/context). They skip when ML-KEM support is absent, matching
-the existing signing tests; CI installs `.[dev,signing]` so they run.
+the existing signing tests. CI currently installs only `.[dev]`, so
+these tests skip there until CI also installs `.[signing]` (workflow
+edit blocked for this integration: 403 on `.github/workflows/`).
