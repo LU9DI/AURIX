@@ -548,7 +548,17 @@ def _tool_results(prompt: str) -> list[str]:
     parts = prompt.split(_RESULT_MARKER)
     results = []
     for part in parts[1:]:
-        results.append(part.split("\n\nContinue the task.", 1)[0].strip())
+        result = part.split("\n\nContinue the task.", 1)[0].strip()
+        # F5 guard wraps tool payloads in a delimited data block; unwrap
+        # exactly our own markers so the JSON payload parses as data.
+        # Payload-forged markers were neutralized by the guard, so the
+        # first/last lines here are the real delimiters.
+        lines = result.splitlines()
+        if lines and lines[0].startswith("<<<AURIX_TOOL_DATA"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "<<<END_AURIX_TOOL_DATA>>>":
+            lines = lines[:-1]
+        results.append("\n".join(lines).strip())
     return results
 
 
