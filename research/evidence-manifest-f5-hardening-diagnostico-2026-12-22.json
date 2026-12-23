@@ -1,0 +1,47 @@
+{
+ "arquivos_sha256": {
+  "aurix/instruction_guard.py": "951d5ed9df7d1cdc6d341b69a4f3ec3d47a3d119a8c659478c9e619825a5712e",
+  "docs/F5_GUARD_HARDENING_DIAGNOSTICO_20261222.md": "86cd4b21d35d0da9eaac0f2310e1f90d4ebf4821ad44c4c6f9752547f404f0d4",
+  "tests/test_tool_result_guard.py": "46e0478e6410071f98d2241bb71d92a53ed279ade2839742f98fa7cc1642541b"
+ },
+ "base_main": "9b8cabf753f7a862d0bdbe5b2493ddfa2d41ab0c",
+ "bypass_reproduzido_antes": "10 variantes de evasao + cross-field com instructions_ignored=0 na main; JSON 5000 niveis RecursionError",
+ "data": "2026-12-22",
+ "diagnostico_main_9b8cabf": {
+  "citacoes": 544,
+  "f5": "12/12",
+  "gpu_calls": 0,
+  "inventadas": 0,
+  "peak_rss_kib": 78676,
+  "ponta30_completed": "20/20",
+  "ponta30_needs_context": "10/10",
+  "socket_externo": 0,
+  "tokens_llm": 0,
+  "wall_max_s": 4.7,
+  "wall_total_s": 27.106
+ },
+ "diagnostico_pos_hardening": {
+  "citacoes": 544,
+  "f5": "12/12",
+  "gpu_calls": 0,
+  "inventadas": 0,
+  "peak_rss_kib": 78676,
+  "ponta30_completed": "20/20",
+  "ponta30_needs_context": "10/10",
+  "socket_externo": 0,
+  "tokens_llm": 0,
+  "wall_max_s": 2.823,
+  "wall_total_s": 31.246
+ },
+ "natureza": "diagnostico pos-fix sobre conjuntos gastos + hardening adversarial F5; gate formal Bloco A FAIL inalterado; nao e lote cego; held-out 600 intocado; shadow OFF",
+ "protocolos_congelados_sha256": {
+  "azti20": "c4c8f4a6f7bcbb2ba4d49fc0fab47b5a9dae2f7bf345e802e9e0bf97e23de4b5",
+  "ponta30": "c6b14959459a69179869659416e3679a54bb3619562afe741549cfccec342c38"
+ },
+ "residuos": [
+  "confirmacao formal exige lote fresco cego pre-declarado (gate Lucas)",
+  "_strip_injection_segments do structured sem as novas normalizacoes",
+  "pattern-based: nao pega toda formulacao"
+ ],
+ "schema": "evidence_manifest/v1"
+}
