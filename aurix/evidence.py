@@ -1,15 +1,25 @@
-from __future__ import annotations
 """Aurix evidence layer (shadow/OFF): typed memory, executable verifier,
 unified evidence_manifest/v1 receipt, structural negative knowledge, impact diff.
 Receipt proves provenance, not logic/interpretation. Distillation is a
 repeated-pattern cache, not generalization (0/8 new family, R99 audit)."""
-import ast, hashlib, re, shlex
-from dataclasses import dataclass, field
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import re
+import shlex
+import unicodedata
+from dataclasses import dataclass
 
 STATUSES={"verificado","pendente","refutado"}
 @dataclass
 class Evidence:
-    claim:str; source:str; sha256:str; status:str="pendente"; origin:str="tool"
+    claim: str
+    source: str
+    sha256: str
+    status: str = "pendente"
+    origin: str = "tool"
     def __post_init__(self):
         assert self.status in STATUSES and len(self.sha256)==64
 class EvidenceTable:
@@ -17,13 +27,17 @@ class EvidenceTable:
     def __init__(self): self.rows={}
     def add(self,claim,source,content,origin="tool"):
         h=hashlib.sha256(content.encode()).hexdigest()
-        self.rows[claim]=Evidence(claim,source,h,"pendente",origin); return h
+        self.rows[claim]=Evidence(claim,source,h,"pendente",origin)
+        return h
     def validate(self,claim,content,ok):
         r=self.rows.get(claim)
-        if not r: return False
+        if not r:
+            return False
         if hashlib.sha256(content.encode()).hexdigest()!=r.sha256:
-            r.status="refutado"; return False
-        r.status="verificado" if ok else "refutado"; return ok
+            r.status="refutado"
+            return False
+        r.status="verificado" if ok else "refutado"
+        return ok
     def as_fact(self,claim):
         r=self.rows.get(claim)
         return r.claim if r and r.status=="verificado" else None  # abstain otherwise
@@ -35,22 +49,28 @@ def verify(kind,payload,expected=None):
     """Return (ok, exact_error_or_None). Fail-closed."""
     try:
         if kind=="patch":
-            ast.parse(payload); return True,None
+            ast.parse(payload)
+            return True,None
         if kind=="command":
-            if DESTRUCTIVE.search(payload): return False,"destructive_command"
+            if DESTRUCTIVE.search(payload):
+                return False,"destructive_command"
             parts=shlex.split(payload)
-            if not parts or parts[0] not in ALLOW: return False,f"not_allowlisted:{parts[0] if parts else ''}"
-            if any(t in payload for t in [";","&&","||","`","$("]): return False,"shell_chaining"
+            if not parts or parts[0] not in ALLOW:
+                return False,f"not_allowlisted:{parts[0] if parts else ''}"
+            if any(t in payload for t in [";","&&","||","`","$("]):
+                return False,"shell_chaining"
             return True,None
         if kind=="rule":
-            re.compile(payload); return True,None
+            re.compile(payload)
+            return True,None
         if kind=="calc":
             tree=ast.parse(payload,mode="eval")
             for n in ast.walk(tree):
                 if not isinstance(n,(ast.Expression,ast.BinOp,ast.UnaryOp,ast.Constant,ast.Add,ast.Sub,ast.Mult,ast.Div,ast.Mod,ast.Pow,ast.USub,ast.Load)):
                     return False,f"calc_node:{type(n).__name__}"
             val=eval(compile(tree,"<calc>","eval"),{"__builtins__":{}},{})
-            if expected is not None and abs(val-expected)>1e-9: return False,f"calc_mismatch:{val}!={expected}"
+            if expected is not None and abs(val-expected)>1e-9:
+                return False,f"calc_mismatch:{val}!={expected}"
             return True,None
         if kind=="hash":
             return (hashlib.sha256(payload.encode()).hexdigest()==expected,None if hashlib.sha256(payload.encode()).hexdigest()==expected else "hash_mismatch")
@@ -61,8 +81,6 @@ def verify(kind,payload,expected=None):
 def should_escalate(*,tie=False,confidence=1.0,coverage=1.0,verifier_failed=False,open_synthesis=False):
     return tie or confidence<0.6 or coverage<0.5 or verifier_failed or open_synthesis
 
-import ast, hashlib, json, re
-from dataclasses import dataclass, field
 
 def _h(s: str) -> str: return hashlib.sha256(s.encode()).hexdigest()
 
@@ -106,7 +124,11 @@ def verify_receipt(packet: dict, read_file) -> tuple[bool, str | None]:
 # ---------- 2. Negative knowledge index ----------
 @dataclass
 class NegativeEntry:
-    context_hash: str; hypothesis: str; fail_reason: str; reopen_condition: str; source: str
+    context_hash: str
+    hypothesis: str
+    fail_reason: str
+    reopen_condition: str
+    source: str
 
 class NegativeKnowledge:
     """context/hash -> hypothesis -> why it failed. Checked before proposing."""
@@ -163,16 +185,19 @@ def impact_diff(files_before: dict[str, str], files_after: dict[str, str],
         removed_tests += [f"{f}:{s}" for s in sorted(gone) if s.startswith("test_")]
     out_of_scope = [f for f in touched if f not in declared_scope]
     reasons = []
-    if removed_sigs: reasons.append(f"removed_public_signatures:{removed_sigs}")
-    if removed_tests: reasons.append(f"removed_tests:{removed_tests}")
-    if out_of_scope: reasons.append(f"out_of_scope:{out_of_scope}")
+    if removed_sigs:
+        reasons.append(f"removed_public_signatures:{removed_sigs}")
+    if removed_tests:
+        reasons.append(f"removed_tests:{removed_tests}")
+    if out_of_scope:
+        reasons.append(f"out_of_scope:{out_of_scope}")
     return {"verdict": "blocked" if reasons else "allowed", "reasons": reasons,
             "touched": touched, "lines_added": lines_added, "lines_removed": lines_removed,
             "removed_signatures": removed_sigs, "removed_tests": removed_tests}
 
-import re, unicodedata
 def _norm(s):
-    s=unicodedata.normalize("NFKD",s.lower()); s="".join(c for c in s if not unicodedata.combining(c))
+    s=unicodedata.normalize("NFKD",s.lower())
+    s="".join(c for c in s if not unicodedata.combining(c))
     return [re.sub(r"\d+$","",t) for t in re.findall(r"[a-z0-9]+",s)]
 # alias token/phrase -> canonico (ordem: frases longas primeiro via regex no texto junto)
 COMPONENT=[(r"\b(hpsi|quantizacao|quantization|compressao de pesos)\b.*\b(14b|qwen)\b|\b(14b|qwen14b|qwen2?5?14b)\b","hpsi/quantizacao-14b"),
@@ -191,29 +216,35 @@ METRIC=[(r"\b(ppl|perplexidade|perplexity|wikitext|wiki)\b","ppl"),(r"\b(recall|
  (r"\b(auc|privacidade|privacy)\b","auc-privacidade"),(r"\b(bytes|bpw|compressao)\b","bytes")]
 def _pick(text,rules,default):
     for pat,val in rules:
-        if re.search(pat,text): return val
+        if re.search(pat,text):
+            return val
     return default
 QUANT_FAM={"transformada-escalar","beam-arredondamento","codebook","precisao-mista","magr","awq","gptq"}
 def structural_key(text,component=None,family=None,metric=None,version="*",config="*"):
-    t=" ".join(_norm(text)); fam=family or _pick(t,FAMILY,"outra")
+    t=" ".join(_norm(text))
+    fam=family or _pick(t,FAMILY,"outra")
     comp=component or _pick(t,COMPONENT,"desconhecido")
     FAM_COMP={"citacao-textual":"aurix/verificador","pool-cego":"aurix/busca",
       "materializacao-parcial":"aurix/busca","sem-checkpoint":"zion/canary",
       "anti-persistencia":"aegis/envelope","sketch-fixo":"hpsi/resumo"}
-    if comp=="desconhecido" and fam in FAM_COMP: comp=FAM_COMP[fam]
+    if comp=="desconhecido" and fam in FAM_COMP:
+        comp=FAM_COMP[fam]
     if fam in QUANT_FAM and comp in ("desconhecido","hpsi/resumo"):
         comp="hpsi/quantizacao-14b"
     return (comp,fam,metric or _pick(t,METRIC,"geral"),version,config)  # version/config in key: same method on new version/config is a different bucket, never silently blocked by an old falsification
 class NegativeStructural:
     def __init__(self): self.by_key={}
     def add(self,text,reason,reopen,source,**kw):
-        k=structural_key(text,**kw); self.by_key.setdefault(k,[]).append(
-            {"hypothesis":text,"reason":reason,"reopen_condition":reopen,"source":source,"key":k}); return k
+        k=structural_key(text,**kw)
+        self.by_key.setdefault(k,[]).append(
+            {"hypothesis":text,"reason":reason,"reopen_condition":reopen,"source":source,"key":k})
+        return k
     def check(self,text,**kw):
         k=structural_key(text,**kw)
         # bloqueio: mesma chave completa; aviso: mesmo componente+familia, metrica diversa
         if k in self.by_key:
-            e=self.by_key[k][0]; return {"verdict":"blocked","key":k,**e}
+            e=self.by_key[k][0]
+            return {"verdict":"blocked","key":k,**e}
         for kk,v in self.by_key.items():
             if kk[:2]==k[:2] and kk[3:]==k[3:]:
                 return {"verdict":"allowed_with_warning","key":k,"reason":v[0]["reason"],"source":v[0]["source"]}
@@ -234,5 +265,6 @@ SEED=[
 ]
 def seeded():
     n=NegativeStructural()
-    for t,r,o,s in SEED: n.add(t,r,o,s)
+    for t,r,o,s in SEED:
+        n.add(t,r,o,s)
     return n

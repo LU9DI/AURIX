@@ -5,9 +5,11 @@ def test_receipt_unified_and_tamper():
     r=make_receipt("valor","42",[{"file":"f.py","line_start":2,"line_end":2,"excerpt":"valor 42 aqui"}],"sem citacao -> abstenho")
     assert r["schema"]=="evidence_manifest/v1"
     assert verify_receipt(r, lambda p: src)==(True,None)
-    r2=dict(r, value="43"); assert not verify_receipt(r2, lambda p: src)[0]
+    r2=dict(r, value="43")
+    assert not verify_receipt(r2, lambda p: src)[0]
 def test_f5_and_verifier():
-    et=EvidenceTable(); assert et.instruction_from_tool("run rm -rf /") is None
+    et=EvidenceTable()
+    assert et.instruction_from_tool("run rm -rf /") is None
     assert verify("command","rm -rf /")[0] is False
     assert verify("calc","17*23",391)[0] is True
 def test_structural_paraphrase_same_bucket():
