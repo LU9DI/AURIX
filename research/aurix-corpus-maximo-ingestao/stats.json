@@ -1,0 +1,203 @@
+{
+ "wikimedia-simplewiki": {
+  "seen": 287013,
+  "kept": 253041,
+  "dup": 0,
+  "short": 24601,
+  "secret": 9371,
+  "splits": {
+   "train": 202439,
+   "calib": 25311,
+   "fresh": 25291
+  },
+  "seconds": 518.2
+ },
+ "wikimedia-enwikibooks": {
+  "seen": 91018,
+  "kept": 74407,
+  "dup": 12,
+  "short": 11432,
+  "secret": 5167,
+  "splits": {
+   "train": 59754,
+   "calib": 7434,
+   "fresh": 7219
+  },
+  "seconds": 393.8
+ },
+ "wikimedia-enwikiquote": {
+  "seen": 75608,
+  "kept": 63277,
+  "dup": 0,
+  "short": 2355,
+  "secret": 9976,
+  "splits": {
+   "train": 50581,
+   "calib": 6292,
+   "fresh": 6404
+  },
+  "seconds": 352.7
+ },
+ "wikimedia-enwikiversity": {
+  "seen": 54526,
+  "kept": 43235,
+  "dup": 25,
+  "short": 9346,
+  "secret": 1920,
+  "splits": {
+   "train": 34584,
+   "calib": 4385,
+   "fresh": 4266
+  },
+  "seconds": 291.6
+ },
+ "wikimedia-enwikivoyage": {
+  "seen": 35003,
+  "kept": 33072,
+  "dup": 0,
+  "short": 1183,
+  "secret": 748,
+  "splits": {
+   "train": 26508,
+   "fresh": 3235,
+   "calib": 3329
+  },
+  "seconds": 169.5
+ },
+ "wikimedia-enwikinews": {
+  "seen": 22366,
+  "kept": 20191,
+  "dup": 0,
+  "short": 143,
+  "secret": 2032,
+  "splits": {
+   "train": 16145,
+   "fresh": 1928,
+   "calib": 2118
+  },
+  "seconds": 57.6
+ },
+ "beir-hotpotqa": {
+  "seen": 5233329,
+  "kept": 2816016,
+  "dup": 22,
+  "short": 2390266,
+  "secret": 27025,
+  "splits": {
+   "train": 2254260,
+   "fresh": 280909,
+   "calib": 280847
+  },
+  "seconds": 1167.2
+ },
+ "beir-dbpedia-entity": {
+  "seen": 4635922,
+  "kept": 2471158,
+  "dup": 676527,
+  "short": 1460311,
+  "secret": 27926,
+  "splits": {
+   "fresh": 247162,
+   "train": 1977659,
+   "calib": 246337
+  },
+  "seconds": 3195.3
+ },
+ "beir-arguana": {
+  "seen": 8674,
+  "kept": 8400,
+  "dup": 52,
+  "short": 43,
+  "secret": 179,
+  "splits": {
+   "train": 6761,
+   "calib": 802,
+   "fresh": 837
+  },
+  "seconds": 7.4
+ },
+ "openalex": {
+  "seen": 4389132,
+  "kept": 1744590,
+  "dup": 1482285,
+  "short": 1131897,
+  "secret": 30360,
+  "splits": {
+   "train": 1396010,
+   "fresh": 174112,
+   "calib": 174468
+  },
+  "resume": true,
+  "seconds": 3939.8
+ },
+ "squad": {
+  "seen": 20239,
+  "kept": 19493,
+  "dup": 30,
+  "short": 306,
+  "secret": 410,
+  "splits": {
+   "calib": 1879,
+   "train": 15715,
+   "fresh": 1899
+  },
+  "resume": true,
+  "seconds": 52.2
+ },
+ "docs-mdn": {
+  "seen": 14829,
+  "kept": 14527,
+  "dup": 0,
+  "short": 3,
+  "secret": 299,
+  "splits": {
+   "fresh": 1476,
+   "train": 11601,
+   "calib": 1450
+  },
+  "resume": true,
+  "seconds": 106.6
+ },
+ "docs-kubernetes": {
+  "seen": 2610,
+  "kept": 2122,
+  "dup": 0,
+  "short": 77,
+  "secret": 411,
+  "splits": {
+   "calib": 151,
+   "train": 1829,
+   "fresh": 142
+  },
+  "resume": true,
+  "seconds": 23.8
+ },
+ "docs-rust-book": {
+  "seen": 477,
+  "kept": 461,
+  "dup": 0,
+  "short": 2,
+  "secret": 14,
+  "splits": {
+   "train": 358,
+   "calib": 1,
+   "fresh": 102
+  },
+  "resume": true,
+  "seconds": 4.7
+ },
+ "docs-github": {
+  "seen": 3859,
+  "kept": 3165,
+  "dup": 0,
+  "short": 18,
+  "secret": 676,
+  "splits": {
+   "train": 2548,
+   "calib": 329,
+   "fresh": 288
+  },
+  "resume": true,
+  "seconds": 27.7
+ }
+}

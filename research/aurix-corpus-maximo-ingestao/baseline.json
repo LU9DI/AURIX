@@ -1,0 +1,42 @@
+{
+ "hotpotqa": {
+  "n": 300,
+  "recall10": 241,
+  "recall30": 254,
+  "recall10_rate": 0.8033,
+  "recall30_rate": 0.8467,
+  "mrr10": 0.5871,
+  "relevant_covered": 492,
+  "relevant_total": 600
+ },
+ "dbpedia-entity": {
+  "n": 200,
+  "recall10": 134,
+  "recall30": 159,
+  "recall10_rate": 0.67,
+  "recall30_rate": 0.795,
+  "mrr10": 0.3756,
+  "relevant_covered": 5715,
+  "relevant_total": 7766
+ },
+ "arguana": {
+  "n": 200,
+  "recall10": 76,
+  "recall30": 100,
+  "recall10_rate": 0.38,
+  "recall30_rate": 0.5,
+  "mrr10": 0.1981,
+  "relevant_covered": 193,
+  "relevant_total": 200
+ },
+ "pooled": {
+  "n": 700,
+  "recall10": 451,
+  "recall30": 513,
+  "recall10_rate": 0.6443,
+  "recall30_rate": 0.7329
+ },
+ "seal_sha256": "11746db9d23b86672fbb3d12dae5675c3e716e28b8f9c19ef878a7104ef814eb",
+ "seconds": 1369.5,
+ "amendment": "stopwords removed, max16 terms, 4 workers; declared before scoring"
+}
