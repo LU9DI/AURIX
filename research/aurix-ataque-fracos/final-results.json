@@ -1,0 +1,76 @@
+{
+ "variant": "C",
+ "w_by_bucket": {
+  "short": 1.0,
+  "medium": 1.0,
+  "long": 0.0
+ },
+ "seal_sha256": "11746db9d23b86672fbb3d12dae5675c3e716e28b8f9c19ef878a7104ef814eb",
+ "seconds": 597.8,
+ "results": {
+  "hotpotqa": {
+   "n": 300,
+   "r10": 278,
+   "r30": 291,
+   "r10_rate": 0.9267,
+   "r30_rate": 0.97,
+   "mrr10": 0.7105,
+   "referencia_A10": 265,
+   "fusao_B10": 262,
+   "gain_vs_A": 17,
+   "loss_vs_A": 4,
+   "base_rerank10": 265,
+   "delta_vs_base": 13
+  },
+  "dbpedia-entity": {
+   "n": 200,
+   "r10": 144,
+   "r30": 167,
+   "r10_rate": 0.72,
+   "r30_rate": 0.835,
+   "mrr10": 0.4095,
+   "referencia_A10": 130,
+   "fusao_B10": 126,
+   "gain_vs_A": 18,
+   "loss_vs_A": 4,
+   "base_rerank10": 130,
+   "delta_vs_base": 14
+  },
+  "arguana": {
+   "n": 200,
+   "r10": 104,
+   "r30": 123,
+   "r10_rate": 0.52,
+   "r30_rate": 0.615,
+   "mrr10": 0.2488,
+   "referencia_A10": 77,
+   "fusao_B10": 76,
+   "gain_vs_A": 32,
+   "loss_vs_A": 5,
+   "base_rerank10": 77,
+   "delta_vs_base": 27
+  },
+  "pooled": {
+   "n": 700,
+   "r10": 526,
+   "r30": 581,
+   "referencia_A10": 472,
+   "fusao_B10": 464,
+   "base_rerank10": 472,
+   "r10_rate": 0.7514,
+   "delta_vs_base": 54
+  }
+ },
+ "criterios": {
+  "pooled_maior_472": true,
+  "hotpotqa_sem_queda_2pp": true,
+  "dbpedia_sem_queda_2pp": true,
+  "arguana_sem_queda_2pp": true,
+  "PASS": true
+ },
+ "alvos": {
+  "dbpedia_recuperar_134": true,
+  "arguana_82": true,
+  "hotpotqa_manter_265": true
+ }
+}
