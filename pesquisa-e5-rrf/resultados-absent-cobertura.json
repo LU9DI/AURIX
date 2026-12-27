@@ -1,0 +1,205 @@
+{
+  "status": "DEV_SEM_LOTE_SELADO",
+  "slice": "auditoria cobertura documental/evidencia negativa explicita, independente de ranking (GPT 27/12/2026)",
+  "features": [
+    "cov_union_top3",
+    "cov_union_top10",
+    "cov_maxdoc_top10",
+    "cov_idf_top10",
+    "all_facets_one_doc_top10",
+    "missing_mandatory_top10",
+    "entity_cov_top10",
+    "number_cov_top10",
+    "rare_cov_top10",
+    "neg_evidence_top10",
+    "corpus_frac_df0",
+    "corpus_min_logdf",
+    "corpus_mean_logdf",
+    "corpus_best_doc_cov",
+    "corpus_all_facets_one_doc",
+    "corpus_missing_mandatory_frac",
+    "n_facets",
+    "has_entity",
+    "has_number"
+  ],
+  "gate": "precisao>=95% E deteccao>=95% E falsos_aceites<=5% nos DOIS sentidos cross-dataset; oraculo P@D95<95 mata",
+  "construction": "absent=relevante(s) fora dos rankings E do corpus auditado (DF/co-ocorrencia sem eles); pares 1:1; match prefixo4/exato; Quati corpus 1M varrido, Belebele 488 passagens EN query PT",
+  "n": {
+    "quati_pairs": 92,
+    "belebele_pairs": 1800,
+    "quati_corpus_docs": 1000000,
+    "quati_pool_texts_found": 1896,
+    "quati_pool_ids": 1896
+  },
+  "excluded_pool_lt3_remaining": {
+    "quati": 3,
+    "belebele": 0
+  },
+  "facet_stats": {
+    "quati": {
+      "mean_facets": 4.1,
+      "frac_queries_with_entity": 0.4,
+      "frac_queries_with_number": 0.06
+    },
+    "belebele": {
+      "mean_facets": 6.4655555555555555,
+      "frac_queries_with_entity": 0.4111111111111111,
+      "frac_queries_with_number": 0.017777777777777778
+    }
+  },
+  "coverage_cross": {
+    "tune_quati_validate_belebele": {
+      "tau": 0.5443083402400802,
+      "precision": 0.6826086956521739,
+      "detection": 0.3488888888888889,
+      "n_abstained": 460,
+      "n_absent": 900,
+      "n": 1800,
+      "present_kept": 0.8377777777777777,
+      "false_accept_rate": 0.6511111111111111,
+      "false_accepts": 586,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5,
+        "max_detection_at_precision95": 0.0,
+        "auc_present": 0.5577777777777778
+      },
+      "gate_pass": false
+    },
+    "tune_belebele_validate_quati": {
+      "tau": 0.567453638379939,
+      "precision": 0.5818181818181818,
+      "detection": 0.6956521739130435,
+      "n_abstained": 55,
+      "n_absent": 46,
+      "n": 92,
+      "present_kept": 0.5,
+      "false_accept_rate": 0.30434782608695654,
+      "false_accepts": 14,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5113636363636364,
+        "max_detection_at_precision95": 0.08695652173913043,
+        "auc_present": 0.6058601134215501
+      },
+      "gate_pass": false
+    },
+    "gate_pass": false
+  },
+  "belebele_halves_coverage": {
+    "tune0": {
+      "tau": 0.6014744489727417,
+      "precision": 0.616260162601626,
+      "detection": 0.851685393258427,
+      "n_abstained": 615,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.4696629213483146,
+      "false_accept_rate": 0.14831460674157304,
+      "false_accepts": 66,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5875,
+        "max_detection_at_precision95": 0.015730337078651686,
+        "auc_present": 0.7384825148339856
+      },
+      "gate_pass": false
+    },
+    "tune1": {
+      "tau": 0.51053096683431,
+      "precision": 0.6458333333333334,
+      "detection": 0.6813186813186813,
+      "n_abstained": 480,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.6263736263736264,
+      "false_accept_rate": 0.31868131868131866,
+      "false_accepts": 145,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.582109479305741,
+        "max_detection_at_precision95": 0.06373626373626373,
+        "auc_present": 0.7442048061828281
+      },
+      "gate_pass": false
+    }
+  },
+  "feature_auc_present": {
+    "quati": {
+      "cov_union_top3": 0.5539,
+      "cov_union_top10": 0.5255,
+      "cov_maxdoc_top10": 0.5747,
+      "cov_idf_top10": 0.5227,
+      "all_facets_one_doc_top10": 0.5775,
+      "missing_mandatory_top10": 0.4698,
+      "entity_cov_top10": 0.4953,
+      "number_cov_top10": 0.4962,
+      "rare_cov_top10": 0.5227,
+      "neg_evidence_top10": 0.534,
+      "corpus_frac_df0": 0.4891,
+      "corpus_min_logdf": 0.5123,
+      "corpus_mean_logdf": 0.5113,
+      "corpus_best_doc_cov": 0.5014,
+      "corpus_all_facets_one_doc": 0.5033,
+      "corpus_missing_mandatory_frac": 0.4891,
+      "n_facets": 0.4995,
+      "has_entity": 0.4995,
+      "has_number": 0.4929
+    },
+    "belebele": {
+      "cov_union_top3": 0.6704,
+      "cov_union_top10": 0.6395,
+      "cov_maxdoc_top10": 0.6695,
+      "cov_idf_top10": 0.6515,
+      "all_facets_one_doc_top10": 0.5059,
+      "missing_mandatory_top10": 0.3815,
+      "entity_cov_top10": 0.6098,
+      "number_cov_top10": 0.5041,
+      "rare_cov_top10": 0.6008,
+      "neg_evidence_top10": 0.54,
+      "corpus_frac_df0": 0.441,
+      "corpus_min_logdf": 0.5098,
+      "corpus_mean_logdf": 0.5275,
+      "corpus_best_doc_cov": 0.6031,
+      "corpus_all_facets_one_doc": 0.5051,
+      "corpus_missing_mandatory_frac": 0.4201,
+      "n_facets": 0.5,
+      "has_entity": 0.5026,
+      "has_number": 0.4995
+    }
+  },
+  "diagnostic_coverage_plus_rank": {
+    "tune_quati_validate_belebele": {
+      "tau": 0.46485057009340286,
+      "precision": 0.7555555555555555,
+      "detection": 0.03777777777777778,
+      "n_abstained": 45,
+      "n_absent": 900,
+      "n": 1800,
+      "present_kept": 0.9877777777777778,
+      "false_accept_rate": 0.9622222222222222,
+      "false_accepts": 866,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5213154689403167,
+        "max_detection_at_precision95": 0.0022222222222222222,
+        "auc_present": 0.6456308641975309
+      },
+      "gate_pass": false
+    },
+    "tune_belebele_validate_quati": {
+      "tau": 0.5938110492356025,
+      "precision": 0.6129032258064516,
+      "detection": 0.8260869565217391,
+      "n_abstained": 62,
+      "n_absent": 46,
+      "n": 92,
+      "present_kept": 0.4782608695652174,
+      "false_accept_rate": 0.17391304347826086,
+      "false_accepts": 8,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5365853658536586,
+        "max_detection_at_precision95": 0.21739130434782608,
+        "auc_present": 0.7344045368620038
+      },
+      "gate_pass": false
+    }
+  },
+  "verdict": "FAIL_ABSENT",
+  "next": "matar linha absent com sinais internos/cobertura lexical; proximo fora de absent: congelar config de recuperacao (RRF w0,8) e medir em lote inedito, ou absent so com verificacao semantica/geracao com citacao obrigatoria (fora deste escopo)"
+}

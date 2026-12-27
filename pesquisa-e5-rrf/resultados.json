@@ -1,0 +1,189 @@
+{
+  "status": "DEV_SEM_LOTE_SELADO",
+  "protocol": "Quati 1M qrels judged-pool rerank hit@3; Belebele por question -> eng passages (488) hit@10; e5-small ONNX O4 query/passage prefixes; BM25 local",
+  "tune_quati_validate_belebele": {
+    "dataset": "belebele",
+    "cut": 10,
+    "w_e5": 0.55,
+    "bm25": {
+      "n_present": 900,
+      "hits": 304,
+      "hit": 0.3377777777777778,
+      "mrr": 0.2573835737675836
+    },
+    "e5": {
+      "n_present": 900,
+      "hits": 829,
+      "hit": 0.9211111111111111,
+      "mrr": 0.8158737423187519
+    },
+    "rrf": {
+      "n_present": 900,
+      "hits": 509,
+      "hit": 0.5655555555555556,
+      "mrr": 0.43921762799393776
+    },
+    "rrf_vs_bm25": {
+      "delta": 0.22777777777777777,
+      "ci95": [
+        0.2,
+        0.25666666666666665
+      ]
+    },
+    "errors": {
+      "both": 294,
+      "bm25_only": 10,
+      "e5_only": 535,
+      "neither": 61,
+      "rrf_gained": 206,
+      "rrf_lost": 1
+    }
+  },
+  "tune_belebele_validate_quati": {
+    "dataset": "quati",
+    "cut": 3,
+    "w_e5": 1.0,
+    "bm25": {
+      "n_present": 49,
+      "hits": 39,
+      "hit": 0.7959183673469388,
+      "mrr": 0.615202747765773
+    },
+    "e5": {
+      "n_present": 49,
+      "hits": 42,
+      "hit": 0.8571428571428571,
+      "mrr": 0.7531004709576138
+    },
+    "rrf": {
+      "n_present": 49,
+      "hits": 42,
+      "hit": 0.8571428571428571,
+      "mrr": 0.7531004709576138
+    },
+    "rrf_vs_bm25": {
+      "delta": 0.061224489795918366,
+      "ci95": [
+        -0.061224489795918366,
+        0.1836734693877551
+      ]
+    },
+    "errors": {
+      "both": 35,
+      "bm25_only": 4,
+      "e5_only": 7,
+      "neither": 3,
+      "rrf_gained": 7,
+      "rrf_lost": 4
+    }
+  },
+  "in_sample": {
+    "quati": {
+      "dataset": "quati",
+      "cut": 3,
+      "w_e5": 0.55,
+      "bm25": {
+        "n_present": 49,
+        "hits": 39,
+        "hit": 0.7959183673469388,
+        "mrr": 0.615202747765773
+      },
+      "e5": {
+        "n_present": 49,
+        "hits": 42,
+        "hit": 0.8571428571428571,
+        "mrr": 0.7531004709576138
+      },
+      "rrf": {
+        "n_present": 49,
+        "hits": 45,
+        "hit": 0.9183673469387755,
+        "mrr": 0.7785758459227846
+      },
+      "rrf_vs_bm25": {
+        "delta": 0.12244897959183673,
+        "ci95": [
+          0.04081632653061224,
+          0.22448979591836735
+        ]
+      },
+      "errors": {
+        "both": 35,
+        "bm25_only": 4,
+        "e5_only": 7,
+        "neither": 3,
+        "rrf_gained": 6,
+        "rrf_lost": 0
+      }
+    },
+    "belebele": {
+      "dataset": "belebele",
+      "cut": 10,
+      "w_e5": 1.0,
+      "bm25": {
+        "n_present": 900,
+        "hits": 304,
+        "hit": 0.3377777777777778,
+        "mrr": 0.2573835737675836
+      },
+      "e5": {
+        "n_present": 900,
+        "hits": 829,
+        "hit": 0.9211111111111111,
+        "mrr": 0.8158737423187519
+      },
+      "rrf": {
+        "n_present": 900,
+        "hits": 829,
+        "hit": 0.9211111111111111,
+        "mrr": 0.8158911517426949
+      },
+      "rrf_vs_bm25": {
+        "delta": 0.5833333333333334,
+        "ci95": [
+          0.55,
+          0.6177777777777778
+        ]
+      },
+      "errors": {
+        "both": 294,
+        "bm25_only": 10,
+        "e5_only": 535,
+        "neither": 61,
+        "rrf_gained": 535,
+        "rrf_lost": 10
+      }
+    }
+  },
+  "freeze_candidate": false,
+  "freeze_rule": "ganho RRF>BM25 cross-dataset nos dois sentidos; absent N/A (sem consultas ausentes nos dois protocolos)",
+  "grid_w_e5": {
+    "0.55": {
+      "quati_hits@3": 45,
+      "belebele_hits@10": 509
+    },
+    "0.75": {
+      "quati_hits@3": 45,
+      "belebele_hits@10": 818
+    },
+    "0.8": {
+      "quati_hits@3": 45,
+      "belebele_hits@10": 824
+    },
+    "0.85": {
+      "quati_hits@3": 43,
+      "belebele_hits@10": 826
+    },
+    "1.0": {
+      "quati_hits@3": 42,
+      "belebele_hits@10": 829
+    }
+  },
+  "frozen_dev_candidate": {
+    "w_e5": 0.8,
+    "k": 60,
+    "quati_hits@3": 45,
+    "belebele_hits@10": 824,
+    "note": "compromisso dev; BM25 cross-lingual prejudica Belebele em w baixo; sem lote selado, absent nao medido"
+  }
+}
