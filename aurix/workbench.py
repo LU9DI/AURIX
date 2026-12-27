@@ -4,9 +4,11 @@ Marcos (2026-12-27): recuperação híbrida no produto, memória de
 trabalho, segurança adversarial e contrato de ferramentas, ligados
 num caminho só sobre o KnowledgeIndex real.
 
-Honest limits: semantic ranking is an injected callable (e5 adapter
-in production, fixture in tests) -- this module never downloads a
-model and never claims e5 quality. Retrieved evidence stays
+Honest limits: semantic ranking is an injected callable (the real
+local e5 adapter in aurix.e5_local, fixture in tests) -- this module
+never downloads a model and never claims e5 quality. Every result
+carries the semantic status, so BM25-only degradation is explicit.
+Retrieved evidence stays
 "pendente"; absent detection is a declared limitation, not 95/95.
 Document/tool/memory text is untrusted data: embedded orders are
 stripped by instruction_guard before anything reaches a caller.
@@ -49,10 +51,21 @@ class HybridRetriever:
 
     def __init__(self, index: KnowledgeIndex,
                  semantic: Callable[..., Iterable[str]] | None = None,
-                 corpus_lang: str | None = None):
+                 corpus_lang: str | None = None,
+                 semantic_status: dict | Callable[[], dict] | None = None):
         self.index = index
         self.semantic = semantic
         self.corpus_lang = corpus_lang
+        self._semantic_status = semantic_status
+
+    def semantic_status(self) -> dict[str, Any]:
+        status = self._semantic_status
+        if callable(status):
+            status = status()
+        if isinstance(status, dict):
+            return dict(status)
+        return {"available": self.semantic is not None,
+                "ranker": "injected" if self.semantic else None}
 
     def search(self, query: str, *, limit: int = 5) -> dict[str, Any]:
         if not isinstance(query, str) or not query.strip():
@@ -92,6 +105,7 @@ class HybridRetriever:
             hit["instructions_ignored"] = len(clean["flagged"])
             hits.append(hit)
         return {"schema": "aurix.hybrid-retrieval/v1", "mode": mode,
+                "semantic": self.semantic_status(),
                 "query_lang": qlang, "corpus_lang": self.corpus_lang,
                 "w_e5": weight_e5(qlang, self.corpus_lang),
                 "config": {"same_lang_w_e5": CONFIG.same_lang_w_e5,

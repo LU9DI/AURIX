@@ -488,7 +488,46 @@ def main() -> None:
         default=3,
         help="Maximum concurrent specialist calls (1-4)",
     )
+    parser.add_argument(
+        "--workbench",
+        action="store_true",
+        help="Serve the minimal workbench UI/API (BM25 + local e5 when "
+        "the model is already on disk; never downloads)",
+    )
+    parser.add_argument("--workbench-host", default="127.0.0.1")
+    parser.add_argument("--workbench-port", type=int, default=8765)
+    parser.add_argument(
+        "--workbench-corpus-lang", choices=["pt", "en"], default=None
+    )
+    parser.add_argument(
+        "--e5-model-dir",
+        default=None,
+        help="Local multilingual-e5-small directory (or $AURIX_E5_MODEL_DIR)",
+    )
+    parser.add_argument(
+        "--require-e5",
+        action="store_true",
+        help="Fail closed: refuse to serve/search without local e5",
+    )
     args = parser.parse_args()
+    if args.workbench:
+        if args.task or args.doctor or args.benchmark:
+            parser.error("--workbench cannot be combined with another operation")
+        from aurix.e5_local import E5Unavailable
+        from aurix.workbench_api import serve
+
+        try:
+            serve(
+                workspace=args.workspace,
+                host=args.workbench_host,
+                port=args.workbench_port,
+                corpus_lang=args.workbench_corpus_lang,
+                model_dir=args.e5_model_dir,
+                strict_e5=args.require_e5,
+            )
+        except E5Unavailable as exc:
+            parser.exit(2, f"AURIX workbench recusado: {exc}\n")
+        return
     if args.report_signing_key_file and not (
             args.report_run or args.attach_audit_to_report):
         parser.error(
