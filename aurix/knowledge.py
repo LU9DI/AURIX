@@ -455,6 +455,26 @@ class KnowledgeIndex:
             return hit
         return None
 
+    def all_chunks(self, *, limit: int = 5000) -> list[dict[str, Any]]:
+        """Bounded full-corpus chunk listing for semantic (e5) ranking.
+
+        Deterministic order; callers that pass ``limit + 1`` can detect
+        truncation instead of silently claiming full coverage.
+        """
+        limit = max(1, min(int(limit), 100_000))
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, source, fingerprint, chunk_no, content, terms,"
+                " format, locator FROM chunks"
+                " ORDER BY source, chunk_no LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [
+            self._hit(row, rank=None, score=None,
+                      max_chars=len(row["content"]))
+            for row in rows
+        ]
+
     def stats(self) -> dict[str, int]:
         with self._connect() as conn:
             row = conn.execute(
