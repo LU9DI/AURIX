@@ -49,7 +49,27 @@ def _extract_pages(path: Path) -> list[tuple[int, str]]:
         # Preserve explicit page form-feeds when available; otherwise use virtual pages.
         raw_pages = text.split("\f") if "\f" in text else re.split(r"\n\s*\n\s*\n", text)
         return [(i, part) for i, part in enumerate(raw_pages, 1)]
-    raise ValueError("Unsupported format. Supported: PDF, TXT, MD, RST, CSV, LOG, JSON, XML, HTML")
+    # Multi-format ingestion (DOCX/XLSX/PPTX/ODF/EPUB/EML/JSONL/TSV/code):
+    # each segment becomes a virtual page carrying its auditable locator.
+    from aurix.ingest import SUPPORTED_SUFFIXES, IngestError, extract_document
+
+    if suffix in SUPPORTED_SUFFIXES:
+        try:
+            document = extract_document(path, path.read_bytes())
+        except IngestError as exc:
+            if exc.reason == "no_extractable_text":
+                raise ValueError(
+                    "No extractable text found; scanned PDFs require OCR before analysis"
+                ) from exc
+            raise ValueError(f"Document extraction refused: {exc.reason}") from exc
+        return [
+            (i, f"[LOCATOR {segment.locator}]\n{segment.text}")
+            for i, segment in enumerate(document.segments, 1)
+        ]
+    raise ValueError(
+        "Unsupported format. Supported: PDF, TXT, MD, RST, CSV, TSV, LOG, JSON, "
+        "JSONL, XML, HTML, DOCX, XLSX, PPTX, ODT, ODS, ODP, EPUB, EML and text/code"
+    )
 
 
 def _chunks(pages: list[tuple[int, str]], max_chars: int) -> list[dict]:

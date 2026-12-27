@@ -7,35 +7,61 @@ embeddings or model tokens, preserves source paths, and never executes indexed c
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 import sqlite3
 from pathlib import Path
 from typing import Any
 
+from aurix.ingest import EXTRACTOR_VERSION, SUPPORTED_SUFFIXES, IngestError, extract_document
 from aurix.retrieval_fusion import CONFIG as RETRIEVAL_CONFIG
 from aurix.tools.workspace import _is_ignored, _is_sensitive
 
-SUPPORTED_SUFFIXES = {
-    ".txt",
-    ".md",
-    ".rst",
-    ".py",
-    ".js",
-    ".ts",
-    ".tsx",
-    ".jsx",
-    ".json",
-    ".yaml",
-    ".yml",
-    ".toml",
-    ".html",
-    ".css",
-    ".sql",
-    ".sh",
-    ".log",
-    ".csv",
-}
+__all__ = ["KnowledgeIndex", "SUPPORTED_SUFFIXES", "audit_citations", "make_citation_id"]
+
+CITATION_RE = re.compile(r"aurix:cite:[0-9a-f]{12}:\d+:[0-9a-f]{12}")
+
+
+def make_citation_id(source_sha256: str, chunk_no: int, chunk_sha256: str) -> str:
+    """Content-addressed citation: verifiable from hashes alone, no path leak."""
+    return f"aurix:cite:{source_sha256[:12]}:{chunk_no}:{chunk_sha256[:12]}"
+
+
+def audit_citations(message: str, evidence: list[dict[str, Any]]) -> dict[str, Any]:
+    """Check citations in an answer against the evidence actually retrieved.
+
+    A valid citation only proves the answer points at a retrieved chunk
+    (status stays "pendente"); it never proves the claim is true. Invented
+    citation ids are reported as invalid, never silently accepted.
+    """
+    retrieved: list[str] = []
+    for entry in evidence:
+        cid = entry.get("citation_id")
+        if not cid and isinstance(entry.get("evidence"), dict):
+            cid = entry["evidence"].get("citation_id")
+        if isinstance(cid, str) and cid not in retrieved:
+            retrieved.append(cid)
+    cited = list(dict.fromkeys(CITATION_RE.findall(message or "")))
+    valid = [c for c in cited if c in retrieved]
+    invalid = [c for c in cited if c not in retrieved]
+    if invalid:
+        status = "cited_with_invalid"
+    elif valid:
+        status = "cited_valid"
+    elif retrieved:
+        status = "retrieved_but_uncited"
+    else:
+        status = "no_retrieved_evidence"
+    return {
+        "schema": "aurix.citation-audit/v1",
+        "status": status,
+        "evidence_status": "pendente",
+        "cited": cited,
+        "valid": valid,
+        "invalid": invalid,
+        "retrieved": retrieved,
+    }
 EXCLUDED_PARTS = {
     ".git",
     ".aurix",
@@ -93,6 +119,16 @@ class KnowledgeIndex:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_indexed_sources_root ON indexed_sources(root)"
             )
+            # Additive migration for pre-multi-format indexes: legacy rows
+            # keep NULL format/locator and are re-extracted on next sync
+            # (extractor_version mismatch), never silently trusted.
+            chunk_cols = {r[1] for r in conn.execute("PRAGMA table_info(chunks)")}
+            for col in ("format", "locator"):
+                if col not in chunk_cols:
+                    conn.execute(f"ALTER TABLE chunks ADD COLUMN {col} TEXT")
+            source_cols = {r[1] for r in conn.execute("PRAGMA table_info(indexed_sources)")}
+            if "extractor_version" not in source_cols:
+                conn.execute("ALTER TABLE indexed_sources ADD COLUMN extractor_version TEXT")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path)
@@ -112,8 +148,10 @@ class KnowledgeIndex:
         Unchanged files are not re-read into SQLite. Deletions are applied only after a
         complete scan; if the file limit truncates a scan, stale-source cleanup is skipped.
         Symlinks and excluded directories are never traversed or indexed.
+        Multi-format extraction (aurix.ingest) keeps a locator per chunk;
+        files that fail extraction are skipped with a named reason and any
+        previously indexed chunks for them are pruned as stale.
         """
-        import hashlib
 
         requested_root = Path(path).expanduser()
         if requested_root.is_symlink():
@@ -124,6 +162,9 @@ class KnowledgeIndex:
         root_key = str(root)
         candidates = [root] if root.is_file() else sorted(root.rglob("*"))
         indexed_files = unchanged_files = skipped_files = indexed_chunks = removed_files = 0
+        formats: dict[str, int] = {}
+        skipped_reasons: dict[str, int] = {}
+        warnings: dict[str, int] = {}
         seen_sources: set[str] = set()
         scanned_supported = 0
         scan_complete = True
@@ -151,45 +192,92 @@ class KnowledgeIndex:
                 )
                 if _is_ignored(policy_path) or _is_sensitive(policy_path):
                     skipped_files += 1
+                    skipped_reasons["sensitive_or_ignored"] = (
+                        skipped_reasons.get("sensitive_or_ignored", 0) + 1
+                    )
                     continue
                 source = str(candidate.resolve())
-                seen_sources.add(source)
                 scanned_supported += 1
                 if scanned_supported > max_files:
                     scan_complete = False
                     break
                 if candidate.stat().st_size > max_file_bytes:
                     skipped_files += 1
+                    skipped_reasons["too_large"] = skipped_reasons.get("too_large", 0) + 1
                     continue
-                raw = candidate.read_text(encoding="utf-8", errors="replace")
-                if not raw.strip() or "\x00" in raw[:4096]:
+                raw_bytes = candidate.read_bytes()
+                if not raw_bytes.strip():
                     skipped_files += 1
+                    skipped_reasons["empty"] = skipped_reasons.get("empty", 0) + 1
                     continue
-                fingerprint = hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()
+                # Fingerprint is the raw file hash: auditable against the
+                # file on disk regardless of format/encoding/extraction.
+                fingerprint = hashlib.sha256(raw_bytes).hexdigest()
                 with self._connect() as conn:
                     previous = conn.execute(
-                        "SELECT fingerprint FROM indexed_sources WHERE root = ? AND source = ?",
+                        "SELECT fingerprint, extractor_version FROM indexed_sources "
+                        "WHERE root = ? AND source = ?",
                         (root_key, source),
                     ).fetchone()
-                    if previous is not None and previous["fingerprint"] == fingerprint:
+                    if (
+                        previous is not None
+                        and previous["fingerprint"] == fingerprint
+                        and previous["extractor_version"] == EXTRACTOR_VERSION
+                    ):
                         unchanged_files += 1
+                        seen_sources.add(source)
+                        fmt = candidate.suffix.lower().lstrip(".")
+                        formats[fmt] = formats.get(fmt, 0) + 1
                         continue
-                    chunks = _chunks(raw, size=chunk_chars)
+                    document = extract_document(candidate, raw_bytes)
+                    # Chunk inside each segment so a chunk never mixes
+                    # locators (pages/sheets/sections stay auditable).
+                    pieces: list[tuple[str, dict[str, Any]]] = []
+                    for segment in document.segments:
+                        sub = _chunks(segment.text, size=chunk_chars)
+                        for part, piece in enumerate(sub, 1):
+                            locator = dict(segment.locator)
+                            if len(sub) > 1:
+                                locator["chunk_part"] = part
+                                locator["chunk_parts"] = len(sub)
+                            pieces.append((piece, locator))
+                    if not pieces:
+                        raise IngestError("no_extractable_text")
                     conn.execute("DELETE FROM chunks WHERE source = ?", (source,))
-                    for i, chunk in enumerate(chunks):
+                    for i, (chunk, locator) in enumerate(pieces):
                         conn.execute(
-                            "INSERT INTO chunks(source, fingerprint, chunk_no, content, terms) VALUES (?, ?, ?, ?, ?)",
-                            (source, fingerprint, i, chunk, " ".join(_terms(chunk))),
+                            "INSERT INTO chunks(source, fingerprint, chunk_no, content, "
+                            "terms, format, locator) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (
+                                source,
+                                fingerprint,
+                                i,
+                                chunk,
+                                " ".join(_terms(chunk)),
+                                document.format,
+                                json.dumps(locator, ensure_ascii=False, sort_keys=True),
+                            ),
                         )
                     conn.execute(
-                        "INSERT INTO indexed_sources(root, source, fingerprint) VALUES (?, ?, ?) "
-                        "ON CONFLICT(root, source) DO UPDATE SET fingerprint = excluded.fingerprint",
-                        (root_key, source, fingerprint),
+                        "INSERT INTO indexed_sources(root, source, fingerprint, "
+                        "extractor_version) VALUES (?, ?, ?, ?) "
+                        "ON CONFLICT(root, source) DO UPDATE SET "
+                        "fingerprint = excluded.fingerprint, "
+                        "extractor_version = excluded.extractor_version",
+                        (root_key, source, fingerprint, EXTRACTOR_VERSION),
                     )
+                seen_sources.add(source)
                 indexed_files += 1
-                indexed_chunks += len(chunks)
+                indexed_chunks += len(pieces)
+                formats[document.format] = formats.get(document.format, 0) + 1
+                for warning in document.warnings:
+                    warnings[warning] = warnings.get(warning, 0) + 1
+            except IngestError as exc:
+                skipped_files += 1
+                skipped_reasons[exc.reason] = skipped_reasons.get(exc.reason, 0) + 1
             except (OSError, UnicodeError, ValueError):
                 skipped_files += 1
+                skipped_reasons["read_error"] = skipped_reasons.get("read_error", 0) + 1
 
         # Never prune after a truncated scan. Scope cleanup to the exact root so indexing
         # overlapping roots cannot accidentally delete each other's source registrations.
@@ -246,6 +334,10 @@ class KnowledgeIndex:
             "indexed_chunks": indexed_chunks,
             "removed_files": removed_files,
             "skipped_files": skipped_files,
+            "skipped_reasons": dict(sorted(skipped_reasons.items())),
+            "warnings": dict(sorted(warnings.items())),
+            "formats": dict(sorted(formats.items())),
+            "extractor_version": EXTRACTOR_VERSION,
             "scan_complete": scan_complete,
             "database": str(self.path),
         }
@@ -259,7 +351,8 @@ class KnowledgeIndex:
             return []
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, source, fingerprint, chunk_no, content, terms FROM chunks"
+                "SELECT id, source, fingerprint, chunk_no, content, terms, format, locator "
+                "FROM chunks"
             ).fetchall()
         if not rows:
             return []
@@ -284,37 +377,83 @@ class KnowledgeIndex:
             if score > 0:
                 scored.append((score, row))
         scored.sort(key=lambda pair: (-pair[0], pair[1]["source"], pair[1]["chunk_no"]))
-        hits = []
-        for rank, (score, row) in enumerate(scored[:limit], 1):
-            rounded = round(score, 4)
-            hits.append(
-                {
-                    "source": row["source"],
-                    "chunk": row["chunk_no"] + 1,
-                    "rank": rank,
-                    "score": rounded,
-                    "content": row["content"][:max_chars],
-                    # Provenance for the real retrieval path: retrieved is
-                    # "pendente", never verified fact. This path is lexical
-                    # BM25 only (no e5/RRF applied here); absent detection
-                    # stays a declared limitation, not a 95/95 promise.
-                    "evidence": {
-                        "schema": "aurix.evidence/v1",
-                        "status": "pendente",
-                        "retriever": "bm25-lexical",
-                        "source": row["source"],
-                        "chunk": row["chunk_no"] + 1,
-                        "rank": rank,
-                        "score": rounded,
-                        "source_sha256": row["fingerprint"],
-                        "chunk_sha256": hashlib.sha256(
-                            row["content"].encode("utf-8")
-                        ).hexdigest(),
-                        "absent_limitation": RETRIEVAL_CONFIG.absent_limitation,
-                    },
-                }
-            )
-        return hits
+        return [
+            self._hit(row, rank=rank, score=round(score, 4), max_chars=max_chars)
+            for rank, (score, row) in enumerate(scored[:limit], 1)
+        ]
+
+    @staticmethod
+    def _hit(row: sqlite3.Row, *, rank: int | None, score: float | None,
+             max_chars: int = 1800) -> dict[str, Any]:
+        chunk_sha = hashlib.sha256(row["content"].encode("utf-8")).hexdigest()
+        citation_id = make_citation_id(row["fingerprint"], row["chunk_no"] + 1, chunk_sha)
+        fmt = row["format"] or Path(row["source"]).suffix.lower().lstrip(".") or "unknown"
+        try:
+            locator = json.loads(row["locator"]) if row["locator"] else {"kind": "chunk"}
+        except (json.JSONDecodeError, TypeError):
+            locator = {"kind": "chunk"}
+        if not isinstance(locator, dict):
+            locator = {"kind": "chunk"}
+        # Provenance for the real retrieval path: retrieved is "pendente",
+        # never verified fact. This path is lexical BM25 only (no e5/RRF
+        # applied here); absent detection stays a declared limitation.
+        return {
+            "source": row["source"],
+            "chunk": row["chunk_no"] + 1,
+            "rank": rank,
+            "score": score,
+            "format": fmt,
+            "locator": locator,
+            "citation_id": citation_id,
+            "content": row["content"][:max_chars],
+            "evidence": {
+                "schema": "aurix.evidence/v1",
+                "status": "pendente",
+                "retriever": "bm25-lexical",
+                "source": row["source"],
+                "chunk": row["chunk_no"] + 1,
+                "rank": rank,
+                "score": score,
+                "format": fmt,
+                "locator": locator,
+                "citation_id": citation_id,
+                "extractor_version": EXTRACTOR_VERSION,
+                "source_sha256": row["fingerprint"],
+                "chunk_sha256": chunk_sha,
+                "absent_limitation": RETRIEVAL_CONFIG.absent_limitation,
+            },
+        }
+
+    def resolve_citation(self, citation_id: str) -> dict[str, Any] | None:
+        """Resolve a citation id back to its chunk, or None if not in index.
+
+        Also re-hashes the source file when it still exists, so an auditor
+        can tell whether the cited bytes are still the indexed bytes
+        (``source_file_status``: match / changed / missing / unreadable).
+        """
+        if not isinstance(citation_id, str) or not CITATION_RE.fullmatch(citation_id):
+            return None
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, source, fingerprint, chunk_no, content, terms, format, locator "
+                "FROM chunks WHERE fingerprint LIKE ? AND chunk_no = ?",
+                (citation_id.split(":")[2] + "%", int(citation_id.split(":")[3]) - 1),
+            ).fetchall()
+        for row in rows:
+            hit = self._hit(row, rank=None, score=None, max_chars=len(row["content"]))
+            if hit["citation_id"] != citation_id:
+                continue
+            source_path = Path(row["source"])
+            try:
+                current = hashlib.sha256(source_path.read_bytes()).hexdigest()
+                status = "match" if current == row["fingerprint"] else "changed"
+            except FileNotFoundError:
+                status = "missing"
+            except OSError:
+                status = "unreadable"
+            hit["source_file_status"] = status
+            return hit
+        return None
 
     def stats(self) -> dict[str, int]:
         with self._connect() as conn:

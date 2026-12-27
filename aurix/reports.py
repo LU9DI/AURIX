@@ -165,6 +165,7 @@ def write_run_report(
         "trace": result.trace,
         "memory_evidence": list(getattr(result, "memory_evidence", [])),
         "knowledge_evidence": list(getattr(result, "knowledge_evidence", [])),
+        "citation_audit": dict(getattr(result, "citation_audit", {}) or {}),
         "artifacts": {"proposals": proposals},
         "safety": {
             "autonomous_file_edits": False,
