@@ -6,12 +6,14 @@ embeddings or model tokens, preserves source paths, and never executes indexed c
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import sqlite3
 from pathlib import Path
 from typing import Any
 
+from aurix.retrieval_fusion import CONFIG as RETRIEVAL_CONFIG
 from aurix.tools.workspace import _is_ignored, _is_sensitive
 
 SUPPORTED_SUFFIXES = {
@@ -257,7 +259,7 @@ class KnowledgeIndex:
             return []
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, source, chunk_no, content, terms FROM chunks"
+                "SELECT id, source, fingerprint, chunk_no, content, terms FROM chunks"
             ).fetchall()
         if not rows:
             return []
@@ -282,15 +284,37 @@ class KnowledgeIndex:
             if score > 0:
                 scored.append((score, row))
         scored.sort(key=lambda pair: (-pair[0], pair[1]["source"], pair[1]["chunk_no"]))
-        return [
-            {
-                "source": row["source"],
-                "chunk": row["chunk_no"] + 1,
-                "score": round(score, 4),
-                "content": row["content"][:max_chars],
-            }
-            for score, row in scored[:limit]
-        ]
+        hits = []
+        for rank, (score, row) in enumerate(scored[:limit], 1):
+            rounded = round(score, 4)
+            hits.append(
+                {
+                    "source": row["source"],
+                    "chunk": row["chunk_no"] + 1,
+                    "rank": rank,
+                    "score": rounded,
+                    "content": row["content"][:max_chars],
+                    # Provenance for the real retrieval path: retrieved is
+                    # "pendente", never verified fact. This path is lexical
+                    # BM25 only (no e5/RRF applied here); absent detection
+                    # stays a declared limitation, not a 95/95 promise.
+                    "evidence": {
+                        "schema": "aurix.evidence/v1",
+                        "status": "pendente",
+                        "retriever": "bm25-lexical",
+                        "source": row["source"],
+                        "chunk": row["chunk_no"] + 1,
+                        "rank": rank,
+                        "score": rounded,
+                        "source_sha256": row["fingerprint"],
+                        "chunk_sha256": hashlib.sha256(
+                            row["content"].encode("utf-8")
+                        ).hexdigest(),
+                        "absent_limitation": RETRIEVAL_CONFIG.absent_limitation,
+                    },
+                }
+            )
+        return hits
 
     def stats(self) -> dict[str, int]:
         with self._connect() as conn:
