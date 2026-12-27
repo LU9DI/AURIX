@@ -533,7 +533,13 @@ class Orchestrator:
                         "content": content,
                     }
                     snippets.append(item)
-                    knowledge_evidence.append({k: item[k] for k in ("source", "chunk", "score")})
+                    entry = {k: item[k] for k in ("source", "chunk", "score")}
+                    provenance = match.get("evidence")
+                    if isinstance(provenance, dict):
+                        # Keep provenance in the real path, with the same
+                        # workspace-relative source label as the snippet.
+                        entry["evidence"] = {**provenance, "source": source_label}
+                    knowledge_evidence.append(entry)
                     remaining -= len(content)
                     if remaining <= 0:
                         break
