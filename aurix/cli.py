@@ -380,7 +380,8 @@ def main() -> None:
     parser.add_argument(
         "--index-add",
         metavar="PATH",
-        help="Index or incrementally refresh a text/code file or directory; no model calls",
+        help="Index or refresh a file/directory (text/code, PDF, DOCX, XLSX, PPTX, "
+        "ODF, EPUB, EML, CSV/JSON/HTML/XML); no model calls",
     )
     parser.add_argument(
         "--index-sync",
@@ -1746,6 +1747,7 @@ def main() -> None:
                 not in {"0", "false", "no", "off"},
                 "evidence_count": len(result.knowledge_evidence),
                 "evidence": result.knowledge_evidence,
+                "citation_audit": getattr(result, "citation_audit", {}),
             },
         }
         if report_info is not None:
