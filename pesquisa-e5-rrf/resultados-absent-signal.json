@@ -1,0 +1,89 @@
+{
+  "status": "DEV_SEM_LOTE_SELADO",
+  "n": 1800,
+  "gate": "GPT: precisao>=95 deteccao>=95 falsos_aceites<=5% lote inedito (validacao split por link, dois sentidos)",
+  "features_base": "e5 top1/margens/z/entropia + BM25 top1/max/rank + overlap lexical/numeros/cognatos",
+  "features_opt": "sim opcoes MC x passagem top1 (max/margem/media) - usa opcoes, nao so pergunta",
+  "lexical_bm25_e5": {
+    "tune0": {
+      "tau": 0.514598483875071,
+      "precision": 0.7509727626459144,
+      "detection": 0.8674157303370786,
+      "n_abstained": 514,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.7123595505617978,
+      "auc_present": 0.8543012245928544,
+      "oracle_max_precision_det90": 0.7371323529411765,
+      "false_accept_rate": 0.13258426966292136
+    },
+    "tune1": {
+      "tau": 0.4517295741937944,
+      "precision": 0.7565922920892495,
+      "detection": 0.8197802197802198,
+      "n_abstained": 493,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.7362637362637363,
+      "auc_present": 0.8488105301292115,
+      "oracle_max_precision_det90": 0.7190226876090751,
+      "false_accept_rate": 0.18021978021978025
+    },
+    "gate_pass": false
+  },
+  "lexical_bm25_e5_opcoes": {
+    "tune0": {
+      "tau": 0.5492455179141045,
+      "precision": 0.7667304015296367,
+      "detection": 0.9011235955056179,
+      "n_abstained": 523,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.7258426966292135,
+      "auc_present": 0.8656684762024996,
+      "oracle_max_precision_det90": 0.767175572519084,
+      "false_accept_rate": 0.09887640449438206
+    },
+    "tune1": {
+      "tau": 0.5044800820590807,
+      "precision": 0.7537878787878788,
+      "detection": 0.8747252747252747,
+      "n_abstained": 528,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.7142857142857143,
+      "auc_present": 0.8579736746769714,
+      "oracle_max_precision_det90": 0.7387387387387387,
+      "false_accept_rate": 0.12527472527472527
+    },
+    "gate_pass": false
+  },
+  "so_opcoes": {
+    "tune0": {
+      "tau": 0.5131434287860448,
+      "precision": 0.678646934460888,
+      "detection": 0.7213483146067415,
+      "n_abstained": 473,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.6584269662921348,
+      "auc_present": 0.7441434162353239,
+      "oracle_max_precision_det90": 0.6017964071856288,
+      "false_accept_rate": 0.27865168539325846
+    },
+    "tune1": {
+      "tau": 0.5247546719447084,
+      "precision": 0.6647058823529411,
+      "detection": 0.7450549450549451,
+      "n_abstained": 510,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.6241758241758242,
+      "auc_present": 0.7338244173409009,
+      "oracle_max_precision_det90": 0.6103703703703703,
+      "false_accept_rate": 0.2549450549450549
+    },
+    "gate_pass": false
+  },
+  "verdict": "FAIL_ABSENT"
+}

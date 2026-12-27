@@ -1,0 +1,185 @@
+{
+  "status": "DEV_SEM_LOTE_SELADO",
+  "absent_construction": "remove passagem relevante do corpus; conf=top1 e5 cosine restante",
+  "gate": "GPT absent-first: precisao>=95 deteccao>=90 zero fabricada critica; depois roteamento>=95 perda<=2pp",
+  "confidence_variants_validation": {
+    "top1_tune0": {
+      "tau": 0.8061242997646332,
+      "precision": 0.6890130353817505,
+      "detection": 0.8314606741573034,
+      "n_abstained": 537,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.6247191011235955
+    },
+    "top1_tune1": {
+      "tau": 0.8025577366352081,
+      "precision": 0.691089108910891,
+      "detection": 0.7670329670329671,
+      "n_abstained": 505,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.6571428571428571
+    },
+    "margin12_tune0": {
+      "tau": 0.015176177024841309,
+      "precision": 0.6987740805604203,
+      "detection": 0.8966292134831461,
+      "n_abstained": 571,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.6134831460674157
+    },
+    "margin12_tune1": {
+      "tau": 0.013193756341934204,
+      "precision": 0.6797945205479452,
+      "detection": 0.8725274725274725,
+      "n_abstained": 584,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.589010989010989
+    },
+    "z_tune0": {
+      "tau": 3.720057725906372,
+      "precision": 0.7330754352030948,
+      "detection": 0.851685393258427,
+      "n_abstained": 517,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.6898876404494382
+    },
+    "z_tune1": {
+      "tau": 3.71704363822937,
+      "precision": 0.7129963898916968,
+      "detection": 0.8681318681318682,
+      "n_abstained": 554,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.6505494505494506
+    },
+    "combo_tune0": {
+      "tau": 0.8315520286560059,
+      "precision": 0.7114695340501792,
+      "detection": 0.8921348314606742,
+      "n_abstained": 558,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.6382022471910113
+    },
+    "combo_tune1": {
+      "tau": 0.8296712338924408,
+      "precision": 0.7005253940455342,
+      "detection": 0.8791208791208791,
+      "n_abstained": 571,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.6241758241758242
+    }
+  },
+  "tau_curve_top1": {
+    "0.74": {
+      "tau": 0.74,
+      "precision": 1.0,
+      "detection": 0.0033333333333333335,
+      "n_abstained": 3,
+      "n_absent": 900,
+      "n": 1800,
+      "present_kept": 1.0
+    },
+    "0.76": {
+      "tau": 0.76,
+      "precision": 0.9302325581395349,
+      "detection": 0.044444444444444446,
+      "n_abstained": 43,
+      "n_absent": 900,
+      "n": 1800,
+      "present_kept": 0.9966666666666667
+    },
+    "0.78": {
+      "tau": 0.78,
+      "precision": 0.8146964856230032,
+      "detection": 0.2833333333333333,
+      "n_abstained": 313,
+      "n_absent": 900,
+      "n": 1800,
+      "present_kept": 0.9355555555555556
+    },
+    "0.8": {
+      "tau": 0.8,
+      "precision": 0.7034178610804851,
+      "detection": 0.7088888888888889,
+      "n_abstained": 907,
+      "n_absent": 900,
+      "n": 1800,
+      "present_kept": 0.7011111111111111
+    }
+  },
+  "belebele_absent": {
+    "n_questions": 900,
+    "n_passages": 488,
+    "conf_present_mean": 0.8135105041000578,
+    "conf_absent_mean": 0.789418779015541,
+    "e5_hit10": 829,
+    "tune_half0_validate_half1": {
+      "tau": 0.8061242997646332,
+      "validation": {
+        "tau": 0.8061242997646332,
+        "precision": 0.6890130353817505,
+        "detection": 0.8314606741573034,
+        "n_abstained": 537,
+        "n_absent": 445,
+        "n": 890,
+        "present_kept": 0.6247191011235955
+      },
+      "in_sample_tune": {
+        "tau": 0.8061242997646332,
+        "precision": 0.6873889875666075,
+        "detection": 0.8505494505494505,
+        "n_abstained": 563,
+        "n_absent": 455,
+        "n": 910,
+        "present_kept": 0.6131868131868132
+      }
+    },
+    "tune_half1_validate_half0": {
+      "tau": 0.8025577366352081,
+      "validation": {
+        "tau": 0.8025577366352081,
+        "precision": 0.691089108910891,
+        "detection": 0.7670329670329671,
+        "n_abstained": 505,
+        "n_absent": 455,
+        "n": 910,
+        "present_kept": 0.6571428571428571
+      },
+      "in_sample_tune": {
+        "tau": 0.8025577366352081,
+        "precision": 0.7079107505070994,
+        "detection": 0.7842696629213484,
+        "n_abstained": 493,
+        "n_absent": 445,
+        "n": 890,
+        "present_kept": 0.6764044943820224
+      }
+    }
+  },
+  "routing": {
+    "lang_detect_acc_pt": 0.9966666666666667,
+    "lang_detect_acc_en": 1.0,
+    "lang_detect_acc": 0.9983333333333333,
+    "e5_hit10_pt_cross": 829,
+    "n_pt": 900,
+    "e5_hit10_en_same": 887,
+    "n_en": 900,
+    "note": "perda roteado vs w0.8 nao roteado exige rankings BM25 EN->EN; nao medido aqui"
+  },
+  "quati_absent": {
+    "n": 50,
+    "n_absent_real": 1,
+    "note": "sem scores e5 no JSONL e pool julgado; absent construido exigiria re-embed do pool"
+  },
+  "gpt_gate": {
+    "status": "FAIL_ABSENT",
+    "routing_judged": false
+  }
+}

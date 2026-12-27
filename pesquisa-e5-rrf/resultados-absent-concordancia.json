@@ -1,0 +1,269 @@
+{
+  "status": "DEV_SEM_LOTE_SELADO",
+  "slice": "seletor abstencao calibrado por risco, independente do score E5 (GPT 27/12/2026)",
+  "features_rank": [
+    "top1_agree",
+    "jac3",
+    "jac5",
+    "jac10",
+    "rbo90_20",
+    "rr_bm25_of_e5top1",
+    "rr_e5_of_bm25top1",
+    "cross_rr_min",
+    "mean_rr_e5top5_in_bm25",
+    "mean_rr_bm25top5_in_e5",
+    "rrf_s1",
+    "rrf_margin",
+    "rrf_margin_rel",
+    "rrf_entropy10",
+    "rrf_top1_eq_e5",
+    "rrf_top1_eq_bm25",
+    "rrf_stability",
+    "rr_rrf_top1_in_bm25",
+    "rr_rrf_top1_in_e5",
+    "qlen",
+    "q_has_num"
+  ],
+  "gate": "precisao>=95% E deteccao>=95% E falsos_aceites<=5% nos DOIS sentidos cross-dataset; qualquer metrica fora mata",
+  "construction": "absent=relevante(s) removido(s) dos rankings BM25/E5; pares 1:1; ajuste num conjunto, validacao no outro",
+  "n": {
+    "quati_pairs": 92,
+    "belebele_pairs": 1800
+  },
+  "identical_features_absent": {
+    "quati": 0,
+    "belebele": 4,
+    "note": "relevante fora dos dois rankings: absent identico ao presente, teto irredutivel"
+  },
+  "quati_absent_pool_median": 19.0,
+  "excluded_pool_lt3_remaining": {
+    "quati": 3,
+    "belebele": 0
+  },
+  "caveat_quati": "pool julgado com muitos relevantes/query; remover todos encolhe o pool e infla concordancia",
+  "rank_raw": {
+    "tune_quati_validate_belebele": {
+      "tau": 0.5581459398088419,
+      "precision": 0.5347222222222222,
+      "detection": 0.08555555555555555,
+      "n_abstained": 144,
+      "n_absent": 900,
+      "n": 1800,
+      "present_kept": 0.9255555555555556,
+      "false_accept_rate": 0.9144444444444444,
+      "false_accepts": 823,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5294117647058824,
+        "max_detection_at_precision95": 0.0022222222222222222,
+        "auc_present": 0.6111296296296296
+      },
+      "gate_pass": false
+    },
+    "tune_belebele_validate_quati": {
+      "tau": 0.4938098607005601,
+      "precision": 0.6666666666666666,
+      "detection": 0.34782608695652173,
+      "n_abstained": 24,
+      "n_absent": 46,
+      "n": 92,
+      "present_kept": 0.8260869565217391,
+      "false_accept_rate": 0.6521739130434783,
+      "false_accepts": 30,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5057471264367817,
+        "max_detection_at_precision95": 0.2826086956521739,
+        "auc_present": 0.5893194706994329
+      },
+      "gate_pass": false
+    },
+    "gate_pass": false
+  },
+  "rank_percentile_calibrado": {
+    "tune_quati_validate_belebele": {
+      "tau": 0.3824124331033215,
+      "precision": 0.42953929539295393,
+      "detection": 0.3522222222222222,
+      "n_abstained": 738,
+      "n_absent": 900,
+      "n": 1800,
+      "present_kept": 0.5322222222222223,
+      "false_accept_rate": 0.6477777777777778,
+      "false_accepts": 583,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.500277932184547,
+        "max_detection_at_precision95": 0.0,
+        "auc_present": 0.43219753086419754
+      },
+      "gate_pass": false
+    },
+    "tune_belebele_validate_quati": {
+      "tau": 0.591519611040187,
+      "precision": 0.4153846153846154,
+      "detection": 0.5869565217391305,
+      "n_abstained": 65,
+      "n_absent": 46,
+      "n": 92,
+      "present_kept": 0.17391304347826086,
+      "false_accept_rate": 0.4130434782608695,
+      "false_accepts": 19,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5054945054945055,
+        "max_detection_at_precision95": 0.0,
+        "auc_present": 0.30671077504725897
+      },
+      "gate_pass": false
+    },
+    "gate_pass": false
+  },
+  "fail_closed_rank": {
+    "tune_quati_validate_belebele": {
+      "tau": 0.5,
+      "precision": 0.5,
+      "detection": 1.0,
+      "n_abstained": 1800,
+      "n_absent": 900,
+      "n": 1800,
+      "present_kept": 0.0,
+      "false_accept_rate": 0.0,
+      "false_accepts": 0,
+      "jac10_threshold_tuned": 0.85,
+      "gate_pass": false
+    },
+    "tune_belebele_validate_quati": {
+      "tau": 0.5,
+      "precision": 0.4878048780487805,
+      "detection": 0.8695652173913043,
+      "n_abstained": 82,
+      "n_absent": 46,
+      "n": 92,
+      "present_kept": 0.08695652173913043,
+      "false_accept_rate": 0.13043478260869568,
+      "false_accepts": 6,
+      "jac10_threshold_tuned": 0.0,
+      "gate_pass": false
+    },
+    "gate_pass": false
+  },
+  "belebele_halves_rank": {
+    "tune0": {
+      "tau": 0.4836223964737995,
+      "precision": 0.5773809523809523,
+      "detection": 0.8719101123595505,
+      "n_abstained": 672,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.36179775280898874,
+      "false_accept_rate": 0.12808988764044948,
+      "false_accepts": 57,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5768707482993197,
+        "max_detection_at_precision95": 0.0044943820224719105,
+        "auc_present": 0.6453175104153516
+      },
+      "gate_pass": false
+    },
+    "tune1": {
+      "tau": 0.5518464557725486,
+      "precision": 0.5755102040816327,
+      "detection": 0.9296703296703297,
+      "n_abstained": 735,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.3142857142857143,
+      "false_accept_rate": 0.0703296703296703,
+      "false_accepts": 32,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5765645805592543,
+        "max_detection_at_precision95": 0.01098901098901099,
+        "auc_present": 0.6227605361671296
+      },
+      "gate_pass": false
+    }
+  },
+  "belebele_halves_rank_lexical": {
+    "tune0": {
+      "tau": 0.48733032387957237,
+      "precision": 0.6218181818181818,
+      "detection": 0.7685393258426966,
+      "n_abstained": 550,
+      "n_absent": 445,
+      "n": 890,
+      "present_kept": 0.5325842696629214,
+      "false_accept_rate": 0.23146067415730343,
+      "false_accepts": 103,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5892116182572614,
+        "max_detection_at_precision95": 0.01348314606741573,
+        "auc_present": 0.6884736775659639
+      },
+      "gate_pass": false
+    },
+    "tune1": {
+      "tau": 0.5619289277872409,
+      "precision": 0.6076335877862595,
+      "detection": 0.8747252747252747,
+      "n_abstained": 655,
+      "n_absent": 455,
+      "n": 910,
+      "present_kept": 0.4351648351648352,
+      "false_accept_rate": 0.12527472527472527,
+      "false_accepts": 57,
+      "oracle_validation": {
+        "max_precision_at_detection95": 0.5904761904761905,
+        "max_detection_at_precision95": 0.004395604395604396,
+        "auc_present": 0.7079048424103369
+      },
+      "gate_pass": false
+    }
+  },
+  "feature_auc_present": {
+    "quati": {
+      "top1_agree": 0.4778,
+      "jac3": 0.4655,
+      "jac5": 0.3648,
+      "jac10": 0.1876,
+      "rbo90_20": 0.2538,
+      "rr_bm25_of_e5top1": 0.3615,
+      "rr_e5_of_bm25top1": 0.3332,
+      "cross_rr_min": 0.2897,
+      "mean_rr_e5top5_in_bm25": 0.337,
+      "mean_rr_bm25top5_in_e5": 0.3275,
+      "rrf_s1": 0.3639,
+      "rrf_margin": 0.525,
+      "rrf_margin_rel": 0.5293,
+      "rrf_entropy10": 0.4527,
+      "rrf_top1_eq_e5": 0.4475,
+      "rrf_top1_eq_bm25": 0.4338,
+      "rrf_stability": 0.4324,
+      "rr_rrf_top1_in_bm25": 0.4154,
+      "rr_rrf_top1_in_e5": 0.4362,
+      "qlen": 0.4995,
+      "q_has_num": 0.4929
+    },
+    "belebele": {
+      "top1_agree": 0.5942,
+      "jac3": 0.6109,
+      "jac5": 0.628,
+      "jac10": 0.61,
+      "rbo90_20": 0.6309,
+      "rr_bm25_of_e5top1": 0.6482,
+      "rr_e5_of_bm25top1": 0.6074,
+      "cross_rr_min": 0.6268,
+      "mean_rr_e5top5_in_bm25": 0.638,
+      "mean_rr_bm25top5_in_e5": 0.6228,
+      "rrf_s1": 0.6408,
+      "rrf_margin": 0.5889,
+      "rrf_margin_rel": 0.5832,
+      "rrf_entropy10": 0.3781,
+      "rrf_top1_eq_e5": 0.5922,
+      "rrf_top1_eq_bm25": 0.587,
+      "rrf_stability": 0.6336,
+      "rr_rrf_top1_in_bm25": 0.6158,
+      "rr_rrf_top1_in_e5": 0.6064,
+      "qlen": 0.4996,
+      "q_has_num": 0.4995
+    }
+  },
+  "verdict": "FAIL_ABSENT",
+  "next": "abandonar hipotese 'sinais internos bastam'; investigar evidencia negativa/cobertura do corpus, nao outro cross-encoder"
+}
