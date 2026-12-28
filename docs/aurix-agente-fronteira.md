@@ -68,3 +68,24 @@ limpa (`dirty: false`), manifesto válido e revisão independente
 antes de qualquer abertura do held-out 600. Mudar a régua depois de
 ver o resultado invalida o veredito. Smoke dev nunca passa no gate
 por construção (`tasks_not_unseen`, estratos submedidos).
+
+## Passos 1-3 (28/12/2026)
+
+1. Consolidacao: sandbox do loop oficial exige isolamento de rede
+   por padrao (fail-closed sem unshare); `_strip_injection_segments`
+   alinhado ao `instruction_guard` (autoridade unica); extra `agent`
+   no pyproject declara todas as dependencias do fluxo oficial;
+   loop unico segue `frontier_agent` (modulos antigos sao pecas
+   internas, nao fluxos alternativos).
+2. Escalacao estritamente aditiva (`aurix/additive_escalation.py`):
+   nucleo deterministico sempre primeiro; neural/semantico so apos
+   nao-resolucao ou baixa confianca; nucleo resolvido nunca chama
+   neural (licao R111, sem gangorra entre estratos).
+3. Auto-correcao verificavel (`aurix/self_correction.py`): memoria
+   de trabalho tipada + verificador executavel no sandbox + chave
+   de conhecimento negativo (task/version/config/assinatura);
+   conclusao so com verificador aprovado; caminho morto nao repete
+   na mesma versao/config.
+
+Nao provado: generalizacao em tarefas ineditas (passo 4), absent
+95/95 (limitacao declarada), held-out 600 fechado.

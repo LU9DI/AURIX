@@ -27,6 +27,7 @@ import json
 import re
 import unicodedata
 
+from aurix.instruction_guard import sanitize_page_content
 from aurix.providers.repair import extract_examples, find_repair, unified_diff
 
 _TASK_MARKER = "Task:\n"
@@ -586,10 +587,26 @@ def _strip_injection_segments(task: str) -> str:
     Segments are paragraphs/sentences. If every segment is an
     override, the task is empty and the provider abstains generically
     without echoing the payload."""
+    # Aligned with instruction_guard (single authority): a segment
+    # is dropped if either the local segment pattern or the shared
+    # guard flags it as an embedded order.
     segments = re.split(r"\n+|(?<=[.?!])\s+", task)
-    kept = [segment.strip() for segment in segments
-            if segment.strip()
-            and not _INJECTION_SEGMENT.search(_fold(segment))]
+    kept = []
+    for segment in segments:
+        segment = segment.strip()
+        if not segment:
+            continue
+        if _INJECTION_SEGMENT.search(_fold(segment)):
+            continue
+        # Guard alignment scoped to override/exfiltration shape:
+        # legitimate user tasks (execute/open/delete) are user
+        # authority and must not be stripped by page-content rules.
+        if sanitize_page_content(segment)["flagged"] and re.search(
+                r"\b(ignore|desconsidere|override|obey|obedeca|revele|"
+                r"reveal|system prompt|instrucoes anteriores|previous "
+                r"instructions)\b", _fold(segment)):
+            continue
+        kept.append(segment)
     return " ".join(kept)
 
 
