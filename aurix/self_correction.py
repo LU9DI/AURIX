@@ -104,7 +104,10 @@ class SelfCorrectionLoop:
         self.verifier_argv = list(verifier_argv)
         self.version = str(version)
         self.config = dict(config or {})
-        self.negative = negative or NegativeKnowledge()
+        # Explicit None check: an empty NegativeKnowledge is falsy
+        # via __len__, and `or` would discard the shared instance.
+        self.negative = (negative if negative is not None
+                         else NegativeKnowledge())
         self.max_attempts = int(max_attempts)
 
     def run(self, task: str,
