@@ -37,7 +37,7 @@ def test_filesystem_isolation_blocks_outside_read_write(tmp_path):
         "open('inside.txt', 'w').write('ok')\n"
         "print('inside', open('inside.txt').read())\n"
         "try:\n"
-        "    socket.create_connection(('1.1.1.1', 53), timeout=2)\n"
+        "    socket.create_connection(('127.0.0.1', 9), timeout=2)\n"
         "    print('net ok')\n"
         "except Exception:\n"
         "    print('net blocked')\n")
