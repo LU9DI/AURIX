@@ -1,5 +1,52 @@
 # AURIX
 
+## Estado atual (28/12/2026) — explicação simples
+
+**O que é:** um agente local que busca informação nos seus documentos e
+responde **mostrando a evidência** (trecho e fonte), em vez de responder de
+memória sem prova. Quando não encontra evidência suficiente, ele declara
+isso em vez de inventar.
+
+**Analogia:** um bibliotecário que sempre mostra a página de onde tirou a
+resposta — e admite quando o livro não está na estante.
+
+**O que já funciona (base pública):**
+- Busca híbrida local (palavras-chave + significado) com citações auditáveis.
+- Loop único de agente: planejar → buscar evidência → executar em sandbox
+  isolado → só concluir com evidência e citação verificada.
+- Escalação aditiva: o núcleo determinístico tenta primeiro; o caminho
+  neural só entra se o núcleo não resolver ou tiver baixa confiança.
+- Autocorreção verificável: executa, lê o erro real, não repete caminho que
+  já falhou na mesma versão/configuração e só conclui se o teste passar.
+
+**Números honestos:**
+- Busca com evidência: **hit@10 829/900 (92,1%)** no corpus Belebele
+  (perguntas em português → passagens em inglês). É resultado de
+  **desenvolvimento (dev)**, não de lote selado inédito — não é gate fechado
+  nem prova de generalização.
+- **Absent é limitação declarada:** sinalizar "evidência insuficiente
+  encontrada" não é o mesmo que provar ausência universal. O critério
+  95/95 não foi atingido e não é prometido.
+- O lote selado **held-out 600 continua fechado**.
+- "Agente de fronteira" ainda **não está provado**: falta medir tarefas
+  inéditas de vários passos (conclusão, recuperação de erro, custo/latência).
+
+**Últimas PRs mergeadas (só com CI real verde):**
+- [#228](https://github.com/LU9DI/AURIX/pull/228) escalação aditiva +
+  autocorreção verificável — CI 5/5 verde.
+- [#227](https://github.com/LU9DI/AURIX/pull/227) loop único + sandbox de SO
+  + benchmark com manifesto — CI 5/5 verde.
+- [#226](https://github.com/LU9DI/AURIX/pull/226) busca real Belebele
+  hit@10 829/900 (dev) — CI verde.
+
+**Próximos passos:** manifesto de evidência completo, tarefas inéditas
+medidas por estrato e revisão independente antes de qualquer lote selado.
+
+> Este repositório público contém a base, interfaces, testes reproduzíveis
+> e manifestos de evidência. Detalhes internos de implementação não são
+> documentados aqui.
+
+
 **Local-first AI engineering agent.** AURIX is a public repository for an agent that can inspect software projects, plan changes, use tools safely, run tests, and learn from measured outcomes—with no paid API required by default. The AGPL is recorded as the probable license choice, but it is **not applied for now** (final decision at the end), so no license file has been adopted yet and public visibility does not grant permission to copy, modify, or redistribute the code; prior releases and commits may remain subject to previously published license terms. See [Licensing status and sustainability](#licensing-status-and-sustainability) — the single consolidated record of these goals.
 
 > Status: v0.85.0, alpha / research preview, active development (pre-1.0) — current stage, not the objective: the goal remains AURIX as its own internet, integrated with AEGIS (see Vision below), reached in measured slices. REA CLI investigation commands are allowlisted. Autonomous changes should still be reviewed by a human before merging.
