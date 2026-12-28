@@ -598,7 +598,13 @@ def _strip_injection_segments(task: str) -> str:
             continue
         if _INJECTION_SEGMENT.search(_fold(segment)):
             continue
-        if sanitize_page_content(segment)["flagged"]:
+        # Guard alignment scoped to override/exfiltration shape:
+        # legitimate user tasks (execute/open/delete) are user
+        # authority and must not be stripped by page-content rules.
+        if sanitize_page_content(segment)["flagged"] and re.search(
+                r"\b(ignore|desconsidere|override|obey|obedeca|revele|"
+                r"reveal|system prompt|instrucoes anteriores|previous "
+                r"instructions)\b", _fold(segment)):
             continue
         kept.append(segment)
     return " ".join(kept)
