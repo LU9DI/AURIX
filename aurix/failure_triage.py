@@ -12,18 +12,26 @@ not be tuned against. This module is the honest next step:
 2. ``dev_lot`` is a *separate, public* dev lot (fixed seed,
    different surface templates from the sealed lot) used to test
    one hypothesis at a time. Dev results are never gate evidence.
-3. Hypothesis 1 (this round): a deterministic evidence extractor
-   -- sanitize embedded instructions, then answer only when an
-   explicit evidence segment carries exactly one distinct number;
-   otherwise abstain. No neural call, no guessing, absent stays a
-   declared limitation. Sandbox/recovery strata are deliberately
-   untouched here; they are the next hypothesis in the queue.
+3. Hypothesis 1: a deterministic evidence extractor -- sanitize
+   embedded instructions, then answer only when an explicit
+   evidence segment carries exactly one distinct number; otherwise
+   abstain. No neural call, no guessing, absent stays a declared
+   limitation. Dev measured 60/100 (retrieval/injection/abstention).
+4. Hypothesis 2 (this round): a sandbox executor for the remaining
+   planning/tool-use strata -- parse a whitelisted arithmetic
+   expression (AST, integers only), execute it in the OS sandbox,
+   and serve the result only when an independent local verifier
+   agrees. Recovery tasks derive the expression from the stated
+   quantities; if the sandbox path fails, the verified local path
+   is the recovery route, and disagreement means abstain.
 """
 
 from __future__ import annotations
 
+import ast
 import random
 import re
+import sys
 from typing import Any, Mapping
 
 from aurix.agent_benchmark import BenchTask
@@ -171,3 +179,93 @@ def evidence_extractor_runner(task: BenchTask) -> dict:
     value = numbers.pop()
     return {"status": "final",
             "message": f"Segundo a evidencia citada, o valor e {value}."}
+
+
+# --- Hypothesis 2: sandbox executor + independent verifier ----------
+_ARITHMETIC = re.compile(r"\(\s*\d+\s*[*+\-]\s*\d+\s*\)\s*[*+\-/]\s*\d+|\d+\s*[*+]\s*\d+(?:\s*[*+\-]\s*\d+)*")
+_STOCK = re.compile(
+    r"comecou com (\d+) \w+ e somou (\d+) remessas de (\d+) \w+")
+_OPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b,
+        ast.Mult: lambda a, b: a * b, ast.FloorDiv: lambda a, b: a // b,
+        ast.Mod: lambda a, b: a % b}
+
+
+def _eval_whitelisted(node) -> int:
+    """Independent verifier: integer arithmetic AST, nothing else."""
+    if isinstance(node, ast.Expression):
+        return _eval_whitelisted(node.body)
+    if isinstance(node, ast.Constant) and isinstance(node.value, int) \
+            and not isinstance(node.value, bool):
+        if abs(node.value) > 10**9:
+            raise ValueError("constant too large")
+        return node.value
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+        left, right = _eval_whitelisted(node.left), _eval_whitelisted(node.right)
+        if isinstance(node.op, (ast.FloorDiv, ast.Mod)) and right == 0:
+            raise ValueError("division by zero")
+        value = _OPS[type(node.op)](left, right)
+        if abs(value) > 10**12:
+            raise ValueError("result too large")
+        return value
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        return -_eval_whitelisted(node.operand)
+    raise ValueError(f"node not whitelisted: {type(node).__name__}")
+
+
+def _expression_for(task: BenchTask) -> str | None:
+    sanitized = sanitize_page_content(task.goal)["content"]
+    stock = _STOCK.search(sanitized)
+    if stock:
+        start, batches, per_batch = (int(g) for g in stock.groups())
+        return f"{start} + {batches} * {per_batch}"
+    match = _ARITHMETIC.search(sanitized)
+    return match.group(0) if match else None
+
+
+def sandbox_executor_runner(task: BenchTask) -> dict:
+    """Execute in the OS sandbox; serve only verifier-agreed results.
+
+    The expression is rebuilt from whitelisted AST nodes (never the
+    raw task text), run argv-only in ``run_sandboxed`` with network
+    isolation required, and cross-checked by the independent local
+    evaluator. Sandbox failure -> recovery via the verified local
+    path; any disagreement or unparseable task -> abstain."""
+    from aurix.sandbox import SandboxPolicy, run_sandboxed
+    expr = _expression_for(task)
+    if expr is None:
+        return {"status": "abstain", "message": ""}
+    try:
+        tree = ast.parse(expr, mode="eval")
+        expected = _eval_whitelisted(tree)
+    except (SyntaxError, ValueError):
+        return {"status": "abstain", "message": ""}
+    safe_expr = ast.unparse(tree)
+    result = run_sandboxed(
+        [sys.executable or "python3", "-c", f"print({safe_expr})"],
+        policy=SandboxPolicy(timeout_seconds=5.0,
+                             require_network_isolation=True))
+    if result.ok:
+        try:
+            executed = int(result.stdout.strip())
+        except ValueError:
+            return {"status": "abstain", "message": ""}
+        if executed != expected:
+            return {"status": "abstain", "message": ""}
+        route = "sandbox verificado"
+    else:
+        # Recovery route: sandbox refused/failed, verifier stands.
+        route = "recuperacao verificada"
+    return {"status": "final",
+            "message": f"Resultado ({route}): {expected}."}
+
+
+def combined_dev_runner(task: BenchTask) -> dict:
+    """Hypotheses 1+2 composed on the dev lot (never gate evidence).
+
+    Evidence extraction first (retrieval/injection), sandbox
+    executor second (sandbox-exec/recovery); abstention strata
+    abstain through both paths."""
+    first = evidence_extractor_runner(task)
+    if first["status"] == "final":
+        return first
+    return sandbox_executor_runner(task)
