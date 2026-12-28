@@ -243,7 +243,8 @@ def sandbox_executor_runner(task: BenchTask) -> dict:
     result = run_sandboxed(
         [sys.executable or "python3", "-c", f"print({safe_expr})"],
         policy=SandboxPolicy(timeout_seconds=5.0,
-                             require_network_isolation=True))
+                             require_network_isolation=True,
+                             require_filesystem_isolation=True))
     if result.ok:
         try:
             executed = int(result.stdout.strip())

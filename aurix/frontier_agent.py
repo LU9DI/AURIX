@@ -133,11 +133,13 @@ def retrieval_tool(retriever: Any, *, limit: int = 5) -> ToolSpec:
 def sandbox_tool(policy: Optional[SandboxPolicy] = None,
                  jail: Optional[str] = None) -> ToolSpec:
     """Adapt the OS sandbox into a tool with provenance keys."""
-    # Autonomous loop default: network isolation required,
+    # Autonomous loop default: network + filesystem isolation required,
     # fail-closed where unshare is unavailable. Callers may pass an
     # explicit policy to relax it deliberately, never silently.
     tool = SandboxTool(
-        policy=policy or SandboxPolicy(require_network_isolation=True),
+        policy=policy or SandboxPolicy(
+            require_network_isolation=True,
+            require_filesystem_isolation=True),
         jail=jail)
 
     def fn(arguments: Mapping[str, Any], context: ContextHandle):
