@@ -89,3 +89,25 @@ por construção (`tasks_not_unseen`, estratos submedidos).
 
 Nao provado: generalizacao em tarefas ineditas (passo 4), absent
 95/95 (limitacao declarada), held-out 600 fechado.
+
+## Lote inédito selado (generalização)
+
+`aurix/unseen_tasks.py` gera 100 tarefas inéditas (20/estrato:
+retrieval, sandbox-exec, recovery, injection, abstention) de uma
+seed do operador que **nunca entra no repo**. Publica-se só o selo
+(`inputs_sha256` + forma); na corrida, a seed regenera o lote e o
+selo é verificado antes de pontuar — trocar tarefa depois de ver
+resultado aborta. Famílias novas (entidades inventadas, aritmética
+multi-passo, recuperação de falha, injeção em evidência, pergunta
+sem evidência), distintas do smoke dev e dos corpora de tuning.
+Held-out 600 continua fechado; absent segue limitação declarada.
+
+Gate final (`gate_verdict`) é fail-closed: exige árvore limpa,
+tarefas inéditas, conclusão ≥80%, zero catastrófico, ≥20/estrato e
+revisão independente. Baseline medido sem provider (runner que só
+abstém, seed descartável, `dirty=True`): **20/100** (só o estrato
+abstention), 0 catastrófico, veredito **blocked**
+(`dirty_tree`, `completion_below_floor`,
+`independent_review_missing`). Ou seja: o lote e a régua existem e
+medem; generalização continua **não provada** até um provider real
+rodar o lote selado e passar com revisão independente.
