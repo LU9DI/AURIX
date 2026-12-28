@@ -30,6 +30,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -150,25 +151,31 @@ def filesystem_isolation_available() -> bool:
     global _fs_probe_cache
     if _fs_probe_cache is not None:
         return _fs_probe_cache
-    bwrap = shutil.which("bwrap")
-    if not bwrap:
+    if not shutil.which("bwrap"):
         _fs_probe_cache = False
         return False
+    # Probe the real execution path (this interpreter, default
+    # limits, jail bind), not just bwrap's presence: a host where
+    # bwrap starts but the interpreter cannot run inside must be
+    # reported unavailable so callers fail closed / recover.
+    jail = Path(tempfile.mkdtemp(prefix="aurix-sandbox-probe-"))
     try:
+        policy = SandboxPolicy()
         probe = subprocess.run(
-            [bwrap, "--die-with-parent", "--unshare-all",
-             "--ro-bind", "/usr", "/usr",
-             "--ro-bind", "/lib", "/lib",
-             "--ro-bind", "/lib64", "/lib64",
-             "--ro-bind", "/bin", "/bin",
-             "--ro-bind", "/etc", "/etc",
-             "--tmpfs", "/tmp", "--dev", "/dev",
-             "--tmpfs", "/proc", "/usr/bin/true"],
-            capture_output=True, timeout=5, env=scrubbed_env(),
-            check=False)
-        _fs_probe_cache = probe.returncode == 0
+            _bwrap_command(
+                sys.executable,
+                [sys.executable, "-c", "print('aurix-fs-ok')"],
+                jail, policy),
+            capture_output=True, text=True, timeout=10,
+            env=scrubbed_env(), check=False,
+            preexec_fn=_limit_setter(policy, skip_nproc=True)
+            if os.name == "posix" else None)
+        _fs_probe_cache = (probe.returncode == 0
+                           and probe.stdout.strip() == "aurix-fs-ok")
     except (OSError, subprocess.TimeoutExpired):
         _fs_probe_cache = False
+    finally:
+        shutil.rmtree(jail, ignore_errors=True)
     return _fs_probe_cache
 
 
