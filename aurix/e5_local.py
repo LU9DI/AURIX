@@ -67,6 +67,13 @@ def probe_e5(model_dir: str | Path | None = None) -> dict[str, Any]:
     else:
         candidates.extend(Path(d) for d in DEFAULT_DIRS)
     missing_deps = [d for d in _DEPS if importlib.util.find_spec(d) is None]
+    if "tokenizers" not in missing_deps:
+        try:
+            from tokenizers import Tokenizer
+            if not hasattr(Tokenizer, "from_file"):
+                missing_deps.append("tokenizers<0.23")
+        except Exception:  # noqa: BLE001 - probe must fail closed
+            missing_deps.append("tokenizers<0.23")
     reasons: list[str] = []
     found_dir = model = tokenizer = None
     for base in candidates:
@@ -107,16 +114,23 @@ class E5Embedder:
         from tokenizers import Tokenizer
 
         self._tokenizer = Tokenizer.from_file(self.status["tokenizer_file"])
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = max(1, min(4, os.cpu_count() or 1))
+        options.inter_op_num_threads = 1
         self._session = ort.InferenceSession(
-            self.status["model_file"], providers=["CPUExecutionProvider"])
+            self.status["model_file"], sess_options=options,
+            providers=["CPUExecutionProvider"])
         self._input_names = {i.name for i in self._session.get_inputs()}
 
     def embed(self, texts: list[str], *, prefix: str) -> list[list[float]]:
         import numpy as np
 
-        vectors: list[list[float]] = []
-        for start in range(0, len(texts), 32):
-            batch = [prefix + t for t in texts[start:start + 32]]
+        # Length-sorted batches cut padding waste on CPU; order restored.
+        order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+        vectors: list[list[float]] = [[] for _ in texts]
+        for start in range(0, len(order), 32):
+            idxs = order[start:start + 32]
+            batch = [prefix + texts[i] for i in idxs]
             encs = self._tokenizer.encode_batch(batch)
             width = min(512, max(len(e.ids) for e in encs))
             ids = np.zeros((len(encs), width), dtype=np.int64)
@@ -133,7 +147,9 @@ class E5Embedder:
             pooled = (hidden * weights).sum(1) / np.clip(
                 weights.sum(1), 1, None)
             pooled = pooled / np.linalg.norm(pooled, axis=1, keepdims=True)
-            vectors.extend(pooled.astype(np.float32).tolist())
+            for idx, vector in zip(idxs, pooled.astype(np.float32).tolist(),
+                                   strict=True):
+                vectors[idx] = vector
         return vectors
 
     def embed_query(self, query: str) -> list[float]:
@@ -189,11 +205,22 @@ class E5SemanticRanker:
             for chunk, vector in zip(missing, vectors, strict=True):
                 self._cache[chunk["citation_id"]] = vector
         query_vector = self.embedder.embed_query(query)
-        ranked = sorted(
-            chunks,
-            key=lambda c: (-_cosine(query_vector,
-                                    self._cache[c["citation_id"]]),
-                           c["citation_id"]))
+        try:
+            import numpy as np
+            matrix = np.asarray(
+                [self._cache[c["citation_id"]] for c in chunks],
+                dtype=np.float32)
+            scores = matrix @ np.asarray(query_vector, dtype=np.float32)
+            order = sorted(range(len(chunks)),
+                           key=lambda i: (-float(scores[i]),
+                                          chunks[i]["citation_id"]))
+            ranked = [chunks[i] for i in order]
+        except ImportError:
+            ranked = sorted(
+                chunks,
+                key=lambda c: (-_cosine(query_vector,
+                                        self._cache[c["citation_id"]]),
+                               c["citation_id"]))
         return [c["citation_id"] for c in ranked[:max(1, int(limit))]]
 
 

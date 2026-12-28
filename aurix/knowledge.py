@@ -357,7 +357,9 @@ class KnowledgeIndex:
         if not rows:
             return []
         n = len(rows)
-        df = {term: sum(1 for row in rows if term in set(row["terms"].split())) for term in terms}
+        term_sets = [set(row["terms"].split()) for row in rows]
+        df = {term: sum(1 for ts in term_sets if term in ts)
+              for term in terms}
         scored = []
         for row in rows:
             doc_terms = row["terms"].split()
