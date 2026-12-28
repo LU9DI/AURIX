@@ -17,7 +17,7 @@ documents = ["pypdf>=5,<7"]
 cpu-lm = ["numpy>=1.26"]
 signing = ["cryptography>=51,<52"]
 corpus = ["pyarrow>=17,<27"]
-retrieval = ["numpy>=1.26", "onnxruntime>=1.17", "tokenizers>=0.15", "huggingface_hub>=0.23"]
+retrieval = ["numpy>=1.26", "onnxruntime>=1.17", "tokenizers>=0.15,<0.23", "huggingface_hub>=0.23"]
 
 [project.scripts]
 aurix = "aurix.cli:main"

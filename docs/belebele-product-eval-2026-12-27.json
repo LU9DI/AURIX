@@ -1,0 +1,51 @@
+{
+  "schema": "aurix.belebele-product-eval/v1",
+  "protocol": "Belebele PT question -> EN passages, product KnowledgeIndex+HybridRetriever+local e5, dev",
+  "passages": 488,
+  "questions": 900,
+  "indexed": {
+    "indexed_files": 488,
+    "unchanged_files": 0,
+    "indexed_chunks": 488,
+    "removed_files": 0,
+    "skipped_files": 0,
+    "skipped_reasons": {},
+    "warnings": {},
+    "formats": {
+      "txt": 488
+    },
+    "extractor_version": "aurix-ingest/v1",
+    "scan_complete": true
+  },
+  "hit_at_1": 683,
+  "hit_at_3": 766,
+  "hit_at_10": 829,
+  "mrr_at_10": 0.810804,
+  "modes": {
+    "hybrid-rrf": 900
+  },
+  "citations_unique": 487,
+  "citations_resolved_match": 487,
+  "citation_audit_statuses": {
+    "cited_valid": 900
+  },
+  "semantic": {
+    "schema": "aurix.e5-status/v1",
+    "model": "intfloat/multilingual-e5-small",
+    "available": true,
+    "missing_deps": [],
+    "reasons": [],
+    "download": "never",
+    "ranker": "e5-cosine",
+    "chunks_scanned": 488,
+    "scan_truncated": false,
+    "max_chunks": 5000,
+    "cached_passages": 488
+  },
+  "corpus_sha256": {
+    "eng_Latn.jsonl": "15af884c2b5994fdc71199e79d553a1864b08ce1b31894aa87f6be925a064a31",
+    "por_Latn.jsonl": "da63cd6215d550f0ad3df5562567096e8e7731a04322f90e801c554b1c43b431"
+  },
+  "seconds": 163.3,
+  "absent_limitation": "declared; not measured here"
+}
