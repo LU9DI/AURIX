@@ -1,0 +1,53 @@
+{
+ "hotpotqa": {
+  "n": 300,
+  "rerank10": 265,
+  "rerank30": 279,
+  "rerank10_rate": 0.8833,
+  "rerank30_rate": 0.93,
+  "rerank_mrr10": 0.6718,
+  "fused10": 262,
+  "fused30": 277,
+  "fused_mrr10": 0.485
+ },
+ "dbpedia-entity": {
+  "n": 200,
+  "rerank10": 130,
+  "rerank30": 148,
+  "rerank10_rate": 0.65,
+  "rerank30_rate": 0.74,
+  "rerank_mrr10": 0.3393,
+  "fused10": 126,
+  "fused30": 150,
+  "fused_mrr10": 0.359
+ },
+ "arguana": {
+  "n": 200,
+  "rerank10": 77,
+  "rerank30": 89,
+  "rerank10_rate": 0.385,
+  "rerank30_rate": 0.445,
+  "rerank_mrr10": 0.2317,
+  "fused10": 57,
+  "fused30": 83,
+  "fused_mrr10": 0.1636
+ },
+ "pooled": {
+  "n": 700,
+  "rerank10": 472,
+  "rerank30": 516,
+  "fused10": 445,
+  "fused30": 510
+ },
+ "viavel": true,
+ "triage_n": 70,
+ "triage_seconds": 11.2,
+ "extrapolated_seconds": 111.6,
+ "seconds_full": 86.0,
+ "formula": "0.7*(0.6*cos_char3-5_tfidf + 0.4*cos_word_tfidf) + 0.3*(1-(rank_fundido-1)/50), top50 fundido",
+ "criterios_prereg": {
+  "recall10_rerank_min_fundido_mais_7": true,
+  "nenhum_conjunto_cai_mais_2pp": true,
+  "PASS_rerank": true
+ }
+}

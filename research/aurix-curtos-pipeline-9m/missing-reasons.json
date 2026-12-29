@@ -1,0 +1,13 @@
+{
+ "missing_total": 376,
+ "reasons": {
+  "arguana|nao_encontrado_no_corpus": 2,
+  "arguana|segredo": 1,
+  "dbpedia-entity|curto_demais_<50": 327,
+  "dbpedia-entity|nao_encontrado_no_corpus": 0,
+  "dbpedia-entity|segredo": 34,
+  "hotpotqa|nao_encontrado_no_corpus": 0,
+  "hotpotqa|segredo": 12
+ },
+ "outro_examples": []
+}

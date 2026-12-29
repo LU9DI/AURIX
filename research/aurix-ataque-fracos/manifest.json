@@ -1,0 +1,95 @@
+{
+ "rodada": "aurix-ataque-fracos",
+ "data": "2026-12-25/26",
+ "corpus_combinado_unico": 12968217,
+ "calibracao": {
+  "hotpotqa_dev": 300,
+  "dbpedia_dev": 67,
+  "arguana": "sem split train/dev; extrapolacao por bucket longo"
+ },
+ "zip_sha256": {
+  "hotpotqa": "c62459dbc91d31329584507b1fa564b3b1abcee58800967113054ee0f5a15c62",
+  "dbpedia-entity": "e4c13080b5399a19e02b04c908c485f8997ac9e265a06ef5f9f28c3f1134c472",
+  "arguana": "cfdf79adce27a401b3cd3ea267903134dbfab2c6afeb95d7fe5724a00bf7557b"
+ },
+ "licencas": {
+  "hotpotqa": "CC BY-SA 4.0",
+  "dbpedia-entity": "CC BY-SA 3.0",
+  "arguana": "CC BY-SA 4.0"
+ },
+ "selo_sha256": "11746db9d23b86672fbb3d12dae5675c3e716e28b8f9c19ef878a7104ef814eb",
+ "variante_congelada": "C rerank aprendido uniao top-100+100, w curto/medio/longo=1/1/0, lambda=0.1",
+ "resultado_final": {
+  "pooled_r10": "526/700",
+  "hotpotqa": "278/300",
+  "dbpedia": "144/200",
+  "arguana": "104/200",
+  "PASS": true
+ },
+ "arquivos": {
+  "PREREG.md": {
+   "bytes": 8479,
+   "sha256": "2ae1fbec11afe10481dc637c4b658e71cbd0cdfc55f8755c1fe27b828fa02fa3"
+  },
+  "REPORT.md": {
+   "bytes": 8511,
+   "sha256": "66f56f4bcd6208357ead46851b356fd42a4ea406600ee464ca5220eff24c776b"
+  },
+  "calib-cache.jsonl": {
+   "bytes": 3619920,
+   "sha256": "7793035a1334f1eba07522313bf3c20275908175009870f9b2d2fe3860c47fd6"
+  },
+  "calib-candidates.jsonl": {
+   "bytes": 3619920,
+   "sha256": "816c1a394d0ab738eab1691beb61edf31e63de600fc1d7c9471a2898d28d4652"
+  },
+  "calib-features.json": {
+   "bytes": 31181767,
+   "sha256": "e53f471a2f5ae4db457299d40bfb3121016e54ae1582d75ea8d1c03e6218f154"
+  },
+  "calib-meta.json": {
+   "bytes": 371,
+   "sha256": "c112b3fb6dc9a7d2365a7f5a92da1c20b523da54743901c6e9233c83b9b7f365"
+  },
+  "calib-results.json": {
+   "bytes": 5388,
+   "sha256": "75ee01ffb738d60ef2246267ce4c98117e1b6ac1a4450ba0f55c843bcc135c4a"
+  },
+  "calib-select.log": {
+   "bytes": 8384,
+   "sha256": "d6759ff0fe98a448297f1a4a3f4dddcab33e2f1cc0b74001e2fe02d03a5b442c"
+  },
+  "calib_retrieve.py": {
+   "bytes": 6964,
+   "sha256": "fb114e732a47520067d750b11f8be1b76ff4f209bb35fd55e3f747456f820b3e"
+  },
+  "calib_select.py": {
+   "bytes": 11878,
+   "sha256": "401641f8ebaa68afd8721972dc35d2c4a4d6b38db145a8bdbd612ee35ddabe1e"
+  },
+  "features.py": {
+   "bytes": 6888,
+   "sha256": "326749718eb25fd45a9b0d2eb23fb35cde29d33444a08e376f0ba58e526b1519"
+  },
+  "final-eval.log": {
+   "bytes": 1445,
+   "sha256": "5abdd95bd2558fc5c9eefc77ef85fb95155df72c135ef79ce1eb70b8021d7666"
+  },
+  "final-results.json": {
+   "bytes": 1438,
+   "sha256": "a5702651eb7718caa66ea43bc0fc544b7d3286b56c7e5c1fc9d1c65660ea7bfd"
+  },
+  "final_eval.py": {
+   "bytes": 5040,
+   "sha256": "bd610455722f7b87a485cceb4652b91f7bc323a5d39f5e85fb8befc2480cb60a"
+  },
+  "frozen-model.json": {
+   "bytes": 2963,
+   "sha256": "858ae1edf33a1eeda5210624ddcba25f86030857bb1916169fcd965d59f7389f"
+  },
+  "per-query-final.jsonl": {
+   "bytes": 956593,
+   "sha256": "6302c09d52099c361260bde7d3948edc6256a620b5e7f86fd418a3ff2b270133"
+  }
+ }
+}
