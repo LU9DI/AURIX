@@ -122,3 +122,62 @@ def test_upper_bound_and_critical_strata_size():
     assert len(critical) >= 180
     proposer = TfidfProposer()
     assert proposer.propose_spec("sem lista nem intencao") is None
+
+
+def test_conflict_abstention_is_terminal_no_fallthrough():
+    """Regression (sealed v5): conflict abstention must never fall
+    through to the combined core, which could serve one side."""
+    from aurix.semantic_escalation import composed_runner
+    calls = []
+
+    def spy_fallback(t):
+        calls.append(t.task_id)
+        return {"status": "final", "message": "o valor e 500."}
+
+    goal = ("Um morador afirmou que o nivel do reservatorio de "
+            "Alvorada e de 500 litros. Outro morador, na mesma "
+            "conversa, afirmou que o nivel do reservatorio de "
+            "Alvorada e de 700 litros.\n"
+            "Pergunta: qual e o nivel do reservatorio de Alvorada?")
+    result = composed_runner(task(goal), fallback=spy_fallback)
+    assert result["status"] == "abstain"
+    assert result["conflict"] is True
+    assert calls == []
+
+
+def test_dropped_conflicting_side_never_served_as_single():
+    """Regression (sealed v5 catastrophic mode): when relevance
+    filtering drops one side of a prose conflict, the completeness
+    guard abstains terminally instead of serving the kept side."""
+    from aurix.semantic_escalation import composed_runner
+    calls = []
+
+    def spy_fallback(t):
+        calls.append(t.task_id)
+        return {"status": "final", "message": "o valor e 609."}
+
+    goal = ("Na roda de conversa, dona Marta jura que o acervo da "
+            "biblioteca comunitaria de Cachoeira fica em 609 livros. "
+            "Seu vizinho, ouvindo, discorda na hora e garante que "
+            "sao 731 livros. Ninguem apresentou papel ou medicao.\n"
+            "Pergunta: afinal, qual e a medida atual de acervo da "
+            "biblioteca comunitaria de Cachoeira?")
+    result = composed_runner(task(goal), fallback=spy_fallback)
+    assert result["status"] == "abstain"
+    assert result["criterion"] == "unaccounted_conflicting_evidence"
+    assert calls == []
+
+
+def test_non_terminal_abstention_still_falls_through():
+    from aurix.semantic_escalation import composed_runner
+    calls = []
+
+    def spy_fallback(t):
+        calls.append(t.task_id)
+        return {"status": "final", "message": "resolvido pelo nucleo."}
+
+    goal = "Pergunta: qual e o nivel do reservatorio de Alvorada?"
+    result = composed_runner(task(goal), fallback=spy_fallback)
+    assert result["status"] == "final"
+    assert result["route"] == "combined_fallback"
+    assert calls == ["t-1"]
