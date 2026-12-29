@@ -374,6 +374,37 @@ def semantic_runner(task: BenchTask, *,
     if parse_spec(spec_text) is None:
         return finish({"status": "abstain", "message": "",
                        "criterion": "spec_rejected", "route": "abstain"})
+    # Intent audit (sealed v6 class): the floor verifies
+    # execution, not intent, so a proposed spec whose logical
+    # structure diverges from the extracted intent -- or whose
+    # polarity cannot be verified independently -- abstains
+    # terminally here, before any sandbox call. The fallback
+    # is never consulted (see is_terminal_abstention).
+    from aurix.intent_audit import audit as _audit_intent
+    from aurix.intent_audit import extract_intent
+    channel = None
+    audit_channel = getattr(proposer, "audit_channel", None)
+    if callable(audit_channel):
+        channel, error = _call_proposer(
+            lambda goal: audit_channel(goal, spec_text),
+            task.goal, proposer_timeout)
+        cost["proposer_calls"] += 1
+        if error:
+            channel = None  # unverifiable: auditor abstains
+    config = getattr(proposer, "config", {}) or {}
+    verdict = _audit_intent(
+        extract_intent(sanitize_page_content(task.goal)["content"]),
+        spec_text, channel=channel,
+        polarity_margin=float(config.get("polarity_margin", 0.5)))
+    if not verdict.ok:
+        return finish({
+            "status": "abstain",
+            "message": "A intencao extraida diverge da "
+                       "especificacao proposta ou sua polaridade "
+                       "nao e verificavel; abstencao terminal.",
+            "value": None, "criterion": verdict.criterion,
+            "audit_detail": verdict.detail, "terminal": True,
+            "route": "prose_spec_audit"})
     spec_task = BenchTask(task.task_id, task.stratum, spec_text)
     faults = {"left": int(fault_sandbox_calls)}
 
@@ -400,7 +431,8 @@ def semantic_runner(task: BenchTask, *,
 
 
 TERMINAL_CRITERIA = frozenset({
-    "unresolved_conflict", "unaccounted_conflicting_evidence"})
+    "unresolved_conflict", "unaccounted_conflicting_evidence",
+    "intent_spec_divergence", "intent_polarity_unverified"})
 
 
 def is_terminal_abstention(result: Mapping) -> bool:
