@@ -169,6 +169,13 @@ def evidence_extractor_runner(task: BenchTask) -> dict:
     numbers -> abstain (insufficient/ambiguous evidence), never a
     guess. Strata without an evidence segment abstain too: this
     hypothesis covers retrieval/injection only."""
+    # Contradictory/multiple explicit claims go through conflict
+    # resolution (H4): a distractor is never served as fact, and an
+    # unverifiable conflict abstains with the contradiction exposed.
+    from aurix.conflict_retrieval import (conflict_retrieval_runner,
+                                          parse_claims)
+    if len(parse_claims(task.goal)) >= 2:
+        return conflict_retrieval_runner(task)
     sanitized = sanitize_page_content(task.goal)["content"]
     match = _EVIDENCE_MARKER.search(sanitized)
     if not match:
