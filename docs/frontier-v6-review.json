@@ -1,0 +1,20 @@
+{
+  "review": "automated-local-rescore",
+  "human_independent": false,
+  "checks": {
+    "seal_verified": true,
+    "seed_not_in_manifest": true,
+    "totals_rederived": true,
+    "stratum_retrieval": true,
+    "stratum_sandbox-exec": true,
+    "stratum_recovery": true,
+    "stratum_injection": true,
+    "stratum_abstention": true,
+    "verdict_rederived": true,
+    "proposer_identity_recorded": true,
+    "cost_zero": true,
+    "latency_recorded": true,
+    "held_out_closed": true
+  },
+  "all_passed": true
+}
