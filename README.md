@@ -1,55 +1,123 @@
 # AURIX
 
-## Estado atual (28/12/2026) — explicação simples
+**AURIX is a local-first frontier AI agent under construction.** Its goal
+is an agent that plans, uses tools, executes, verifies its own work, and
+recovers from failure — locally, without depending on paid API tokens by
+default, and without asking to be trusted blindly: every conclusion must
+be backed by evidence or by an executable check.
 
-**O que é:** um agente local que busca informação nos seus documentos e
-responde **mostrando a evidência** (trecho e fonte), em vez de responder de
-memória sem prova. Quando não encontra evidência suficiente, ele declara
-isso em vez de inventar.
+AURIX is **not a search AI**. Retrieval and evidence are its grounding
+substrate — the layer that keeps the agent honest about what it knows —
+not the product's identity. A search result is an input to the agent
+loop, never the final answer by itself.
 
-**Analogia:** um bibliotecário que sempre mostra a página de onde tirou a
-resposta — e admite quando o livro não está na estante.
+> **Honest status:** "frontier agent" is the goal and the architecture,
+> not a proven capability claim. On development tasks the current system
+> scores 100/100, but on sealed, previously unseen task lots it scores
+> **20/100 (blocked)** — it has not generalized yet, and this README does
+> not pretend otherwise. See [Current state](#current-state-2026-12-29)
+> for the measured numbers.
 
-**O que já funciona (base pública):**
-- Busca híbrida local (palavras-chave + significado) com citações auditáveis.
-- Loop único de agente: planejar → buscar evidência → executar em sandbox
-  isolado → só concluir com evidência e citação verificada.
-- Escalação aditiva: o núcleo determinístico tenta primeiro; o caminho
-  neural só entra se o núcleo não resolver ou tiver baixa confiança.
-- Autocorreção verificável: executa, lê o erro real, não repete caminho que
-  já falhou na mesma versão/configuração e só conclui se o teste passar.
+## Current state (2026-12-29)
 
-**Números honestos:**
-- Busca com evidência: **hit@10 829/900 (92,1%)** no corpus Belebele
-  (perguntas em português → passagens em inglês). É resultado de
-  **desenvolvimento (dev)**, não de lote selado inédito — não é gate fechado
-  nem prova de generalização.
-- **Absent é limitação declarada:** sinalizar "evidência insuficiente
-  encontrada" não é o mesmo que provar ausência universal. O critério
-  95/95 não foi atingido e não é prometido.
-- O lote selado **held-out 600 continua fechado**.
-- "Agente de fronteira" ainda **não está provado**: falta medir tarefas
-  inéditas de vários passos (conclusão, recuperação de erro, custo/latência).
+**What already works (public base):**
 
-**Últimas PRs mergeadas (só com CI real verde):**
-- [#228](https://github.com/LU9DI/AURIX/pull/228) escalação aditiva +
-  autocorreção verificável — CI 5/5 verde.
-- [#227](https://github.com/LU9DI/AURIX/pull/227) loop único + sandbox de SO
-  + benchmark com manifesto — CI 5/5 verde.
-- [#226](https://github.com/LU9DI/AURIX/pull/226) busca real Belebele
-  hit@10 829/900 (dev) — CI verde.
+- **One official agent loop:** structured planner → agent loop → tools
+  (`search_evidence`, `sandbox_run`) → a final answer only when the
+  gathered evidence supports it and the citation checks out literally.
+  Escalations are recorded, never executed silently.
+- **OS-level sandbox:** argv-only execution (no shell), allowlisted
+  executables, jailed working directory, cleaned environment, resource
+  limits, timeout that kills the process group, and network isolation
+  required by default in the official loop. It is not a VM or a
+  container, and it does not claim to be one. Filesystem isolation
+  (nothing readable or writable outside the authorized folder) is being
+  hardened in PR #233 — until that lands with green CI, treat the jail
+  as incomplete.
+- **Additive escalation:** the deterministic core always runs first. The
+  neural/semantic path is only called after the core fails to resolve or
+  reports low confidence; a resolved core result never triggers it, and
+  with no neural path available the agent abstains honestly instead of
+  guessing.
+- **Verifiable self-correction:** typed working memory, a mandatory
+  executable verifier, and negative knowledge keyed by
+  task/version/config/signature — a dead path is not retried under the
+  same version and configuration, and a version change reopens it.
+- **Traceable evidence:** hybrid local retrieval (keyword + semantic,
+  e5-small ONNX, fail-closed, no implicit downloads) with auditable
+  citations. This is grounding for the agent, measured as such below.
 
-**Próximos passos:** manifesto de evidência completo, tarefas inéditas
-medidas por estrato e revisão independente antes de qualquer lote selado.
+**Measured numbers, with their limits:**
 
-> Este repositório público contém a base, interfaces, testes reproduzíveis
-> e manifestos de evidência. Detalhes internos de implementação não são
-> documentados aqui.
+- Agent tasks, development lot: **100/100**, zero catastrophic failures,
+  20/20 per stratum (retrieval, sandbox-exec, recovery, injection,
+  abstention). Development templates — this measures the harness, not
+  generalization.
+- Agent tasks, sealed unseen lots: **20/100, verdict `blocked`**, twice.
+  Only abstention completes (20/20); retrieval, sandbox-exec, recovery,
+  and injection score 0/20 on multi-step families the system was not
+  tuned on. The dev score does not substitute for this number.
+- Grounding substrate (dev, not a sealed lot): Belebele PT→EN
+  **hit@10 829/900 (92.1%)**, hit@1 683/900, MRR@10 0.810804, citations
+  resolved 487/487. A grounding metric, not an agent-capability claim.
+- **Absent is a declared limitation.** The system can signal
+  "insufficient evidence retrieved"; it cannot prove universal absence.
+  The 95/95 precision/detection criterion was not met and is not
+  promised.
+- The **held-out 600 lot remains closed** and untouched.
+- Frontier capability — multi-step unseen tasks with measured completion,
+  error recovery, cost, and latency under a pre-registered gate
+  (≥80% completion, zero catastrophic, ≥20 tasks per stratum,
+  independent review) — is **not proven yet**.
 
+**Recently merged (only with real green CI):**
 
-**Local-first AI engineering agent.** AURIX is a public repository for an agent that can inspect software projects, plan changes, use tools safely, run tests, and learn from measured outcomes—with no paid API required by default. The AGPL is recorded as the probable license choice, but it is **not applied for now** (final decision at the end), so no license file has been adopted yet and public visibility does not grant permission to copy, modify, or redistribute the code; prior releases and commits may remain subject to previously published license terms. See [Licensing status and sustainability](#licensing-status-and-sustainability) — the single consolidated record of these goals.
+- [#232](https://github.com/LU9DI/AURIX/pull/232) sandbox/recovery
+  executor on the dev lot — CI 5/5 green.
+- [#231](https://github.com/LU9DI/AURIX/pull/231) failure triage of the
+  sealed lot + deterministic evidence extractor (dev) — CI 5/5 green.
+- [#230](https://github.com/LU9DI/AURIX/pull/230) sealed unseen-task lot
+  and fail-closed gate — CI 5/5 green.
+- [#228](https://github.com/LU9DI/AURIX/pull/228) additive escalation +
+  verifiable self-correction — CI 5/5 green.
+- [#227](https://github.com/LU9DI/AURIX/pull/227) single agent loop +
+  OS sandbox + benchmark with manifest — CI 5/5 green.
+- [#226](https://github.com/LU9DI/AURIX/pull/226) real e5 grounding on
+  Belebele, hit@10 829/900 (dev) — CI green.
 
-> Status: v0.85.0, alpha / research preview, active development (pre-1.0) — current stage, not the objective: the goal remains AURIX as its own internet, integrated with AEGIS (see Vision below), reached in measured slices. REA CLI investigation commands are allowlisted. Autonomous changes should still be reviewed by a human before merging.
+**Next steps, one front at a time:**
+
+1. Land PR #233: filesystem isolation for the sandbox (bubblewrap,
+   fail-closed), CI green, no tuning on sealed cases. No frontier agent
+   advances on a sandbox that can read or write outside its authorized
+   folder.
+2. Generalization: planning/tool-use and multi-step retrieval, the two
+   failure families behind the sealed-lot 80 misses — fixed on
+   hypotheses, never tuned on the sealed cases themselves.
+3. A new sealed unseen lot, code frozen before the run, complete
+   evidence manifest, per-stratum reporting, independent review.
+
+> This public repository contains the base, interfaces, reproducible
+> tests, and evidence manifests. Internal implementation details that
+> would compromise the project are not documented here.
+
+**Local-first frontier agent, no paid API required by default.** AURIX
+can inspect software projects, plan changes, use tools safely, run
+tests, and learn from measured outcomes. The AGPL is recorded as the
+probable license choice, but it is **not applied for now** (final
+decision at the end), so no license file has been adopted yet and public
+visibility does not grant permission to copy, modify, or redistribute
+the code; prior releases and commits may remain subject to previously
+published license terms. See
+[Licensing status and sustainability](#licensing-status-and-sustainability)
+— the single consolidated record of these goals.
+
+> Status: v0.85.0, alpha / research preview, active development
+> (pre-1.0) — current stage, not the objective: the goal remains a
+> frontier-class agent that runs locally and proves its work, reached in
+> measured slices (see Vision below). REA CLI investigation commands are
+> allowlisted. Autonomous changes should still be reviewed by a human
+> before merging.
 
 ## Vision
 
@@ -987,17 +1055,19 @@ The Python package (`aurix/`), tests (`tests/`), project configuration, and CI w
 
 AURIX is in active development (pre-1.0): review its proposed changes before applying them. The default `trusted` test mode executes code on the host and is not a sandbox. Research page retrieval rejects non-public destinations, pins each connection to a validated IP, preserves TLS hostname verification, disables redirects, rejects compressed responses, and bounds response buffering. Remote OpenAI-compatible endpoints must use HTTPS; plain HTTP is accepted only for loopback hosts. Response-cache fingerprints hash file contents within explicit byte budgets, while oversized files use a documented metadata-based fallback. Continue to use network egress controls when deploying.
 
-## Arquitetura de sobrevivência e escala (registrado em 14/12/2026)
+## Survival and scale architecture (recorded 2026-12-14)
 
-- Separação protocolo/empresa: o protocolo é independente; a empresa
-  presta serviços sobre ele, sem o protocolo depender da empresa.
-- Distribuição direta/P2P de atualizações assinadas (verificáveis,
-  sem depender de um servidor central único).
-- Tráfego indistinguível como meta de desenho (não declarar
-  alcançado sem medição).
-- Carga na ponta: processamento nos dispositivos dos usuários, sem
-  custo central proporcional ao uso.
+- Protocol/company separation: the protocol is independent; the company
+  provides services on top of it, without the protocol depending on the
+  company.
+- Direct/P2P distribution of signed updates (verifiable, without
+  depending on a single central server).
+- Indistinguishable traffic as a design goal (never declared achieved
+  without measurement).
+- Edge load: processing on users' devices, with no central cost
+  proportional to usage.
 
-Identidade pública: o projeto se apresenta publicamente sem expor
-identidade do responsável; o registro interno fica fora deste repositório. O
-histórico Git existente não é reescrito por esta decisão.
+Public identity: the project presents itself publicly without exposing
+the identity of the person responsible; the internal record stays
+outside this repository. Existing Git history is not rewritten by this
+decision.
