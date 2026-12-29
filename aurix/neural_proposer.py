@@ -60,6 +60,9 @@ DEFAULT_CONFIG = {
     "sig_abs_threshold": -2.0,
     "op_threshold": -2.5,
     "op_margin": 0.3,
+    # Floor audit contract (aurix.intent_audit): chosen op must
+    # beat its abstract polarity twin by this margin.
+    "polarity_margin": 0.5,
     "signed_prototypes": [
         "Este registro foi assinado e e oficial.",
         "Documento oficial assinado pela autoridade responsavel."],
@@ -330,31 +333,61 @@ class CrossEncoderProposer:
             return 1
         return None
 
-    @staticmethod
-    def _antonym_guard(intent, op, best, best_by_op):
-        """Explicit direction/parity words veto the antonym op.
+    # Abstract signature (family, axis, sign) -> prototype op.
+    # Spec-side mapping only; intent wording is never matched
+    # against direction words (sealed v6 failure class). The
+    # polarity twin is the same family/axis with sign inverted.
+    _SIGNATURE_OPS = {
+        ("count", "comparator", 1): "contar_maiores",
+        ("count", "comparator", -1): "contar_menores",
+        ("sum", "parity", 1): "pares_somar",
+        ("sum", "parity", -1): "impares_somar",
+        ("extremum", "extremum", 1): "maior",
+        ("extremum", "extremum", -1): "menor",
+        ("order", "order", 1): "ordenar_crescente",
+        ("order", "order", -1): "ordenar_decrescente",
+    }
 
-        Cross-encoders confuse antonyms (maiores/menores); the
-        direction word in the intent is machine-verifiable, so a
-        contradicting pick is replaced by its pair when that pair
-        scored within 1.0 logit, else kept (margin check abstains
-        downstream only if ambiguous -- never silently flipped
-        from a distant score)."""
-        text = _norm(intent)
-        pairs = []
-        if re.search(r"\b(acima|maiores|mais de|superiores)\b", text):
-            pairs.append(("contar_menores", "contar_maiores"))
-        if re.search(r"\b(abaixo|menores|menos de|inferiores)\b",
-                     text):
-            pairs.append(("contar_maiores", "contar_menores"))
-        if re.search(r"\bpares\b", text):
-            pairs.append(("impares_somar", "pares_somar"))
-        if re.search(r"\bimpares\b", text):
-            pairs.append(("pares_somar", "impares_somar"))
-        for wrong, right in pairs:
-            if op == wrong and best_by_op.get(right, -1e9) >= best - 1.0:
-                return right, best_by_op[right]
-        return op, best
+    def audit_channel(self, goal: str,
+                      spec_text: str) -> Optional[dict]:
+        """Contrastive polarity evidence for the floor auditor.
+
+        Returns twin margin (prototype space) and declarative
+        diff (canonical spec statement vs its abstract twin),
+        or None when the spec has no polarity axis / no mapped
+        prototype op -- the auditor then decides structurally.
+        Never flips a proposal: doubt is the auditor's abstain."""
+        from aurix.intent_audit import (canonical_statement,
+                                        spec_signature)
+        signature = spec_signature(spec_text)
+        if len(signature.axes) != 1:
+            return None
+        axis, sign = next(iter(signature.axes.items()))
+        op = self._SIGNATURE_OPS.get((signature.family, axis, sign))
+        twin = self._SIGNATURE_OPS.get(
+            (signature.family, axis, -sign))
+        prototypes = self.config["op_prototypes"]
+        if op not in prototypes or twin not in prototypes:
+            return None
+        intent = extract_ask(sanitize_page_content(goal)["content"])
+        if not intent:
+            return None
+        chosen_stmt = canonical_statement(signature)
+        twin_stmt = canonical_statement(
+            signature, axes=signature.twin_axes())
+        if chosen_stmt is None or twin_stmt is None:
+            return None
+        pairs = [(intent, p) for p in prototypes[op]]
+        pairs += [(intent, p) for p in prototypes[twin]]
+        pairs += [(intent, chosen_stmt), (intent, twin_stmt)]
+        scores = self._score(pairs)
+        n_op, n_twin = len(prototypes[op]), len(prototypes[twin])
+        return {
+            "twin_margin": max(scores[:n_op])
+            - max(scores[n_op:n_op + n_twin]),
+            "declarative_diff": scores[-2] - scores[-1],
+            "op": op, "twin_op": twin,
+        }
 
     def propose_spec(self, goal: str) -> Optional[str]:
         self.calls += 1
@@ -385,16 +418,10 @@ class CrossEncoderProposer:
         ranked = sorted(best_by_op.items(), key=lambda kv: kv[1],
                         reverse=True)
         op, best = ranked[0]
-        guarded_op, guarded_best = self._antonym_guard(
-            intent, op, best, best_by_op)
-        flipped = guarded_op != op
-        op, best = guarded_op, guarded_best
-        # A flipped antonym is excluded from the margin: the
-        # explicit direction word already decided that pair.
-        second = max(score for other, score in ranked
-                     if other != op and not (flipped and other in
-                     ("contar_maiores", "contar_menores",
-                      "pares_somar", "impares_somar")))
+        # No direction-word veto and no silent flip: polarity
+        # is verified by the floor auditor (aurix.intent_audit)
+        # against the abstract twin; doubt abstains terminally.
+        second = ranked[1][1] if len(ranked) > 1 else -1e9
         if best < float(self.config["op_threshold"]) or \
                 best - second < float(self.config["op_margin"]):
             return None  # unmapped/ambiguous intent: abstain
