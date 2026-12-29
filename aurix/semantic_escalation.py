@@ -298,6 +298,8 @@ def semantic_runner(task: BenchTask, *,
     and the bounded retry (MAX_TOOL_ATTEMPTS) must still verify."""
     started = time.perf_counter()
     proposer = proposer if proposer is not None else TfidfProposer()
+    proposer_latency_start = float(
+        getattr(proposer, "latency_ms", 0.0) or 0.0)
     cost = {"proposer_calls": 0, "sandbox_calls": 0}
 
     def finish(result: dict) -> dict:
@@ -309,6 +311,12 @@ def semantic_runner(task: BenchTask, *,
         result["latency_ms"] = round(
             (time.perf_counter() - started) * 1000, 3)
         result["cost_usd"] = 0.0
+        metadata = getattr(proposer, "metadata", None)
+        if callable(metadata):
+            result["proposer_meta"] = metadata()
+            result["proposer_latency_ms"] = round(
+                float(getattr(proposer, "latency_ms", 0.0) or 0.0)
+                - proposer_latency_start, 3)
         return result
 
     # 1) Deterministic core first (additive escalation).
