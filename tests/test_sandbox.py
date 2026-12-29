@@ -65,7 +65,11 @@ def test_network_isolation_claim_is_probed_not_assumed():
         require_network_isolation=True)
     result = run_sandboxed([sys.executable, "-c", "print('ok')"],
                            policy=policy)
-    if network_isolation_available():
+    if network_isolation_available() \
+            or filesystem_isolation_available():
+        # unshare -rn, or bubblewrap --unshare-all (which also
+        # drops the network namespace) on hosts where the
+        # standalone unshare probe is blocked.
         assert result.ok and result.network_isolated
     else:
         # Fail-closed: refused, never run while claiming isolation.
