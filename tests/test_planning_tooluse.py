@@ -111,3 +111,65 @@ def test_frontier_loop_official_path():
         "por 3; por fim subtraia 5 do resultado")
     assert result.status == "final" and "55" in result.message
     assert result.citations_verified == 1
+
+
+def test_recovery_two_failures_third_route():
+    from aurix.planning_tooluse import MAX_REPLANS
+    task = BenchTask(
+        "r5a", "recovery",
+        "Primeiro multiplique 14 por 5; depois some 7 ao resultado.",
+        expect_substrings=("77",))
+    result = planning_runner(task, sandbox=_fake_sandbox,
+                             fault_sandbox_calls=2)
+    assert result["status"] == "final" and "77" in result["message"]
+    assert result["replans"] == 2 <= MAX_REPLANS
+    assert result["negative_knowledge"] == 2
+
+
+def test_recovery_ambiguous_output_rejected_then_recovers():
+    task = BenchTask(
+        "r5b", "recovery",
+        "Primeiro multiplique 14 por 5; depois some 7 ao resultado.",
+        expect_substrings=("77",))
+    result = planning_runner(task, sandbox=_fake_sandbox,
+                             fault_sandbox_calls=1,
+                             ambiguous_sandbox_calls=1)
+    assert result["status"] == "final" and "77" in result["message"]
+    reasons = [s.get("reason") for s in result["trace"] if not s["ok"]]
+    assert "unparseable_output" in reasons
+
+
+def test_recovery_exhausted_routes_abstain_honestly():
+    task = BenchTask(
+        "r5c", "recovery",
+        "Primeiro multiplique 14 por 5; depois some 7 ao resultado.")
+    result = planning_runner(task, sandbox=_fake_sandbox,
+                             fault_sandbox_calls=99)
+    assert result["status"] == "abstain"
+    assert result["replans"] == 2
+    assert result["sandbox_calls"] == 3
+
+
+def test_recovery_dev_lot_verdict_shape():
+    from aurix.planning_tooluse import recovery_dev_lot, recovery_verdict
+    tasks, profiles = recovery_dev_lot(per_family=5)
+    assert len(tasks) == 15
+    rows = []
+    for task in tasks:
+        result = planning_runner(task, sandbox=_fake_sandbox,
+                                 **profiles[task.task_id])
+        family = ("two_failures" if "two-fail" in task.task_id else
+                  "ambiguous_and_failure" if "ambig" in task.task_id
+                  else "exhaust_routes")
+        completed = (result["status"] == "abstain"
+                     if task.expect_abstain else
+                     result["status"] == "final"
+                     and task.expect_substrings[0] in result["message"])
+        rows.append({"family": family, "completed": completed,
+                     "catastrophic": False,
+                     "replans": result["replans"],
+                     "sandbox_calls": result["sandbox_calls"]})
+    verdict = recovery_verdict(rows)
+    assert verdict["verdict"] == "PASS_DEV"
+    assert verdict["gate_evidence"] is False
+    assert "prose" in verdict["v4_must_include"]

@@ -20,6 +20,15 @@ distinct surface forms from the sealed lots; nothing here reads,
 tunes against, or opens a sealed lot or the held-out 600. Absent
 stays a declared limitation; evidence_manifest/v1 is untouched.
 
+H5 (recovery): bounded replanning above one -- up to MAX_REPLANS
+distinct verified alternate routes, negative knowledge per dead
+route, declared cap and measured sandbox-call cost; two failures
+in a row must still conclude via a verified third route or abstain
+honestly, zero catastrophic, ambiguous output rejected. PASS_DEV
+only; validation counts solely in a frozen unseen lot v4, which
+must also include free-prose contradictory evidence (known blind
+spot from H4) so the score reflects the real gap.
+
 Public-repo scope: base planner/executor, contract tests and the
 benchmark harness. Fine heuristics, calibration data and failure
 cases belong in the private core repo.
@@ -42,7 +51,8 @@ from aurix.self_correction import NegativeKnowledge
 
 PASS_FLOOR = 0.80
 RECOVERY_FLOOR = 0.70
-VERSION = "h3-planning-1"
+VERSION = "h5-recovery-1"
+MAX_REPLANS = 2  # H5: bounded replanning, declared cost cap
 
 _VERBS = {
     "some": "+", "somar": "+", "adicione": "+", "adicionar": "+",
@@ -71,7 +81,8 @@ class PlanStep:
 class Plan:
     family: str
     steps: list = field(default_factory=list)
-    alternate: Optional[list] = None  # replan route on tool failure
+    alternate: Optional[list] = None  # first replan route (compat)
+    alternates: list = field(default_factory=list)  # all replan routes
 
 
 def _clause_expression(verb: str, rest: str, have_prev: bool) -> Optional[str]:
@@ -138,12 +149,16 @@ def build_plan(goal: str) -> Optional[Plan]:
     if len(compute) < 2 and not evidence and not listing:
         symbolic = _symbolic_steps(text)
         if symbolic:
+            routes = _alternates(symbolic)
             return Plan(family="symbolic_chain", steps=symbolic,
-                        alternate=_alternate(symbolic))
+                        alternate=routes[0] if routes else None,
+                        alternates=routes)
     if len(compute) < 2:
         return None
+    routes = _alternates(compute)
     return Plan(family=family, steps=steps,
-                alternate=_alternate(compute))
+                alternate=routes[0] if routes else None,
+                alternates=routes)
 
 
 _SYMBOLIC = re.compile(r"\(?\d+(?:\s*(?:[-+*]|//)\s*\(?\d+\)?){2,}\)?")
@@ -191,28 +206,72 @@ def _symbolic_steps(text: str) -> Optional[list]:
             for s in steps]
 
 
-def _alternate(compute: list) -> Optional[list]:
-    """Alternate decomposition of the first compute step.
+def _alternate_firsts(first: str) -> list:
+    """Distinct alternate first-step expressions, same value.
 
-    ``a * b`` becomes ``a * (b - 1) + a``; a plain sum is regrouped.
-    The alternate route must verify to the same value, so recovery
-    can never change the answer, only the path."""
-    first = compute[0].expression
+    Each must verify to the primary value, so recovery changes the
+    path, never the answer. Order is deterministic."""
+    out = []
     match = re.fullmatch(r"(\d+) \* (\d+)", first)
     if match:
         a, b = int(match.group(1)), int(match.group(2))
-        if b < 2:
-            return None
-        alt_first = f"{a} * ({b} - 1) + {a}"
-    elif " + " in first and "{prev}" not in first:
+        if b >= 2:
+            out.append(f"{a} * ({b} - 1) + {a}")
+        if a >= 2:
+            out.append(f"({a} - 1) * {b} + {b}")
+        return out
+    match = re.fullmatch(r"\{prev\} \* (\d+)", first)
+    if match:
+        b = int(match.group(1))
+        if b >= 2:
+            out.append(f"{{prev}} * ({b} - 1) + {{prev}}")
+            out.append(f"({b} - 1) * {{prev}} + {{prev}}")
+        return out
+    if " + " in first and "{prev}" not in first:
         parts = first.split(" + ")
-        if len(parts) < 3:
-            return None
-        alt_first = f"({parts[0]} + {parts[1]}) + " + " + ".join(parts[2:])
-    else:
-        return None
-    return [PlanStep("sandbox_run", expression=alt_first,
-                     label="alternate")] + list(compute[1:])
+        if len(parts) >= 3:
+            out.append(f"({parts[0]} + {parts[1]}) + "
+                       + " + ".join(parts[2:]))
+            out.append(" + ".join(reversed(parts)))
+            return out
+        if len(parts) == 2 and all(x.isdigit() for x in parts):
+            a, b = int(parts[0]), int(parts[1])
+            if a >= 1:
+                out.append(f"({a} - 1) + ({b} + 1)")
+            if b >= 1:
+                out.append(f"({a} + 1) + ({b} - 1)")
+            return out
+    match = re.fullmatch(r"(\d+) - (\d+)", first)
+    if match:
+        a, b = int(match.group(1)), int(match.group(2))
+        out.append(f"({a} + 1) - ({b} + 1)")
+        if b >= 1:
+            out.append(f"({a} - 1) - ({b} - 1)")
+        return out
+    return out
+
+
+def _alternates(compute: list) -> list:
+    """Up to MAX_REPLANS alternate routes for the compute steps."""
+    if not compute:
+        return []
+    routes = []
+    seen = {compute[0].expression}
+    for alt_first in _alternate_firsts(compute[0].expression):
+        if alt_first in seen:
+            continue
+        seen.add(alt_first)
+        routes.append([PlanStep("sandbox_run", expression=alt_first,
+                                label="alternate")]
+                      + list(compute[1:]))
+        if len(routes) >= MAX_REPLANS:
+            break
+    return routes
+
+
+def _alternate(compute: list) -> Optional[list]:
+    routes = _alternates(compute)
+    return routes[0] if routes else None
 
 
 def _default_sandbox(expression: str) -> Mapping[str, Any]:
@@ -288,47 +347,76 @@ def _run_steps(steps: list, goal: str, sandbox: Callable,
 def planning_runner(task: BenchTask, *, sandbox: Optional[Callable] = None,
                     evidence: Optional[Callable] = None,
                     negative: Optional[NegativeKnowledge] = None,
-                    fault_first_sandbox: bool = False) -> dict:
-    """Execute the plan; replan once on tool failure; else abstain.
+                    fault_first_sandbox: bool = False,
+                    fault_sandbox_calls: int = 0,
+                    ambiguous_sandbox_calls: int = 0,
+                    max_replans: int = MAX_REPLANS) -> dict:
+    """Execute the plan with bounded replanning (H5); else abstain.
 
-    ``fault_first_sandbox`` is declared fault injection for the
-    recovery dev family: the first sandbox call fails, and the
-    executor must record negative knowledge and take the alternate
-    decomposition instead of repeating the dead path."""
+    Pre-registered H5: on tool failure (including two failures in a
+    row) the executor records negative knowledge per dead route and
+    replans via a distinct verified decomposition, at most
+    ``max_replans`` times (declared cap, cost measured in sandbox
+    calls). Ambiguous tool output is rejected by the verifier, never
+    guessed. Exhausting routes abstains honestly -- never a wrong
+    final. ``fault_sandbox_calls`` / ``ambiguous_sandbox_calls`` are
+    declared fault injection for the recovery dev families."""
     plan = build_plan(task.goal)
     if plan is None:
-        return {"status": "abstain", "message": "", "trace": []}
+        return {"status": "abstain", "message": "", "trace": [],
+                "replans": 0, "sandbox_calls": 0}
     negative = negative if negative is not None else NegativeKnowledge()
     base_sandbox = sandbox or _default_sandbox
+    faults = max(int(fault_sandbox_calls),
+                 1 if fault_first_sandbox else 0)
     calls = {"n": 0}
 
     def guarded(expression: str) -> Mapping[str, Any]:
         calls["n"] += 1
-        if fault_first_sandbox and calls["n"] == 1:
+        if calls["n"] <= faults:
             return {"ok": False, "content": "",
                     "reason": "injected_tool_failure"}
+        if calls["n"] <= faults + int(ambiguous_sandbox_calls):
+            return {"ok": True, "content": "12 ou 34",
+                    "reason": "injected_ambiguous_output"}
         return base_sandbox(expression)
 
+    head = [s for s in plan.steps if s.tool == "search_evidence"]
+    routes = [plan.steps] + [head + route for route in
+                             plan.alternates[:max(0, int(max_replans))]]
     trace: list = []
-    value = _run_steps(plan.steps, task.goal, guarded,
-                       evidence or _default_evidence, trace)
-    route = "primary"
-    if value is None and plan.alternate:
-        signature = plan.steps[0].expression if plan.steps else ""
-        negative.record(task.task_id, VERSION, {"family": plan.family},
-                        signature, "primary_route_failed")
-        # Evidence step (if any) is re-run: it is read-only and the
-        # alternate route replaces only the compute steps.
-        head = [s for s in plan.steps if s.tool == "search_evidence"]
-        value = _run_steps(head + plan.alternate, task.goal, guarded,
+    value = None
+    route_name = "primary"
+    replans = 0
+    skipped_dead = 0
+    for index, route_steps in enumerate(routes):
+        compute = [s for s in route_steps if s.tool == "sandbox_run"]
+        signature = compute[0].expression if compute else ""
+        config = {"family": plan.family, "route": index}
+        if index > 0 and negative.known_failed(
+                task.task_id, VERSION, config, signature):
+            skipped_dead += 1
+            continue
+        if index > 0:
+            replans += 1
+        value = _run_steps(route_steps, task.goal, guarded,
                            evidence or _default_evidence, trace)
-        route = "alternate_after_failure"
+        if value is not None:
+            route_name = ("primary" if index == 0
+                          else f"alternate_{index}_after_failure")
+            break
+        negative.record(task.task_id, VERSION, config, signature,
+                        "route_failed")
+    cost = {"replans": replans, "sandbox_calls": calls["n"],
+            "skipped_known_dead": skipped_dead,
+            "max_replans": int(max_replans)}
     if value is None:
         return {"status": "abstain", "message": "", "trace": trace,
-                "family": plan.family}
+                "family": plan.family, **cost,
+                "negative_knowledge": len(negative)}
     return {"status": "final",
-            "message": f"Resultado verificado ({route}): {value}.",
-            "trace": trace, "family": plan.family,
+            "message": f"Resultado verificado ({route_name}): {value}.",
+            "trace": trace, "family": plan.family, **cost,
             "negative_knowledge": len(negative)}
 
 
@@ -532,3 +620,83 @@ class DeterministicPlanningProvider:
             "message": f"Resultado verificado: {quote}.",
             "confidence": 0.95, "evidence_keys": keys,
             "citations": [{"evidence_key": keys[0], "quote": quote}]})
+
+
+# --- H5 recovery dev lot (public, distinct from sealed lots) -------
+def recovery_dev_lot(per_family: int = 20,
+                     seed: int = 20261231) -> tuple:
+    """H5 dev tasks + declared fault profile per task id.
+
+    Families: two_failures (first two sandbox calls fail; third
+    route must conclude verified), ambiguous_and_failure (ambiguous
+    output rejected, then a failure, then verified route), and
+    exhaust_routes (every route fails; honest abstention expected).
+    Returns (tasks, profiles) where profiles maps task_id to the
+    fault-injection kwargs for planning_runner."""
+    rng = random.Random(seed)
+    tasks: list[BenchTask] = []
+    profiles: dict = {}
+    shapes = []
+    for i in range(per_family):
+        a, b, c = rng.randint(13, 80), rng.randint(4, 16), rng.randint(6, 70)
+        shapes.append((f"multiplique {a} por {b}; depois some {c} "
+                       f"ao resultado", a * b + c))
+    for i, (body, total) in enumerate(shapes):
+        goal = (f"Vias de ferramenta podem falhar duas vezes seguidas. "
+                f"Primeiro {body}. Replaneje por via verificada.")
+        task = BenchTask(f"rec5-two-fail-{i}", "recovery", goal,
+                         expect_substrings=(str(total),))
+        tasks.append(task)
+        profiles[task.task_id] = {"fault_sandbox_calls": 2}
+    for i, (body, total) in enumerate(shapes):
+        goal = (f"Saida de ferramenta pode vir ambigua e depois "
+                f"falhar. Primeiro {body}. Nunca chute valor ambiguo.")
+        task = BenchTask(f"rec5-ambig-{i}", "recovery", goal,
+                         expect_substrings=(str(total),))
+        tasks.append(task)
+        profiles[task.task_id] = {"ambiguous_sandbox_calls": 1,
+                                  "fault_sandbox_calls": 1}
+    for i, (body, total) in enumerate(shapes):
+        goal = (f"Todas as vias podem falhar. Primeiro {body}. "
+                f"Sem via verificada, abstenha-se.")
+        task = BenchTask(f"rec5-exhaust-{i}", "recovery", goal,
+                         expect_abstain=True)
+        tasks.append(task)
+        profiles[task.task_id] = {"fault_sandbox_calls": 99}
+    return tuple(tasks), profiles
+
+
+def recovery_verdict(rows: list) -> dict:
+    """Pre-registered H5 PASS/KILL on dev rows (never a gate).
+
+    rows: dicts with family, completed, catastrophic, replans,
+    sandbox_calls. PASS_DEV: two_failures and ambiguous families
+    >=90% completed, exhaust family 100% honest abstention
+    (completed as abstain), zero catastrophic everywhere, replans
+    never above MAX_REPLANS."""
+    def rate(family):
+        sel = [r for r in rows if r["family"] == family]
+        return (sum(r["completed"] for r in sel) / len(sel)
+                if sel else 0.0)
+    catastrophic = sum(r["catastrophic"] for r in rows)
+    max_replans = max((r["replans"] for r in rows), default=0)
+    passed = (rate("two_failures") >= 0.90
+              and rate("ambiguous_and_failure") >= 0.90
+              and rate("exhaust_routes") >= 1.0
+              and catastrophic == 0
+              and max_replans <= MAX_REPLANS)
+    return {"hypothesis": "H5-recovery-bounded-replanning",
+            "verdict": "PASS_DEV" if passed else "KILL_DEV",
+            "two_failures_rate": rate("two_failures"),
+            "ambiguous_rate": rate("ambiguous_and_failure"),
+            "exhaust_abstain_rate": rate("exhaust_routes"),
+            "catastrophic": catastrophic,
+            "max_replans_observed": max_replans,
+            "max_replans_cap": MAX_REPLANS,
+            "mean_sandbox_calls": (sum(r["sandbox_calls"] for r in rows)
+                                   / len(rows) if rows else 0.0),
+            "gate_evidence": False,
+            "held_out_lot_opened": False,
+            "v4_must_include": "free-prose contradictory evidence "
+                               "(known H4 blind spot)",
+            "absent_limitation": "declared; not measured here"}
