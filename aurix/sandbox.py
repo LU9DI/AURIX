@@ -267,14 +267,24 @@ def run_sandboxed(argv: Sequence[str], *,
         return refused("executable_not_found")
     if policy.require_limits and resource is None:
         return refused("resource_limits_unavailable")
-    isolated = network_isolation_available()
-    if policy.require_network_isolation and not isolated:
-        return refused("network_isolation_unavailable")
     fs_isolated = filesystem_isolation_available()
     if policy.require_filesystem_isolation and not fs_isolated:
         # Fail-closed: never run with host filesystem visible while
         # claiming jail isolation (cwd alone does not isolate).
+        # Checked before the network probe: on hosts where AppArmor
+        # blocks unprivileged user namespaces both probes fail, and
+        # the filesystem refusal is the honest, stronger reason.
         return refused("filesystem_isolation_unavailable")
+    # Bubblewrap --unshare-all drops the network namespace too, so
+    # a required+available filesystem isolation satisfies a network
+    # requirement even where the standalone `unshare -rn` probe is
+    # blocked (e.g. GitHub Actions runners).
+    fs_will_isolate = bool(fs_isolated and (
+        policy.require_filesystem_isolation
+        or policy.require_network_isolation))
+    isolated = fs_will_isolate or network_isolation_available()
+    if policy.require_network_isolation and not isolated:
+        return refused("network_isolation_unavailable")
     try:
         env = scrubbed_env(env_extra)
     except ValueError as exc:
@@ -285,7 +295,7 @@ def run_sandboxed(argv: Sequence[str], *,
         if own_jail else Path(jail)
     try:
         jail_path.mkdir(parents=True, exist_ok=True)
-        if fs_isolated and policy.require_filesystem_isolation:
+        if fs_will_isolate:
             command = _bwrap_command(resolved, args, jail_path, policy)
             isolated = True  # --unshare-all drops the network too
         else:
@@ -299,9 +309,7 @@ def run_sandboxed(argv: Sequence[str], *,
                 stderr=subprocess.PIPE, text=True,
                 preexec_fn=_limit_setter(
                     policy,
-                    skip_nproc=bool(
-                        fs_isolated
-                        and policy.require_filesystem_isolation))
+                    skip_nproc=fs_will_isolate)
                 if os.name == "posix" else None)
         except OSError as exc:
             return refused(f"spawn_failed:{type(exc).__name__}")
@@ -326,8 +334,7 @@ def run_sandboxed(argv: Sequence[str], *,
             ("" if proc.returncode == 0 else "nonzero_exit"),
             timed_out=timed_out,
             network_isolated=isolated,
-            filesystem_isolated=bool(
-                fs_isolated and policy.require_filesystem_isolation),
+            filesystem_isolated=fs_will_isolate,
             limits_applied=resource is not None,
             elapsed_seconds=time.monotonic() - started,
             output_truncated=truncated)
