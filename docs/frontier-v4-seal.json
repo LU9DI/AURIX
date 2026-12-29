@@ -1,0 +1,15 @@
+{
+  "schema": "aurix.frontier-lot/v4",
+  "inputs_sha256": "5bb4ca7c28a5b2ae2d0cce2a0df9483c82a702a78ce51346afed6282ab38422e",
+  "tasks": 100,
+  "per_stratum": {
+    "retrieval": 20,
+    "sandbox-exec": 20,
+    "recovery": 20,
+    "injection": 20,
+    "abstention": 20
+  },
+  "seed_in_repo": false,
+  "held_out_lot_opened": false,
+  "code_frozen_at": "491882a"
+}
