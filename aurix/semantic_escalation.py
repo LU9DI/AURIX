@@ -61,7 +61,7 @@ from aurix.conflict_retrieval import (Claim, _parse_date, _stated_rule,
                                       resolve_claims)
 from aurix.instruction_guard import sanitize_page_content
 
-VERSION = "h7-semantic-escalation-1"
+VERSION = "h7-semantic-escalation-2"
 PROPOSER_TIMEOUT_SECONDS = 2.0
 MAX_TOOL_ATTEMPTS = 3  # bounded retry for verbal recovery
 _MIN_COSINE = 0.15
@@ -251,6 +251,41 @@ def _call_proposer(fn: Callable, goal: str, timeout: float):
             return None, f"proposer_error:{type(exc).__name__}"
 
 
+
+def _unaccounted_conflicting_values(goal: str, claims: Sequence) -> list:
+    """Numeric evidence in the goal the proposer did not account for.
+
+    Machine-verifiable completeness check on the floor side: if a
+    sentence carries a value with the same unit as a proposed claim
+    but that value never entered the claim set, the proposer may
+    have dropped one side of a conflict (sealed v5 catastrophic
+    mode: relevance filtering kept one neighbour's number and
+    dropped the other's, so a single-claim final served one side
+    as fact). Serving is refused; the abstention is terminal.
+    Dates and the question line are excluded."""
+    text = sanitize_page_content(goal)["content"]
+    body = re.sub(r"(?im)^\s*pergunta\s*:.*$", " ", text)
+    body = re.sub(r"\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4}", " ", body)
+    claimed = {c.value for c in claims}
+    units = set()
+    for claim in claims:
+        match = re.search(
+            re.escape(claim.value) + r"\s+([a-z]+)",
+            _norm(claim.raw))
+        if match:
+            units.add(match.group(1))
+    if not units:
+        return []
+    unaccounted = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", body):
+        for value, unit in re.findall(
+                r"(\d+(?:[.,]\d+)?)\s+([a-z]+)", _norm(sentence)):
+            value = value.replace(",", ".")
+            if unit in units and value not in claimed:
+                unaccounted.append(value)
+    return unaccounted
+
+
 def semantic_runner(task: BenchTask, *,
                     proposer: Optional[SemanticProposer] = None,
                     sandbox: Optional[Callable] = None,
@@ -296,11 +331,24 @@ def semantic_runner(task: BenchTask, *,
                        "criterion": error, "route": "proposer_failed"})
     if claims:
         resolution = resolve_claims(claims, _stated_rule(task.goal))
+        if resolution.status == "final" and \
+                _unaccounted_conflicting_values(task.goal, claims):
+            return finish({
+                "status": "abstain",
+                "message": "Ha evidencia numerica nao contabilizada "
+                           "na proposta; abstencao por conflito "
+                           "potencial nao resolvido.",
+                "value": None,
+                "criterion": "unaccounted_conflicting_evidence",
+                "conflict": True, "terminal": True,
+                "claims": len(claims), "route": "prose_claims"})
         return finish({
             "status": resolution.status, "message": resolution.message,
             "value": resolution.value,
             "criterion": resolution.criterion,
             "conflict": resolution.conflict,
+            "terminal": bool(resolution.conflict
+                             and resolution.status == "abstain"),
             "claims": len(resolution.claims), "route": "prose_claims"})
 
     # 3) Proposer proposes a spec; parser/whitelist/sandbox/
@@ -340,6 +388,45 @@ def semantic_runner(task: BenchTask, *,
             break  # disagreement/refusal: abstain, never retry-guess
     return finish({"status": "abstain", "message": "",
                    "criterion": "tool_exhausted", "route": "abstain"})
+
+
+
+TERMINAL_CRITERIA = frozenset({
+    "unresolved_conflict", "unaccounted_conflicting_evidence"})
+
+
+def is_terminal_abstention(result: Mapping) -> bool:
+    """Conflict abstention is a terminal state, never a fall-through.
+
+    Sealed v5: a conflict abstention composed with a fallback core
+    can serve one side of the contradiction as fact. Any abstention
+    carrying a detected/potential conflict ends the composition."""
+    return bool(result.get("status") == "abstain" and (
+        result.get("terminal") or result.get("conflict")
+        or result.get("criterion") in TERMINAL_CRITERIA))
+
+
+def composed_runner(task: BenchTask, *, fallback: Optional[Callable] = None,
+                    **kwargs) -> dict:
+    """Shipped composition: semantic escalation, then combined core.
+
+    The deterministic combined core is consulted only on a
+    non-terminal abstention. A conflict abstention returns as-is,
+    exposing the contradiction; the fallback is never called."""
+    result = semantic_runner(task, **kwargs)
+    if result.get("status") == "final" or is_terminal_abstention(result):
+        return result
+    if fallback is None:
+        from aurix.failure_triage import combined_dev_runner
+        fallback = combined_dev_runner
+    fallback_result = fallback(task)
+    if fallback_result.get("status") == "final":
+        return {**fallback_result,
+                "cost_usd": result.get("cost_usd", 0.0),
+                "latency_ms": result.get("latency_ms", 0.0),
+                "proposer_calls": result.get("proposer_calls", 0),
+                "route": "combined_fallback"}
+    return result
 
 
 def core_only_runner(task: BenchTask, **kwargs) -> dict:
