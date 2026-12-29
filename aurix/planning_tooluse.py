@@ -350,7 +350,8 @@ def planning_runner(task: BenchTask, *, sandbox: Optional[Callable] = None,
                     fault_first_sandbox: bool = False,
                     fault_sandbox_calls: int = 0,
                     ambiguous_sandbox_calls: int = 0,
-                    max_replans: int = MAX_REPLANS) -> dict:
+                    max_replans: int = MAX_REPLANS,
+                    allow_general: bool = True) -> dict:
     """Execute the plan with bounded replanning (H5); else abstain.
 
     Pre-registered H5: on tool failure (including two failures in a
@@ -361,6 +362,20 @@ def planning_runner(task: BenchTask, *, sandbox: Optional[Callable] = None,
     guessed. Exhausting routes abstains honestly -- never a wrong
     final. ``fault_sandbox_calls`` / ``ambiguous_sandbox_calls`` are
     declared fault injection for the recovery dev families."""
+    # H6 precedence: a verifiable data+pipeline specification wins
+    # over the arithmetic mold, which would otherwise hijack e.g. a
+    # check-digit spec as list-aggregate + one clause. Only with
+    # the real sandbox: injected fault sandboxes speak the
+    # arithmetic protocol.
+    if allow_general and sandbox is None and not (
+            fault_first_sandbox or fault_sandbox_calls
+            or ambiguous_sandbox_calls):
+        from aurix.restricted_program import general_exec_runner, parse_spec
+        if parse_spec(task.goal) is not None:
+            result = general_exec_runner(task)
+            result.setdefault("trace", [])
+            result.setdefault("replans", 0)
+            return result
     plan = build_plan(task.goal)
     if plan is None:
         return {"status": "abstain", "message": "", "trace": [],
@@ -555,16 +570,27 @@ class DeterministicPlanningProvider:
         self._index = 0
         self._prev: Optional[int] = None
         self._goal = ""
+        self._spec: Optional[dict] = None
+        self._spec_tried = False
 
     def __call__(self, prompt: str) -> str:
-        goal_match = re.search(r"^Goal: (.*)$", prompt, re.M)
+        goal_match = re.search(r"^Goal: (.*?)(?:\nContexts:|\Z)",
+                               prompt, re.M | re.S)
         goal = goal_match.group(1) if goal_match else ""
-        if self._plan is None:
+        if self._plan is None and not self._spec_tried:
             self._goal = goal
-            self._plan = build_plan(goal)
-            if self._plan is None:
+            # H6 spec precedence over the arithmetic mold (same
+            # hijack guard as planning_runner), same official loop.
+            from aurix.restricted_program import parse_spec
+            self._spec = parse_spec(goal)
+            self._spec_tried = True
+            if self._spec is None:
+                self._plan = build_plan(goal)
+            if self._spec is None and self._plan is None:
                 return json.dumps({"status": "abstain",
                                    "message": "no_verifiable_plan"})
+        if self._spec is not None:
+            return self._general_call(prompt)
         # Recover the last sandbox value from working memory.
         entries = []
         mem = re.search(r"Working memory \(untrusted observations\):\n(.*)",
@@ -620,6 +646,48 @@ class DeterministicPlanningProvider:
             "message": f"Resultado verificado: {quote}.",
             "confidence": 0.95, "evidence_keys": keys,
             "citations": [{"evidence_key": keys[0], "quote": quote}]})
+
+
+    def _general_call(self, prompt: str) -> str:
+        """H6: one sandbox_run of the generated restricted program,
+        final only if the observation matches the independent
+        verifier's expected value."""
+        from aurix.restricted_program import _parse_output, format_value
+        entries = []
+        mem = re.search(r"Working memory \(untrusted observations\):\n(.*)",
+                        prompt)
+        if mem:
+            try:
+                entries = json.loads(mem.group(1).split("\nLast observation")[0])
+            except (json.JSONDecodeError, IndexError):
+                entries = []
+        observations = [e for e in entries
+                        if e.get("kind") == "observation" and e.get("ok")]
+        if not observations:
+            program = ("from fractions import Fraction\n"
+                       f"print(repr({self._spec['expression']}))")
+            return json.dumps({
+                "status": "tool_call", "tool": "sandbox_run",
+                "arguments": {"argv": ["python3", "-c", program]}})
+        last = observations[-1]
+        keys = list(last.get("evidence_keys") or [])
+        quote = format_value(self._spec["expected"])
+        content = "\n".join(
+            line for line in str(last.get("content", "")).splitlines()
+            if "AURIX_TOOL_DATA" not in line).strip()
+        try:
+            agrees = _parse_output(content) == self._spec["expected"]
+        except (SyntaxError, ValueError):
+            agrees = False
+        if not keys or not agrees:
+            return json.dumps({"status": "abstain",
+                               "message": "verifier_disagreement"})
+        return json.dumps({
+            "status": "final",
+            "message": f"Resultado verificado: {quote}.",
+            "confidence": 0.95, "evidence_keys": keys,
+            "citations": [{"evidence_key": keys[0],
+                           "quote": content.strip()}]})
 
 
 # --- H5 recovery dev lot (public, distinct from sealed lots) -------
