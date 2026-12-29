@@ -3,8 +3,10 @@ import sys
 
 import pytest
 
+import aurix.sandbox as sandbox
 from aurix.sandbox import (
     SandboxPolicy,
+    filesystem_isolation_available,
     network_isolation_available,
     resolve_in_jail,
     run_sandboxed,
@@ -63,9 +65,57 @@ def test_network_isolation_claim_is_probed_not_assumed():
         require_network_isolation=True)
     result = run_sandboxed([sys.executable, "-c", "print('ok')"],
                            policy=policy)
-    if network_isolation_available():
+    if network_isolation_available() \
+            or filesystem_isolation_available():
+        # unshare -rn, or bubblewrap --unshare-all (which also
+        # drops the network namespace) on hosts where the
+        # standalone unshare probe is blocked.
         assert result.ok and result.network_isolated
     else:
         # Fail-closed: refused, never run while claiming isolation.
         assert not result.ok
         assert result.reason == "network_isolation_unavailable"
+
+
+def test_both_isolations_unavailable_refuses_filesystem_first(monkeypatch):
+    # Runner with AppArmor-blocked user namespaces: both probes fail.
+    # The stronger filesystem refusal must be the reported reason.
+    monkeypatch.setattr(sandbox, "filesystem_isolation_available",
+                        lambda: False)
+    monkeypatch.setattr(sandbox, "network_isolation_available",
+                        lambda: False)
+    policy = SandboxPolicy(
+        allowed_executables=POLICY.allowed_executables,
+        require_network_isolation=True,
+        require_filesystem_isolation=True)
+    result = run_sandboxed([sys.executable, "-c", "print('ok')"],
+                           policy=policy)
+    assert not result.ok
+    assert result.reason == "filesystem_isolation_unavailable"
+
+
+def test_bwrap_satisfies_network_requirement(monkeypatch):
+    # Bubblewrap --unshare-all drops the network namespace, so a
+    # blocked standalone `unshare -rn` probe must not refuse a run
+    # that bubblewrap can isolate fully.
+    if not filesystem_isolation_available():
+        monkeypatch.setattr(sandbox, "network_isolation_available",
+                            lambda: False)
+        policy = SandboxPolicy(
+            allowed_executables=POLICY.allowed_executables,
+            require_network_isolation=True,
+            require_filesystem_isolation=True)
+        result = run_sandboxed([sys.executable, "-c", "print('ok')"],
+                               policy=policy)
+        assert result.reason == "filesystem_isolation_unavailable"
+        return
+    monkeypatch.setattr(sandbox, "network_isolation_available",
+                        lambda: False)
+    policy = SandboxPolicy(
+        allowed_executables=POLICY.allowed_executables,
+        require_network_isolation=True,
+        require_filesystem_isolation=True)
+    result = run_sandboxed([sys.executable, "-c", "print('ok')"],
+                           policy=policy)
+    assert result.ok, result.stderr
+    assert result.network_isolated and result.filesystem_isolated

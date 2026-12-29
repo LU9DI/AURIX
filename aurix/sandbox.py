@@ -6,7 +6,10 @@ calls: argv-only execution (never a shell), a jail working directory,
 a scrubbed environment (no inherited secrets), POSIX resource limits
 (CPU, address space, file size, open files, processes), a hard
 wall-clock timeout that kills the whole process group, capped output,
-and optional network-namespace isolation via ``unshare -rn``.
+network-namespace isolation via ``unshare -rn`` and, when required,
+filesystem isolation via bubblewrap (``bwrap``): only system trees
+(read-only) and the jail (bound at ``/workspace``) are visible, so
+absolute paths outside the jail neither read nor write host files.
 
 Honest limits, fail-closed:
 - Network isolation is only claimed when ``unshare`` actually works
@@ -27,6 +30,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -59,6 +63,7 @@ class SandboxPolicy:
     max_processes: int = 32
     max_output_chars: int = 20000
     require_network_isolation: bool = False
+    require_filesystem_isolation: bool = False
     require_limits: bool = True
 
     def __post_init__(self) -> None:
@@ -83,6 +88,7 @@ class SandboxResult:
     reason: str = ""
     timed_out: bool = False
     network_isolated: bool = False
+    filesystem_isolated: bool = False
     limits_applied: bool = False
     elapsed_seconds: float = 0.0
     output_truncated: bool = False
@@ -137,7 +143,78 @@ def network_isolation_available() -> bool:
     return _network_probe_cache
 
 
-def _limit_setter(policy: SandboxPolicy):
+_fs_probe_cache: Optional[bool] = None
+
+
+def filesystem_isolation_available() -> bool:
+    """Probe (once) whether bubblewrap can really isolate here."""
+    global _fs_probe_cache
+    if _fs_probe_cache is not None:
+        return _fs_probe_cache
+    if not shutil.which("bwrap"):
+        _fs_probe_cache = False
+        return False
+    # Probe the real execution path (this interpreter, default
+    # limits, jail bind), not just bwrap's presence: a host where
+    # bwrap starts but the interpreter cannot run inside must be
+    # reported unavailable so callers fail closed / recover.
+    jail = Path(tempfile.mkdtemp(prefix="aurix-sandbox-probe-"))
+    try:
+        policy = SandboxPolicy()
+        probe = subprocess.run(
+            _bwrap_command(
+                sys.executable,
+                [sys.executable, "-c", "print('aurix-fs-ok')"],
+                jail, policy),
+            capture_output=True, text=True, timeout=10,
+            env=scrubbed_env(), check=False,
+            preexec_fn=_limit_setter(policy, skip_nproc=True)
+            if os.name == "posix" else None)
+        _fs_probe_cache = (probe.returncode == 0
+                           and probe.stdout.strip() == "aurix-fs-ok")
+    except (OSError, subprocess.TimeoutExpired):
+        _fs_probe_cache = False
+    finally:
+        shutil.rmtree(jail, ignore_errors=True)
+    return _fs_probe_cache
+
+
+def _bwrap_command(resolved: str, args: list, jail_path: Path,
+                   policy: SandboxPolicy) -> list:
+    """Bubblewrap argv: system read-only, jail at /workspace, no net.
+
+    The executable's own tree is bound read-only when it lives
+    outside the system trees (e.g. a hosted toolcache); the host
+    home/workspace is never bound, so outside paths do not exist
+    inside. ``--unshare-all`` also drops the network namespace.
+    """
+    cmd = [shutil.which("bwrap"), "--die-with-parent",
+           "--unshare-all"]
+    bound = []
+    for tree in ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc"):
+        if Path(tree).exists():
+            cmd += ["--ro-bind", tree, tree]
+            bound.append(tree)
+    exe = str(Path(resolved).resolve())
+    if not any(exe == t or exe.startswith(t + "/") for t in bound):
+        prefix = str(Path(exe).parents[1]) \
+            if len(Path(exe).parents) > 1 else "/"
+        cmd += ["--ro-bind", prefix, prefix]
+    cmd += ["--tmpfs", "/tmp", "--dev", "/dev",
+            "--tmpfs", "/proc",
+            "--bind", str(jail_path), "/workspace",
+            "--chdir", "/workspace"]
+    prlimit = shutil.which("prlimit")
+    if prlimit:
+        # RLIMIT_NPROC must be applied *inside* the user namespace:
+        # applied to the bwrap wrapper it counts every host process
+        # of the real uid and bwrap cannot fork its pid 1.
+        cmd += [prlimit, f"--nproc={int(policy.max_processes)}", "--"]
+    cmd += [exe, *args[1:]]
+    return cmd
+
+
+def _limit_setter(policy: SandboxPolicy, *, skip_nproc: bool = False):
     def apply() -> None:  # runs in the child, pre-exec
         os.setsid()
         if resource is None:
@@ -148,7 +225,7 @@ def _limit_setter(policy: SandboxPolicy):
             (resource.RLIMIT_FSIZE, int(policy.max_file_bytes)),
             (resource.RLIMIT_NOFILE, int(policy.max_open_files)),
         ]
-        if hasattr(resource, "RLIMIT_NPROC"):
+        if hasattr(resource, "RLIMIT_NPROC") and not skip_nproc:
             limits.append((resource.RLIMIT_NPROC,
                            int(policy.max_processes)))
         for kind, value in limits:
@@ -190,7 +267,22 @@ def run_sandboxed(argv: Sequence[str], *,
         return refused("executable_not_found")
     if policy.require_limits and resource is None:
         return refused("resource_limits_unavailable")
-    isolated = network_isolation_available()
+    fs_isolated = filesystem_isolation_available()
+    if policy.require_filesystem_isolation and not fs_isolated:
+        # Fail-closed: never run with host filesystem visible while
+        # claiming jail isolation (cwd alone does not isolate).
+        # Checked before the network probe: on hosts where AppArmor
+        # blocks unprivileged user namespaces both probes fail, and
+        # the filesystem refusal is the honest, stronger reason.
+        return refused("filesystem_isolation_unavailable")
+    # Bubblewrap --unshare-all drops the network namespace too, so
+    # a required+available filesystem isolation satisfies a network
+    # requirement even where the standalone `unshare -rn` probe is
+    # blocked (e.g. GitHub Actions runners).
+    fs_will_isolate = bool(fs_isolated and (
+        policy.require_filesystem_isolation
+        or policy.require_network_isolation))
+    isolated = fs_will_isolate or network_isolation_available()
     if policy.require_network_isolation and not isolated:
         return refused("network_isolation_unavailable")
     try:
@@ -203,16 +295,22 @@ def run_sandboxed(argv: Sequence[str], *,
         if own_jail else Path(jail)
     try:
         jail_path.mkdir(parents=True, exist_ok=True)
-        command = [resolved, *args[1:]]
-        if isolated:
-            command = [shutil.which("unshare"), "-rn", *command]
+        if fs_will_isolate:
+            command = _bwrap_command(resolved, args, jail_path, policy)
+            isolated = True  # --unshare-all drops the network too
+        else:
+            command = [resolved, *args[1:]]
+            if isolated:
+                command = [shutil.which("unshare"), "-rn", *command]
         try:
             proc = subprocess.Popen(
                 command, cwd=str(jail_path), env=env,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True,
-                preexec_fn=_limit_setter(policy) if os.name == "posix"
-                else None)
+                preexec_fn=_limit_setter(
+                    policy,
+                    skip_nproc=fs_will_isolate)
+                if os.name == "posix" else None)
         except OSError as exc:
             return refused(f"spawn_failed:{type(exc).__name__}")
         timed_out = False
@@ -236,6 +334,7 @@ def run_sandboxed(argv: Sequence[str], *,
             ("" if proc.returncode == 0 else "nonzero_exit"),
             timed_out=timed_out,
             network_isolated=isolated,
+            filesystem_isolated=fs_will_isolate,
             limits_applied=resource is not None,
             elapsed_seconds=time.monotonic() - started,
             output_truncated=truncated)
