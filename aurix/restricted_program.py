@@ -368,7 +368,8 @@ def interpret(node, env: Optional[dict] = None):
         value = interpret(node.value, env)
         sl = node.slice
         if isinstance(sl, ast.Slice):
-            part = lambda n: interpret(n, env) if n is not None else None
+            def part(n):
+                return interpret(n, env) if n is not None else None
             return value[slice(part(sl.lower), part(sl.upper),
                                part(sl.step))]
         return value[interpret(sl, env)]
