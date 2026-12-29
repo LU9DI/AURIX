@@ -395,7 +395,10 @@ def semantic_runner(task: BenchTask, *,
     verdict = _audit_intent(
         extract_intent(sanitize_page_content(task.goal)["content"]),
         spec_text, channel=channel,
-        polarity_margin=float(config.get("polarity_margin", 0.5)))
+        polarity_margin=float(config.get("polarity_margin", 0.5)),
+        evidence_threshold=float(
+            config.get("evidence_threshold", 1.0)),
+        nli_weight=float(config.get("nli_weight", 0.75)))
     if not verdict.ok:
         return finish({
             "status": "abstain",

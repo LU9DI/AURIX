@@ -16,12 +16,24 @@ model/deps raise :class:`ProposerUnavailable`, which the runner
 turns into fail-closed abstention -- never a fabricated ranking
 and never a silent lexical fallback labelled neural.
 
-Calibration (thresholds, prototype bank) is configuration, loaded
-from ``$AURIX_PROPOSER_CONFIG`` (JSON) when present; the shipped
-defaults are generic. The manifest records model identity and the
-config SHA-256, so a run is auditable without publishing
-calibration. Cost is US$0 (local CPU); per-call latency is
-measured and recorded by the runner.
+Calibration (thresholds, prototype bank, per-op bias) is
+configuration, loaded from ``$AURIX_PROPOSER_CONFIG`` (JSON)
+when present; the shipped defaults are generic. The manifest
+records model identity and the config SHA-256, so a run is
+auditable without publishing calibration. Cost is US$0 (local
+CPU); per-call latency is measured and recorded by the runner.
+
+v8 utility recovery (sealed v7: 181/220, 0 catastrophic,
+sandbox+recovery 42/80): operation ranking and the auditor
+twin margin use top-2-mean prototype scores over a
+negation-parity-matched prototype subset (a negated intent is
+scored only against negated prototypes, an affirmative intent
+only against affirmative ones -- the relevance encoder is
+negation-blind, so mixing subsets pollutes both directions),
+plus a dev-calibrated per-op bias. An optional local NLI model
+(``$AURIX_NLI_MODEL_DIR``, never downloaded) supplies an
+entailment channel for the comparator axis; absent NLI,
+negated comparators abstain in the auditor (fail-closed).
 """
 
 from __future__ import annotations
@@ -42,6 +54,7 @@ from aurix.semantic_escalation import _norm, _tokens
 VERSION = "neural-cross-encoder-proposer-1"
 ENV_MODEL_DIR = "AURIX_CE_MODEL_DIR"
 ENV_CONFIG = "AURIX_PROPOSER_CONFIG"
+ENV_NLI_MODEL_DIR = "AURIX_NLI_MODEL_DIR"
 _MODEL_FILES = ("onnx/model_int8.onnx", "model_int8.onnx",
                 "onnx/model.onnx", "model.onnx")
 _TOKENIZER_FILES = ("tokenizer.json", "onnx/tokenizer.json")
@@ -60,9 +73,13 @@ DEFAULT_CONFIG = {
     "sig_abs_threshold": -2.0,
     "op_threshold": -2.5,
     "op_margin": 0.3,
-    # Floor audit contract (aurix.intent_audit): chosen op must
-    # beat its abstract polarity twin by this margin.
+    # Floor audit contract (aurix.intent_audit): combined
+    # evidence threshold and NLI weight (generic defaults;
+    # calibration overrides privately).
     "polarity_margin": 0.5,
+    "evidence_threshold": 1.0,
+    "nli_weight": 0.75,
+    "op_bias": {},
     "signed_prototypes": [
         "Este registro foi assinado e e oficial.",
         "Documento oficial assinado pela autoridade responsavel."],
@@ -134,6 +151,33 @@ def extract_ask(text: str) -> str:
                 _norm(sentence)):
             return sentence
     return sentences[-1] if sentences else ""
+
+
+_NEGATION = re.compile(
+    r"\b(nao|nunca|jamais|nenhum|nenhuma|sem|not|never|none|"
+    r"without|no)\b")
+
+
+def _negation_parity(text: str) -> int:
+    return len(_NEGATION.findall(_norm(text))) % 2
+
+
+def _top2_mean(scores: Sequence) -> float:
+    ranked = sorted(scores, reverse=True)
+    top = ranked[:2] if ranked else [0.0]
+    return sum(top) / len(top)
+
+
+def _parity_matched(prototypes: Sequence, intent: str) -> list:
+    """Prototypes whose negation parity matches the intent.
+
+    Falls back to the full bank when no prototype matches, so
+    a generic bank without negated forms still proposes (the
+    auditor then decides; negated comparator needs NLI)."""
+    parity = _negation_parity(intent)
+    matched = [p for p in prototypes
+               if _negation_parity(p) == parity]
+    return matched or list(prototypes)
 
 
 class OnnxCrossEncoderScorer:
@@ -208,6 +252,96 @@ class OnnxCrossEncoderScorer:
         return [float(v) for v in np.asarray(logits).ravel()]
 
 
+_NLI_MODEL_FILES = ("onnx/model_quantized.onnx",
+                    "model_quantized.onnx", "onnx/model.onnx",
+                    "model.onnx")
+
+
+class OnnxNliScorer:
+    """Local NLI (entailment/neutral/contradiction) scorer.
+
+    Operator-supplied model dir only; never downloads. Label
+    order is read from the model config (id2label); a model
+    without entailment/contradiction labels is unavailable.
+    ``__call__`` maps (premise, hypothesis) pairs to
+    entailment-minus-contradiction logits."""
+
+    def __init__(self, model_dir: Optional[str] = None,
+                 max_length: int = 256, threads: int = 4):
+        chosen = model_dir or os.environ.get(ENV_NLI_MODEL_DIR)
+        if not chosen:
+            raise ProposerUnavailable(
+                f"no NLI model dir (set {ENV_NLI_MODEL_DIR}); "
+                "never downloads")
+        base = Path(chosen).expanduser()
+        model = next((base / rel for rel in _NLI_MODEL_FILES
+                      if (base / rel).is_file()), None)
+        tokenizer = next((base / rel for rel in _TOKENIZER_FILES
+                          if (base / rel).is_file()), None)
+        if model is None or tokenizer is None:
+            raise ProposerUnavailable(
+                f"NLI model/tokenizer not on disk under {base}")
+        labels = {}
+        cfg = base / "config.json"
+        if cfg.is_file():
+            try:
+                data = json.loads(cfg.read_text("utf-8"))
+                labels = {int(k): str(v).lower() for k, v in
+                          (data.get("id2label") or {}).items()}
+                self.model_id = str(data.get("_name_or_path")
+                                    or base.name)
+            except (ValueError, OSError):
+                labels = {}
+        if not hasattr(self, "model_id"):
+            self.model_id = base.name
+        self._entail = next((i for i, v in labels.items()
+                             if v == "entailment"), None)
+        self._contra = next((i for i, v in labels.items()
+                             if v == "contradiction"), None)
+        if self._entail is None or self._contra is None:
+            raise ProposerUnavailable(
+                "NLI config lacks entailment/contradiction labels")
+        try:
+            import onnxruntime as ort
+            from tokenizers import Tokenizer
+        except ImportError as exc:
+            raise ProposerUnavailable(
+                f"retrieval extra missing: {exc.name}") from exc
+        self.model_path = model
+        self.model_sha256 = hashlib.sha256(
+            model.read_bytes()).hexdigest()
+        self._tok = Tokenizer.from_file(str(tokenizer))
+        self._tok.enable_truncation(max_length=max_length)
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = threads
+        options.inter_op_num_threads = 1
+        self._sess = ort.InferenceSession(
+            str(model), sess_options=options,
+            providers=["CPUExecutionProvider"])
+        self._inputs = {i.name for i in self._sess.get_inputs()}
+
+    def __call__(self, pairs: Sequence) -> list:
+        import numpy as np
+
+        if not pairs:
+            return []
+        encoded = [self._tok.encode(a, b) for a, b in pairs]
+        width = max(len(e.ids) for e in encoded)
+        ids = np.zeros((len(encoded), width), dtype=np.int64)
+        att = np.zeros_like(ids)
+        typ = np.zeros_like(ids)
+        for i, enc in enumerate(encoded):
+            ids[i, :len(enc.ids)] = enc.ids
+            att[i, :len(enc.ids)] = enc.attention_mask
+            typ[i, :len(enc.type_ids)] = enc.type_ids
+        feed = {"input_ids": ids, "attention_mask": att,
+                "token_type_ids": typ}
+        feed = {k: v for k, v in feed.items() if k in self._inputs}
+        logits = np.asarray(self._sess.run(None, feed)[0])
+        return [float(row[self._entail] - row[self._contra])
+                for row in logits]
+
+
 @dataclass
 class CrossEncoderProposer:
     """Neural proposer: relevance/signature/operation by CE score.
@@ -224,6 +358,7 @@ class CrossEncoderProposer:
 
     scorer: Callable
     config: Mapping = field(default_factory=lambda: load_config())
+    nli_scorer: Optional[Callable] = None
     calls: int = field(default=0, init=False)
     latency_ms: float = field(default=0.0, init=False)
 
@@ -236,6 +371,12 @@ class CrossEncoderProposer:
             "config_sha256": config_sha256(self.config),
             "cost_usd": 0.0,
             "timeout_policy": "fail_closed_abstain",
+            "nli": ({
+                "model_id": getattr(self.nli_scorer, "model_id",
+                                    "injected"),
+                "model_sha256": getattr(self.nli_scorer,
+                                        "model_sha256", None),
+            } if self.nli_scorer is not None else None),
         }
 
     def _score(self, pairs: list) -> list:
@@ -352,12 +493,15 @@ class CrossEncoderProposer:
                       spec_text: str) -> Optional[dict]:
         """Contrastive polarity evidence for the floor auditor.
 
-        Returns twin margin (prototype space) and declarative
-        diff (canonical spec statement vs its abstract twin),
-        or None when the spec has no polarity axis / no mapped
-        prototype op -- the auditor then decides structurally.
+        Twin margin: top-2-mean prototype score (negation-
+        parity-matched subset, dev-calibrated per-op bias) of
+        the chosen op minus its abstract twin. Declarative
+        diff: mean canonical rendering of the spec minus the
+        twin's renderings. NLI diff (comparator axis, when a
+        local NLI scorer is supplied): entailment-minus-
+        contradiction of chosen renderings minus twin's.
         Never flips a proposal: doubt is the auditor's abstain."""
-        from aurix.intent_audit import (canonical_statement,
+        from aurix.intent_audit import (canonical_statements,
                                         spec_signature)
         signature = spec_signature(spec_text)
         if len(signature.axes) != 1:
@@ -372,22 +516,47 @@ class CrossEncoderProposer:
         intent = extract_ask(sanitize_page_content(goal)["content"])
         if not intent:
             return None
-        chosen_stmt = canonical_statement(signature)
-        twin_stmt = canonical_statement(
+        chosen_stmts = canonical_statements(signature)
+        twin_stmts = canonical_statements(
             signature, axes=signature.twin_axes())
-        if chosen_stmt is None or twin_stmt is None:
+        if not chosen_stmts or not twin_stmts:
             return None
-        pairs = [(intent, p) for p in prototypes[op]]
-        pairs += [(intent, p) for p in prototypes[twin]]
-        pairs += [(intent, chosen_stmt), (intent, twin_stmt)]
+        op_protos = _parity_matched(prototypes[op], intent)
+        twin_protos = _parity_matched(prototypes[twin], intent)
+        pairs = [(intent, p) for p in op_protos]
+        pairs += [(intent, p) for p in twin_protos]
+        pairs += [(intent, st) for st in chosen_stmts]
+        pairs += [(intent, st) for st in twin_stmts]
         scores = self._score(pairs)
-        n_op, n_twin = len(prototypes[op]), len(prototypes[twin])
-        return {
-            "twin_margin": max(scores[:n_op])
-            - max(scores[n_op:n_op + n_twin]),
-            "declarative_diff": scores[-2] - scores[-1],
+        n_op, n_twin = len(op_protos), len(twin_protos)
+        n_chosen = len(chosen_stmts)
+        bias = self.config.get("op_bias") or {}
+        channel = {
+            "twin_margin": _top2_mean(scores[:n_op])
+            - _top2_mean(scores[n_op:n_op + n_twin])
+            + float(bias.get(op, 0.0))
+            - float(bias.get(twin, 0.0)),
+            "declarative_diff":
+                sum(scores[n_op + n_twin:
+                           n_op + n_twin + n_chosen]) / n_chosen
+                - sum(scores[n_op + n_twin + n_chosen:])
+                / len(twin_stmts),
             "op": op, "twin_op": twin,
         }
+        if self.nli_scorer is not None and axis == "comparator":
+            started = time.perf_counter()
+            nli_scores = self.nli_scorer(
+                [(intent, st) for st in chosen_stmts]
+                + [(intent, st) for st in twin_stmts])
+            self.latency_ms += (time.perf_counter()
+                                - started) * 1000
+            if len(nli_scores) != n_chosen + len(twin_stmts):
+                raise ProposerUnavailable(
+                    "NLI scorer returned wrong length")
+            channel["nli_diff"] = (
+                sum(nli_scores[:n_chosen]) / n_chosen
+                - sum(nli_scores[n_chosen:]) / len(twin_stmts))
+        return channel
 
     def propose_spec(self, goal: str) -> Optional[str]:
         self.calls += 1
@@ -408,13 +577,17 @@ class CrossEncoderProposer:
         ops = sorted(prototypes)
         pairs, owner = [], []
         for op in ops:
-            for proto in prototypes[op]:
+            for proto in _parity_matched(prototypes[op], intent):
                 pairs.append((intent, proto))
                 owner.append(op)
         scores = self._score(pairs)
-        best_by_op = {}
+        by_op: dict = {}
         for op, score in zip(owner, scores):
-            best_by_op[op] = max(score, best_by_op.get(op, -1e9))
+            by_op.setdefault(op, []).append(score)
+        bias = self.config.get("op_bias") or {}
+        best_by_op = {op: _top2_mean(vals)
+                      + float(bias.get(op, 0.0))
+                      for op, vals in by_op.items()}
         ranked = sorted(best_by_op.items(), key=lambda kv: kv[1],
                         reverse=True)
         op, best = ranked[0]
@@ -446,9 +619,19 @@ class CrossEncoderProposer:
 
 
 def neural_proposer(model_dir: Optional[str] = None,
-                    config: Optional[Mapping] = None
+                    config: Optional[Mapping] = None,
+                    nli_model_dir: Optional[str] = None
                     ) -> CrossEncoderProposer:
-    """Build the shipped neural proposer or raise unavailable."""
+    """Build the shipped neural proposer or raise unavailable.
+
+    NLI channel is built only when a model dir is given or
+    ``$AURIX_NLI_MODEL_DIR`` is set; a set-but-broken NLI dir
+    raises (fail-closed) instead of silently dropping the
+    channel the auditor may require."""
+    nli_scorer = None
+    if nli_model_dir or os.environ.get(ENV_NLI_MODEL_DIR):
+        nli_scorer = OnnxNliScorer(nli_model_dir)
     return CrossEncoderProposer(
         scorer=OnnxCrossEncoderScorer(model_dir),
-        config=config if config is not None else load_config())
+        config=config if config is not None else load_config(),
+        nli_scorer=nli_scorer)

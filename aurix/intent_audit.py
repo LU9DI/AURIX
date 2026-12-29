@@ -22,12 +22,25 @@ divergence or on unverifiable polarity:
   grammatical operator class), and explicit symbolic
   comparators (``>``, ``<``, ``>=``, ``<=``) with their
   threshold. Direction-carrying content words are not read.
-- Neural channel (when the proposer supplies one): the chosen
-  operation must beat its abstract twin by a pre-registered
-  prototype margin AND a canonical declarative rendering of
-  the spec must not score below the twin's rendering. Two
-  channels that merely agree on relevance are not proof; a
-  contradiction or a weak margin is doubt, and doubt abstains.
+- Neural channels (when the proposer supplies them): combined
+  evidence -- prototype twin margin (top-2 mean, negation-
+  parity-matched prototypes) + mean declarative-rendering diff
+  + weighted NLI entailment diff (comparator axis) -- must
+  clear a pre-registered threshold, with per-channel floors so
+  no channel may strongly contradict. The old AND rule
+  (twin >= 0.5 and declarative >= 0, minimum evidence sum 0.5)
+  bought safety with verbal utility on sealed v7 (181/220,
+  0 catastrophic, sandbox+recovery 42/80); the combined rule
+  raises the total evidence required while allowing channels
+  to trade off. Dev-calibrated (140 paraphrase cases, 0
+  wrong-serve at the shipped threshold); sealed lot v8 is the
+  gate, not dev.
+- Negated polarity is verifiable only where the complement is
+  well-defined (comparator, parity): channels must verify it
+  (NLI required for negated comparator) and, for comparator,
+  the threshold must not occur in the data (boundary
+  ambiguity <= vs < abstains). Negated extremum/order and
+  negated no-axis intents still abstain terminally.
 
 Verdict ``ok=False`` is a terminal abstention in the runner:
 the fallback is never consulted, because a fallback could
@@ -48,11 +61,17 @@ def _norm(text: str) -> str:
     return "".join(c for c in folded
                    if not unicodedata.combining(c))
 
-VERSION = "intent-polarity-audit-1"
-# Pre-registered: chosen op must beat its abstract polarity
-# twin by this many logits in prototype space, and the
-# declarative channel must not contradict (diff >= 0).
-POLARITY_MARGIN = 0.5
+VERSION = "intent-polarity-audit-2"
+# Pre-registered combined-evidence rule (dev-calibrated,
+# sealed v8 gate): twin + declarative + NLI_WEIGHT*clip(nli)
+# >= EVIDENCE_THRESHOLD, each channel above its floor.
+POLARITY_MARGIN = 0.5  # legacy name; see evidence rule below
+EVIDENCE_THRESHOLD = 1.0
+TWIN_FLOOR = -0.2
+DECLARATIVE_FLOOR = -0.35
+NLI_WEIGHT = 0.75
+NLI_FLOOR = -0.5
+NLI_CLIP = 2.0
 
 # Grammatical operator classes (not direction/content words).
 _CARDINALITY = re.compile(
@@ -197,28 +216,50 @@ def symbolic_comparator(intent: str) -> Optional[tuple]:
     return sign, int(match.group(2))
 
 
-def canonical_statement(signature: SpecSignature,
-                        axes: Optional[Mapping] = None) -> Optional[str]:
-    """Declarative rendering of a signature (spec vocabulary).
+def canonical_statements(signature: SpecSignature,
+                         axes: Optional[Mapping] = None) -> list:
+    """Declarative renderings of a signature (spec vocabulary).
 
-    Used as the independent contrastive channel: intent scored
-    against this statement vs its abstract twin's statement."""
+    Multiple renderings per axis, averaged by the channel, so
+    one phrasing's relevance noise cannot decide polarity.
+    The twin's renderings are the abstract sign inversion."""
     axes = dict(signature.axes if axes is None else axes)
     t = signature.threshold
     if "comparator" in axes:
-        word = "maiores" if axes["comparator"] > 0 else "menores"
-        return f"A operacao conta os valores {word} que {t}."
+        if axes["comparator"] > 0:
+            return [f"A operacao conta os valores maiores que {t}.",
+                    f"O resultado e a quantidade de valores "
+                    f"acima de {t}.",
+                    f"Sao contados apenas os valores que "
+                    f"passam de {t}."]
+        return [f"A operacao conta os valores menores que {t}.",
+                f"O resultado e a quantidade de valores "
+                f"abaixo de {t}.",
+                f"Sao contados apenas os valores que ficam "
+                f"aquem de {t}."]
     if "extremum" in axes:
-        word = "maior" if axes["extremum"] > 0 else "menor"
-        return f"A operacao devolve o {word} valor da lista."
+        if axes["extremum"] > 0:
+            return ["A operacao devolve o maior valor da lista.",
+                    "O resultado e o valor maximo registrado."]
+        return ["A operacao devolve o menor valor da lista.",
+                "O resultado e o valor minimo registrado."]
     if "parity" in axes:
         word = "pares" if axes["parity"] > 0 else "impares"
         verb = "soma" if signature.family == "sum" else "conta"
-        return f"A operacao {verb} apenas os valores {word}."
+        noun = "soma" if signature.family == "sum" else "contagem"
+        return [f"A operacao {verb} apenas os valores {word}.",
+                f"O resultado e a {noun} dos numeros {word}."]
     if "order" in axes:
         word = "crescente" if axes["order"] > 0 else "decrescente"
-        return f"A operacao ordena os valores em ordem {word}."
-    return None
+        return [f"A operacao ordena os valores em ordem {word}."]
+    return []
+
+
+def canonical_statement(signature: SpecSignature,
+                        axes: Optional[Mapping] = None) -> Optional[str]:
+    """First declarative rendering (back-compat helper)."""
+    statements = canonical_statements(signature, axes=axes)
+    return statements[0] if statements else None
 
 
 @dataclass(frozen=True)
@@ -228,16 +269,28 @@ class AuditVerdict:
     detail: str = ""
 
 
+def _data_values(spec_text: str) -> list:
+    match = re.search(r"(?im)^\s*dados\s*:\s*\[([^\]]*)\]",
+                      spec_text)
+    if not match:
+        return []
+    return [int(n) for n in _NUMBER.findall(match.group(1))]
+
+
 def audit(intent: str, spec_text: str, *,
           channel: Optional[Mapping] = None,
-          polarity_margin: float = POLARITY_MARGIN) -> AuditVerdict:
+          polarity_margin: float = POLARITY_MARGIN,
+          evidence_threshold: float = EVIDENCE_THRESHOLD,
+          nli_weight: float = NLI_WEIGHT) -> AuditVerdict:
     """Verify extracted intent against the proposed spec.
 
     ``channel`` (neural proposer) carries ``twin_margin``
-    (prototype score of chosen op minus abstract twin) and
-    ``declarative_diff`` (chosen rendering minus twin
-    rendering). Divergence or unverifiable polarity rejects;
-    the caller turns rejection into a terminal abstention."""
+    (prototype top-2 score of chosen op minus abstract twin),
+    ``declarative_diff`` (mean chosen rendering minus twin)
+    and optionally ``nli_diff`` (entailment-minus-contradiction
+    of chosen rendering minus twin, comparator axis).
+    Divergence or unverifiable polarity rejects; the caller
+    turns rejection into a terminal abstention."""
     signature = spec_signature(spec_text)
     if signature.family is None:
         return AuditVerdict(False, "intent_polarity_unverified",
@@ -254,10 +307,11 @@ def audit(intent: str, spec_text: str, *,
             return AuditVerdict(
                 False, "intent_spec_divergence",
                 "threshold_not_in_intent")
+    negated = bool(negation_parity(intent))
     if not signature.axes:
         # No polarity axis: family agreement is the check. A
         # negated intent still must not execute affirmatively.
-        if negation_parity(intent):
+        if negated:
             return AuditVerdict(False,
                                 "intent_polarity_unverified",
                                 "negated_intent")
@@ -271,11 +325,20 @@ def audit(intent: str, spec_text: str, *,
                 False, "intent_spec_divergence",
                 "symbolic_comparator_inverted")
         return AuditVerdict(True, "ok", "symbolic_comparator")
-    if negation_parity(intent):
-        # Affirmative prototypes cannot certify a negated
-        # polarity; doubt abstains instead of flipping a guess.
-        return AuditVerdict(False, "intent_polarity_unverified",
-                            "negated_polarity")
+    if negated:
+        # Complement must be well-defined: comparator/parity
+        # only. Negated extremum/order stays unverifiable.
+        if set(signature.axes) - {"comparator", "parity"}:
+            return AuditVerdict(
+                False, "intent_polarity_unverified",
+                "negated_polarity")
+        if "comparator" in signature.axes and \
+                signature.threshold in _data_values(spec_text):
+            # <= vs < boundary cannot be certified from the
+            # negated wording; doubt abstains.
+            return AuditVerdict(
+                False, "intent_polarity_unverified",
+                "negated_boundary_ambiguous")
     if channel is None:
         return AuditVerdict(False, "intent_polarity_unverified",
                             "no_independent_channel")
@@ -284,12 +347,31 @@ def audit(intent: str, spec_text: str, *,
     if twin_margin is None or declarative is None:
         return AuditVerdict(False, "intent_polarity_unverified",
                             "channel_incomplete")
-    if twin_margin < polarity_margin:
+    nli_diff = channel.get("nli_diff")
+    if negated and "comparator" in signature.axes \
+            and nli_diff is None:
+        # Relevance channels alone cannot certify a negated
+        # comparator (negation blindness measured on dev).
+        return AuditVerdict(False, "intent_polarity_unverified",
+                            "negated_comparator_needs_nli")
+    if twin_margin < TWIN_FLOOR:
         return AuditVerdict(
             False, "intent_polarity_unverified",
-            f"twin_margin:{twin_margin:.3f}<{polarity_margin}")
-    if declarative < 0:
+            f"twin_contradiction:{twin_margin:.3f}")
+    if declarative < DECLARATIVE_FLOOR:
         return AuditVerdict(
             False, "intent_polarity_unverified",
             f"declarative_contradiction:{declarative:.3f}")
+    evidence = twin_margin + declarative
+    if nli_diff is not None:
+        if nli_diff < NLI_FLOOR:
+            return AuditVerdict(
+                False, "intent_polarity_unverified",
+                f"nli_contradiction:{nli_diff:.3f}")
+        evidence += nli_weight * max(-NLI_CLIP,
+                                      min(NLI_CLIP, nli_diff))
+    if evidence < evidence_threshold:
+        return AuditVerdict(
+            False, "intent_polarity_unverified",
+            f"evidence:{evidence:.3f}<{evidence_threshold}")
     return AuditVerdict(True, "ok", "polarity_channels_agree")
